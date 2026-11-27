@@ -14,6 +14,7 @@
 #include "p3data/campaigns.hpp"
 #include "p3data/cpr.hpp"
 #include "p3data/font.hpp"
+#include "p3data/game_end.hpp"
 #include "p3data/game_fixes.hpp"
 #include "p3data/game_texts.hpp"
 #include "p3data/letter_picture.hpp"
@@ -55,6 +56,7 @@ int usage() {
 		"       p3save <archivo.cpr> <partida> chronicle <Patrician3.exe>\n"
 		"       p3save <archivo.cpr> <partida> letter-picture <entry> <out.png>\n"
 		"       p3save <archivo.cpr> <partida> ticker <Patrician3.exe> <ticker_oracle.py's output>\n"
+		"       p3save <archivo.cpr> <partida> ranking <tools/oracle/ranking_cases.txt>\n"
 		"\n"
 		"Sin más argumentos, lista las ciudades de la partida (p. ej. missav/1.pat).\n"
 		"Con el número de una ciudad, muestra su almacén, producción y consumo.\n"
@@ -540,6 +542,57 @@ int main(int argc, char** argv) {
 			std::printf("\n");
 		}
 		std::fclose(in);
+		return 0;
+	}
+	if (command == "ranking") {
+		// The end screen's ranking (game_end.hpp) for each case of tools/oracle/ranking_cases.txt (writes to the
+		// merchants on the loaded world), in tools/oracle/ranking_oracle.py's format.
+		if (argc < 5) {
+			return usage();
+		}
+		std::FILE* in = std::fopen(argv[4], "r");
+		if (!in) {
+			std::fprintf(stderr, "no se puede leer %s\n", argv[4]);
+			return 1;
+		}
+		struct Write {
+			int merchant, offset, size;
+			long long value;
+		};
+		std::vector<std::pair<std::string, std::vector<Write>>> cases;
+		char line_text[512];
+		while (std::fgets(line_text, sizeof(line_text), in)) {
+			char name[128];
+			Write w{};
+			if (std::sscanf(line_text, "case %127s", name) == 1) {
+				cases.push_back({name, {}});
+			} else if (!cases.empty() &&
+				std::sscanf(line_text, "set %i %i %d %lli", &w.merchant, &w.offset, &w.size, &w.value) == 4) {
+				cases.back().second.push_back(w);
+			}
+		}
+		std::fclose(in);
+		for (const auto& [name, writes] : cases) {
+			SaveGame retouched = save;
+			for (const Write& w : writes) {
+				MerchantMemory& m = retouched.merchants.at(size_t(w.merchant)).memory;
+				for (int b = 0; b < w.size; ++b) {
+					m.u8(size_t(w.offset + b)) = uint8_t(uint64_t(w.value) >> (8 * b));
+				}
+			}
+			for (int reputation = 0; reputation < 2; ++reputation) {
+				for (int all = 0; all < 2; ++all) {
+					const std::vector<RankingEntry> rows = fn_4220d0(retouched, all != 0, reputation != 0);
+					for (size_t k = 0; k < rows.size(); ++k) {
+						const RankingEntry& r = rows[k];
+						std::printf("%s\t%d\t%d\t%zu\t%u\t%d\t%d\t%d\t%u\t%u\t%d\t%d\t%d\t%d\n", name.c_str(), reputation,
+							all, k, unsigned(r.merchant), r.points, r.reputation, r.wealth, unsigned(r.ships),
+							unsigned(r.offices), r.buildings, r.employees, int(r.ai), int(r.shown));
+					}
+				}
+				std::printf("%s\t%d\twinner\t%u\n", name.c_str(), reputation, unsigned(fn_4220b0(retouched, reputation != 0)));
+			}
+		}
 		return 0;
 	}
 	if (command == "chronicle") {

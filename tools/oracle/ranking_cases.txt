@@ -1,0 +1,41 @@
+# The end screen's ranking's cases (ranking_oracle.py and p3save ... ranking; scripts/ranking-check.sh): each case
+# starts from the loaded world with its writes to the merchants, «set MERCHANT OFFSET SIZE VALUE» (the merchant's
+# index, the offset in his record, the size in bytes, the value).
+case loaded
+# Debts and small wealth: the square root taken away (0x4222C7) and the quotients 0 of both signs.
+case debts
+set 0x15 0x46c 4 -123456
+set 0x16 0x46c 4 -99
+set 0x17 0x46c 4 99
+set 0x18 0x46c 4 -2147483648
+set 0x19 0x46c 4 2147483647
+# The titles past 7 (0x4F9430's women's, by the fame [+0x1B]).
+case fame
+set 0x15 0x1b 1 100
+set 0x16 0x1b 1 7
+set 0x17 0x1b 1 125
+set 0x18 0x15 1 60
+# Nine humans (8 with [+0x8] 0 and one with only the bit 15): no AI's to add, the 8 best of them first.
+case humans
+set 0x15 0x8 2 0
+set 0x16 0x8 2 0
+set 0x17 0x8 2 0
+set 0x18 0x8 2 0
+set 0x19 0x8 2 0
+set 0x1a 0x8 2 0
+set 0x1b 0x8 2 0
+set 0x1c 0x8 2 0x8000
+# The same with debts: humans at 0 points, the first of equals.
+case humans_debts
+set 0x15 0x8 2 0
+set 0x16 0x8 2 0
+set 0x17 0x8 2 0
+set 0x18 0x8 2 0
+set 0x19 0x8 2 0
+set 0x1a 0x8 2 0
+set 0x1b 0x8 2 0
+set 0x1c 0x8 2 0x8000
+set 0x16 0x46c 4 -2147483648
+set 0x18 0x46c 4 -2147483648
+set 0x1a 0x46c 4 -2147483648
+set 0x1c 0x46c 4 -2147483648

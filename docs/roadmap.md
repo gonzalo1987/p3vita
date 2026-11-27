@@ -87,7 +87,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 |-|-|-|-|
 | La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea); los estados raros del barco y unas ramas sueltas (apartado 2) |
 | Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor | tres detalles (apartado 3) |
-| El final de la partida (llegar a Gobernador) | el motor, entero; la pantalla, por hacer | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida | la ventana de la clasificación como la del juego y el vídeo de Gobernador (apartado 1) |
+| El final de la partida (llegar a Gobernador) | 1 de 4 partes | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación del final (28-11-2026) | las ventanas de los vídeos de sucesos que manda el motor, la ventana de los vídeos y la pantalla del final (apartado 1); la proyección de los vídeos, con el sonido |
 | Las misiones | enteras, salvo el sonido | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026) | la voz del tutorial y las ventanas con vídeo (apartado 5) |
 | Tipos de evento | 54 de 58 | todos los que se dan en una partida de un jugador | 4: el 0x14 (la sala de la partida en red) y 3 que nadie crea (0x0B, 0x28 y 0x29) |
 | Operaciones | 174 de 193 | las 37 de la simulación, las 106 del jugador, 12 de las 14 de las batallas, las 8 de la partida nueva que se usan, 9 de las 15 de la red (la 0xA8, con las campañas, 21-11-2026), la 0x8F (el impuesto extraordinario del asedio, sin quien la encole) y la 0xC0 (el arranque de las misiones) | 6 de la sala de la partida en red (0xA2..0xA6 y 0xA9; y la 0xA8 en la sala; apartado 8); la 0xBD (abre la ventana de la batalla: interfaz); sin uso, 6 que no hacen nada y 6 a las que no se les ha encontrado quien las encole |
@@ -144,12 +144,66 @@ operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_windo
 
 ### 1. El final de la partida (lo siguiente)
 
-- [ ] **La ventana del final de la partida**: la clasificación de los comerciantes (0x4220B0 → 0x4220D0, sobre
-  *0x6CBB30, con el título 0x4F9430 y 0x4F73D0), como la del juego. Hoy el visor tiene una suya (`draw_end_window`),
-  y la elección de Gobernador se avisa, hasta entonces, con una línea de noticias del visor. El objetivo de la partida
-  (evento 0x0E) ya se comprueba.
-- [ ] **El vídeo de Gobernador** (`Eldermann.sks`, el código 0x25 de la ventana de los vídeos de sucesos): con los
-  vídeos (apartado 5).
+El camino a Gobernador está entero en el motor y en el visor (la oficina del Gobernador con los encargos, la elección
+y la dieta en el ayuntamiento, la carretera en la puerta de la ciudad). Lo que falta es lo que el juego enseña en cada
+paso con su ventana de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0), que el motor de p3vita solo manda al
+visor desde las misiones. Hoy, al cumplirse el objetivo de la partida o acabarse su plazo (evento 0x0E), el visor
+solo enseña la línea de noticias del tiempo de juego y la partida sigue; al ganar la elección, una ventana propia del
+visor (`draw_end_window`) y su línea de noticias; los ascensos, la alcaldía, el día de la Hansa y los encargos, solo
+lo que llega por las cartas y las líneas de noticias; y el final de una campaña (0x19, 0x1A) llega al visor pero no se
+enseña.
+
+Lo que hace el juego (leído el 27-11-2026):
+- La elección ganada por el jugador (0x4DBBD0): la ventana con el código 0x25 (el vídeo `eldermann`), aunque los
+  vídeos estén apagados, y 0x5499F0, que escribe `LastWon.eld` (el comerciante ganador con el tiempo de juego; nadie lo
+  lee en el ejecutable). Ganada por otro jugador humano, el código 6. La partida sigue.
+- El final (0x4E4A44, sus 9 salidas): la línea de noticias 0xC, [0x6DFC04] = 0, el ganador de la clasificación
+  (0x4220B0) y la ventana con 0x0F (`Spiel_gewonnen.sks`, si es el jugador local) o 0x10 (`Spiel_verloren.sks`). Con
+  el objetivo «ser Gobernador» llega justo después de la elección (el evento mira un tick después del 0x20).
+- La ventana de esos códigos y de los de las campañas (0x19, 0x1A) acaba con dos botones ([+0x1A4] y [+0xBC]) que
+  ponen [+0x2637] o [+0x2639] en la pantalla de la partida (*0x6CBB40): las dos pasan a la pantalla del final
+  (0x42CE50) y después una vuelve al menú principal (la pantalla de la partida devuelve −3, 0x423925) y la otra a la
+  partida.
+- La pantalla del final (*0x6CBB30, la clase 0x4215D0 de 0x350 bytes: carga 0x421770, dibujo 0x4218F0, preparación
+  0x421F30, bucle 0x421FB0; a pantalla entera, 800 × 600): «Game ends» (0x69B238), «%s %s has achieved the game
+  objective.» o «The game objective was not achieved.» (0x69B214, 0x69B218), el objetivo (0x49A0F0), una tabla de
+  hasta 8 comerciantes («%s %s %s %s %s from %s.», 0x69D960) con Points, Reputation, Wealth, Ships, Offices,
+  Buildings y Employees (0x69B21C..0x69B234), el botón OK en (300, 540) y la música del menú principal (sound.ini
+  [Hauptmenu] Titel1).
+- La clasificación (0x4220D0, registros de 0x24 bytes en [+0x348]): de cada comerciante desde el 0x14, la riqueza
+  [+0x46C], los barcos [+0x478], las oficinas con sus edificios ([+0x2D2] + [+0x2D4]) y empleados ([+0x448]), el
+  título 0x4F9430, el rango en su ciudad natal y la reputación 0x4F73D0; los puntos, con una función de la CRT sobre un
+  double (0x63AAE4) de la riqueza / 100; si hay menos de 8 humanos, los de la IA con más puntos hasta 8.
+- La ventana de los vídeos sale de `scripts/animation.ini` [Video] (el marco 31002, el pergamino 31061, el fondo
+  31000; por código, el vídeo `Name%i` y la imagen final `Schluss%i`) y su música de sound.ini [Videos]. Con los
+  vídeos apagados, los códigos normales dan una línea de noticias con el texto del juego (la tabla 0x46AB50); 0x0F,
+  0x10, 0x19, 0x1A y 0x25 abren siempre la ventana.
+
+El plan (27-11-2026; las fotos, sacadas del emulador, a petición del usuario):
+- [x] **Parte 1, la clasificación en el motor** (28-11-2026; `game_end.cpp`, `fn_4220d0` y `fn_4220b0`, solo lee la
+  partida): igual al juego en las 12 partidas, con el mundo cargado y en estados retocados (deudas, títulos de mujer,
+  nueve humanos, empates), con el byte [+0x34C] a 0 y a 1 y con el argumento de 0x4220D0 a 0 y a 1
+  (`scripts/ranking-check.sh`; [oracle.md](oracle.md), «The game's end, part 1»). El byte [+0x34C], abajo en los
+  fallos.
+- [ ] **Parte 2, el motor manda al visor las ventanas del camino** (`open_event_window`, donde el juego llama a
+  0x469AF0): los ascensos (0x4F839B), la alcaldía (0x529232), el día de la Hansa (0x4DC372, 0x1E), los encargos
+  cumplidos y fallidos (0x4EC5A7; 0x4EB3A8, 0x4EB853 y 0x4EB92F con 0x24), la elección (0x4DC097 con 0x25, 0x4DC0ED
+  con 6) y el final (0x0F, 0x10 con el ganador de la parte 1); después, para que la ventana no se quede a medias, las
+  demás llamadas del motor (la boda, la fiesta, el hambre, la peste, el fuego, los piratas, el asedio, el bloqueo, el
+  barco nuevo, la sorpresa...: 25 llamadas a 0x469AF0 en todo el ejecutable). 0x5499F0 (`LastWon.eld`), `@skip`:
+  nadie lo lee y nada de ficheros no pedidos en `ux0:data/p3vita/`. Comprobada con el oráculo grabando los argumentos
+  de 0x469AF0 en vez de saltarse las ventanas (como las líneas de noticias, la región TK), y `world.sh 7` igual.
+- [ ] **Parte 3, la ventana de los vídeos de sucesos, con los vídeos apagados** (como está la opción): los códigos
+  normales, como líneas de noticias con los textos del juego; los que salen siempre, en su ventana con el marco, el
+  pergamino, la imagen final, el texto, los botones y su cola; sin la proyección del `.sks`. Fuera la ventana propia del
+  visor y su aviso de la elección. (Pasa del apartado 5 a este, a petición del usuario, 27-11-2026; avisada la sesión
+  del sonido, que se queda con la proyección de los `.sks` y su música.)
+- [ ] **Parte 4, la pantalla del final** y lo que viene después: seguir jugando o volver a la pantalla de inicio,
+  también al acabar una campaña. Los textos nuevos, con su sitio en el exe español.
+- [ ] Con el sonido (apartado 5): la proyección de los vídeos en esa ventana (`Eldermann.sks`, `Spiel_gewonnen.sks`,
+  `Spiel_verloren.sks`...) con su música.
+
+Del camino queda también, en el apartado 2, el encargo de fundar una ciudad (si la ciudad nueva crece en el juego).
 
 ### 2. Lo que queda del motor
 
@@ -313,11 +367,11 @@ abajo, en «Hecho»). Falta:
   `Musik/Rendering`, [Videos]), el final de Gobernador (`Eldermann.sks`) y la introducción (Bink, `Intro_2.bik`: con
   FFmpeg u otro descodificador). Con ellos, la casilla «Notificación de sucesos» de los ajustes de las cartas ([+0x3B]
   del jugador), que no usa ningún efecto.
-- [ ] La ventana de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0 por códigos 0..0x25; 0x25 lanza el programa
-  del vídeo `eldermann`): hoy el visor hace lo del juego con la opción «VIDEOS» apagada (una línea de noticias), y la
-  opción sale como «No». El intérprete de misiones ya la manda al visor (`SaveGame::event_windows`: 0x16, 0x1D y los
-  0x19 y 0x1A de las campañas, que el juego enseña siempre en la ventana y el visor aún no); los demás eventos del motor
-  que la abren (la elección, 0x4DBBD0 con 0x25 o 6; los incendios, los asedios, el monumento...) aún no la mandan.
+- [ ] La proyección de los vídeos dentro de la ventana de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0 por
+  códigos 0..0x25). La ventana, su cola, sus botones, sus líneas de noticias con los vídeos apagados y lo que le manda
+  el motor pasaron al apartado 1 (partes 2 y 3), a petición del usuario (27-11-2026); aquí queda pasar las imágenes del
+  `.sks` de cada código (`Name%i` de animation.ini [Video]) en ella, con su música, y la opción «VIDEOS», que hoy sale
+  como «No».
 - [ ] **La voz del tutorial**: el MP3 de cada paso (`Musik/Tutorial/*fr.mp3`, solo en la versión española, 45 MB;
   `campaigns.cpp` ya lee `windowmp3_N` en `speech`).
 
@@ -642,6 +696,14 @@ ser a propósito. El detalle, en el comentario del código y en [oracle.md](orac
 - **Los bancos de niebla sin dibujar** (la ciudad viva, 0x590543..0x5905BA; 22-11-2026, parece, leído en el código):
   el juego hace 20 filas de 5 bancos, pero dibuja de cada fila solo los 3 primeros, y deja sin dibujar la última fila
   (la cuenta se corta en 19 en vez de 20). Solo es la vista; puede ser a propósito (menos niebla): sin corregir.
+
+- **El ganador del final, con un byte sin poner** (la clasificación 0x4220D0, que llama el evento 0x0E por 0x4220B0;
+  28-11-2026, seguro, leído en el código): los puntos de cada comerciante suman otra vez su reputación si el byte
+  [+0x34C] de la pantalla del final (*0x6CBB30) no es 0, y ese byte solo lo pone la propia pantalla al enseñarse
+  (0x421F30: si alguien ha cumplido el objetivo). El objeto se reserva al arrancar el juego sin poner ese byte, así que
+  el evento 0x0E elige el ganador con lo que haya en esa memoria o, si en esa ejecución del juego ya salió la pantalla
+  del final (una partida acabada y seguida, una campaña), con lo de entonces. p3vita toma 0 (`fn_4220b0`, su
+  argumento). Sin decidir si corregirlo: no se sabe qué quería el juego.
 
 - **Vender un almacén con 0x5256F0** (la instrucción 0x5F, campañas; 20-11-2026, seguro, leído): el almacén (0x1E)
   está en la lista de empresas de la oficina [+0x2CE], pero 0x5256F0 lo trata como una casa por su tipo (lo busca en

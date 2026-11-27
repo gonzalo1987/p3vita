@@ -37,6 +37,7 @@ add_library(p3data STATIC
 	convoys_sea.cpp
 	cpr.cpp
 	font.cpp
+	game_end.cpp
 	game_fixes.cpp
 	game_texts.cpp
 	hanse_tasks.cpp

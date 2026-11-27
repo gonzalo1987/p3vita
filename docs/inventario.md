@@ -123,7 +123,10 @@ were gaps, rewritten and checked (one of them a player's action):
   `towns.resize` does.
 - [x] Interface: the end of the game (0x4E4A44) → 0x4220B0, on *0x6CBB30: the
   merchants' ranking of the end window (0x4220D0, with 0x4F9430 and 0x4F73D0);
-  it writes only its own object. Roadmap, phase 5.
+  it writes only its own object. Rewritten on 2026-11-28 (`game_end.cpp`,
+  `fn_4220d0`, `fn_4220b0`; docs/oracle.md, «The game's end, part 1»): its
+  first merchant is the end's winner. The event's call of it and its window
+  (0x469380, 0x469AF0), the roadmap's section 1, part 2.
 - [x] Interface: 0x4EC354 → 0x5E94B0 and 0x4EAFE4 → 0x4B9650 redraw the
   rectangle of the task window (*0x6E558C) on the screen manager 0x6DA5F0.
 - [x] Done before: 0x4EBF54 → 0x5333C0 (the letter 0x80, `alderman.cpp`; its

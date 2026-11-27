@@ -2901,6 +2901,25 @@ read and written with the events (savegame.cpp, savegame_write.cpp); the scripts
   scenarios through those places (`diet_branches`, `battle_branches`, `convoy_ship_branches`, `trade_route_release`):
   as before; `world.sh 7`: 0; the 12 saves' events and operations 60 days: 0; the letters' check in both languages.
 
+## The game's end, part 1: the end screen's ranking (2026-11-28)
+
+`game_end.cpp` (`fn_4220d0`, `fn_4220b0`): the ranking the end screen (*0x6CBB30) draws and whose first merchant the
+event 0x0E takes as the winner; only reads the save. Checked by `scripts/ranking-check.sh` (with
+`tools/oracle/ranking_oracle.py` and `p3save ... ranking`; this session's runner `re/emu/sesion56/rank.sh`): the
+game's 0x4220D0 and 0x4220B0 run on an end screen object of 0x350 bytes made by the script, on each save's loaded world,
+for each case of `tools/oracle/ranking_cases.txt` (writes to the merchants), with the byte [+0x34C] at 0 and 1 and
+0x4220D0's argument at 0 and 1 (the 1 has no caller in the game), and every record of [+0x348] compared field by field
+(its pointer [+0x20] checked to be the merchant's; the padding bytes [+0x13], [+0x1E], [+0x1F] left out).
+
+- The cases: the loaded world; debts and small fortunes (the root taken away, the quotients 0 of both signs, the
+  extremes of the s32); the titles past 7 (the fame [+0x1B]); nine humans (one with only the bit 15 of [+0x8]: not an
+  AI's); the same with four of them in debt (equal points, the first of equals). The saves give rows with offices,
+  buildings and employees (2100 of them), and with reputation.
+- The 12 saves: equal (290 lines in save 2, 350 in the others). Broken on purpose (the first of equal points as the
+  last): caught in saves 1 and 4.
+- Not reachable: with fewer than 8 merchants past 0x14 the game writes and reads before its array (0x4223FD with no AI
+  left, 0x422461 with no shown row left); no save has so few, and p3vita leaves those swaps out.
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:
