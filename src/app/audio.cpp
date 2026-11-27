@@ -422,6 +422,9 @@ uint32_t GameSound::play_atmo(const std::string& path, uint32_t start_ms, int lo
 	}
 	auto s = open_stream(path, start_ms);
 	if (!s) {
+		if (path.empty()) {
+			log("atmosphere none", "", loudness, 0);
+		}
 		return 0;  // (The game's gives what its stack holds; an empty name: the atmosphere fades out alone.)
 	}
 	const uint32_t left = s->mp3->length_ms() - start_ms;

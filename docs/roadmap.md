@@ -294,17 +294,16 @@ el encargo, `ENCARGO_SONIDO.md`. Por partes (plan del 20-11-2026):
 Hechas las partes 1 a 4: la base, la música en la partida, los sonidos de la interfaz y los de la ciudad (resumen
 abajo, en «Hecho»). Falta:
 
-- [ ] Repasar una vez en `main` los sonidos de la ciudad que puso la ciudad viva (los barcos del puerto, el clic al
-  elegir uno, el fuego y el derrumbe) y cambiar el nombre del tercer parámetro de `TownSounds::ship_in_out` (`leaving`
-  → `arriving`: el tipo 1 del juego es atracar; no cambia lo que suena). En el encargo, punto 0 y 1.
-- [ ] **La atmósfera con el tiempo**: el director calla la atmósfera con los tintes de la vista ([+0xC178] |
-  [+0xC1A8], `MusicScene::tinted`); el visor ya dibuja el tinte del tiempo (la ciudad viva, parte 6), pero aún no se lo
-  pasa al director. Y la pantalla 0x6CBA64 (de 0x278 bytes, sin identificar), que también elige la música del mar.
+- [ ] La pantalla 0x6CBA64 (de 0x278 bytes), que también llama al director y elige la música del mar: es la del modo
+  de juego 1 ([0x6DFC1C] = [0x673CA8]: la enseña la pantalla principal, 0x423840, y sigue en su propio bucle; su
+  marco 0x401A90 lee tres teclas y lleva ella misma el mundo y el mapa del mar). No sale en la partida de un jugador:
+  con la red (apartado 8).
 - [ ] **Parte 5, el mar y las batallas**: el mapa del mar (sus listas cargadas por él, 0x44AA42, y tocadas con el
   `rand()` del mundo para su variante: elegir un barco 1000, la alarma 2000, la tormenta 3000, los icebergs 3200, los
   barcos 4000, las aves 5000), las batallas en el mar (60000..60100, en la vista por 0x595B00 y los 4 huecos especiales
   0x594AA0) y los asedios (61000..61100: los gritos 0xEE48, los golpes 0xEE8E, los disparos 0xEE70, 0xEE52 y 0xEE84,
-  el cañón de las torres 0xEE5C, los impactos 0xEE98 y 0xEA92, que la parte 9 de la ciudad viva no ofrece aún).
+  el cañón de las torres 0xEE5C, los impactos 0xEE98 y 0xEA92, que la parte 9 de la ciudad viva no ofrece aún). Y el
+  clic al elegir un barco en la vista de una batalla (0x595948: ShipSelSoundID, como en el puerto).
 - [ ] Al poner el sonido, el visor tiene que decir al motor si está encendido (`Sailing::set_battle_sound`, con las
   variantes de cada lista): con la batalla en pantalla, cada sonido de la batalla gasta un `rand()` del mundo, como el
   juego. Y el sonido del abordaje (0x61F1BF) tendrá que guardar en [+0x14A] lo que devuelve la vista de la ciudad del
@@ -556,7 +555,10 @@ usuario):
   (`src/app/town_sounds.hpp`, el motor de la vista con sus 17 huecos, 0x594C00, 0x594770, 0x5948D0, 0x594B50: los
   edificios desde su paso de animación de la ciudad viva, solo si trabajan; las campanas por el reloj del PC; los
   efectos parados al cambiar de pantalla; los barcos del puerto al zarpar y atracar, el clic al elegir uno tocándolo,
-  el fuego y el derrumbe). La música y los sonidos de la ciudad, con un azar aparte (apartado 8).
+  el fuego y el derrumbe, repasados en marcha el 27-11-2026). La atmósfera con el tiempo (27-11-2026): la niebla y la
+  peste la callan con su tinte (y el de la lluvia, cuando para), y cada cambio de tiempo de la ciudad la vuelve a
+  elegir (0x58F975), como en el juego; el tema de la ciudad, al entrar desde el mapa del mar donde el jugador tiene
+  barco u oficina (también en la misma ciudad). La música y los sonidos de la ciudad, con un azar aparte (apartado 8).
 Las cargas en la Vita, más ligeras y a demanda con aviso.
 
 **Herramientas** (`tools/`, `scripts/`): el oráculo (`tools/oracle/town_oracle.py`, que ejecuta el juego en Unicorn

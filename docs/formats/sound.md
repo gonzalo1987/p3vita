@@ -182,12 +182,14 @@ taken) are the buildings' (0..3) and the ships' (14..16); 0x59C010 forgets them 
   both). Not played: the slot cleared.
 - **0x5948D0** (each frame): the slots past their end with their sound done, released and cleared; with the view
   moved ([+0xC640] ≠ [+0xC648]...), the others' volume (0x443000) and side (0x4438D0) again.
-- **0x59A090** (x, y, 0 in / 1 out; from the port's ships, 0x6135C0, 0x615100, 0x616805): with the town shown and a
+- **0x59A090** (x, y, 0 out / 1 in: 0 a ship casting off, 0x6135C0 → 0x613720; 1 its sails furled coming in,
+  0x615295, 0x61689C): with the town shown and a
   volume, ShipInOutSoundList + kind in the last free of the slots 14..16, unless the same kind's started this very ms.
 - **The bells** (0x58B945..0x58BA5D, each frame with a town, by GetLocalTime): at minute 30 once an hour ([+0xCB9D])
   12001; at minute 0 once an hour ([+0xCB9C]) the strikes ([+0xCB94]) its hour (13..23: − 12; midnight none), then
   12000 (reserved, [+0xCB90]) each time the last one is done, one strike less.
-- The ship chosen in the port (0x5958CD, 0x598AB9: after 0x495190): ShipSelSoundID (1000) at 127; a building fallen
+- The ship chosen in the port (0x5958CD, 0x598AB9: after 0x495190), and in a battle's view (0x595948: after 0x608360
+  on the battle and 0x56DE80; part 5): ShipSelSoundID (1000) at 127; a building fallen
   (0x599040 from the simulation: 0x4E1DBF.., the fires and the sales) its list 9000 by its place (0x5993AA: with the
   town view on the screen, a variant `rand() % count`, 0x594B50's volume and side at the cell's point, 0x443150 not
   kept; `TownSounds::collapse`, the living town's part 8; before it, 0x5990A2: the slots of a fire's sound on that
@@ -196,7 +198,9 @@ taken) are the buildings' (0..3) and the ships' (14..16); 0x59C010 forgets them 
 
 ## The music director (0x42C080)
 
-Called each frame (0x401ABA: the screen *0x6CBA64, of 0x278 bytes, not identified; 0x423D26: the main screen
+Called each frame (0x401ABA: the screen *0x6CBA64, of 0x278 bytes, the game mode 1's — [0x6DFC1C] = [0x673CA8]: shown
+by the main screen's frame 0x423840 and kept on in its own loop, its frame 0x401A90 reads three keys and runs the world
+and the sea map itself; not a game of one player's, it goes with the network; 0x423D26: the main screen
 *0x6CBB40; 0x45F25E: the options screen *0x6CBDF0; not the saved games' screen), on the main screen, whose
 [+0x287C..0x28C8] hold what sound.ini's music sections say (loaded at 0x427400): [+0x2884] the next piece's time,
 [+0x2888] the last piece's index, [+0x28B4] an atmosphere's length, [+0x28B8] its start, [+0x28C4] its time. Its
@@ -221,8 +225,12 @@ generator of its own (as for the buildings' gestures; roadmap section 8).
    its end − 5 s.
 
 **0x42C770** (kind, stop the samples, force), the events:
-- 0, the town view shown (0x589010, its Show: 0x589035 with the samples stopped; 0x58F975, forced, when the view's
-  tints change): with a piece playing (and not forced) the atmosphere at its end − 5 s and the next piece at its end +
+- 0, the town view shown (0x589010, its Show: 0x589035 with the samples stopped) and the town's weather changed
+  (0x58F975, forced: 0x58F4E0, the view's weather, with its kind [+0xC184] changed — 2 rain or snow, the town's
+  [0x9C4] & 6, else 1 the plague, its [0x2C8] & 8, else 3 fog, [0x9C4] & 1, else 0 —, or in rain or snow the rain's
+  bit against the tint's target's alpha; before its colours move: the tint still the one before. It runs at once when
+  a town is shown, 0x58A7AF in another town after 0x59B410 cleared the tint, 0x58A68B in the same one, before the town's
+  own piece and the view's Show; then from each frame of the view, 0x58C103): with a piece playing (and not forced) the atmosphere at its end − 5 s and the next piece at its end +
   10 s + `f · 10 s`; else the next piece in 15 s + `f · 5 s` and the town's atmosphere as in 3 (its start a random
   point leaving at least the time to the next piece, 0 with the music's volume 0) — but played **the summer's with the
   ice and the winter's without it** (0x42CCD1, a bug; its length is the right one's); none: 0x442A10 with an empty
@@ -235,7 +243,8 @@ generator of its own (as for the buildings' gestures; roadmap section 8).
 **0x42CD90** (town): the town's own piece (StadtDaten.ini's NameDerStadtMusik and LautstaerkeDerMusik, by its number
 0x6DE4B8; Rügenwald's, `Ruegenwald.mp3`, isn't the file's name, `Rügenwald.mp3`: a bug), played as in 2; the next piece
 at its end + 15 s + `f · 5 s`. From 0x58A4F0 (the town view's town) when its third argument is 1: only from the sea
-map into a town where the player has a ship or an office (0x44A1B7).
+map into a town where the player has a ship (not in the state 0x11) or an office (0x44A113..0x44A1B7), also the town
+shown last (0x58A66F in 0x58A4F0's path for the same town, 0x58A910 in another's).
 
 The options' «OK» (0x46010A): with the music's slider at 0 and a game, every music stopped (0x442D10) and, with the sea
 map made, [+0x2884] now and [+0x28C4] now − 1 s; from 0 to more, both now. The game's main screen made (0x423385):

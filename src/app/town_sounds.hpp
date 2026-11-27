@@ -39,16 +39,18 @@ public:
 
 	// The view in the town's pixels, each frame ([+0xC650], [+0xC654]; its size [+0x2C], [+0x30]).
 	void set_view(int x, int y, int width, int height);
-	// 0x594C00: a building cell's sound offered (`x`, `y` its point in the town's pixels, `type` its .let type).
+	// @fn 0x594C00: a building cell's sound offered (`x`, `y` its point in the town's pixels, `type` its .let type).
 	void offer(int x, int y, int type, uint32_t now);
-	// 0x594770: the slots offered and not playing, started.
+	// @fn 0x594770: the slots offered and not playing, started.
 	void start(uint32_t now);
-	// 0x5948D0: the slots whose sound ended (and their wait) freed; with the view moved, the others' volume and side.
+	// @fn 0x5948D0: the slots whose sound ended (and their wait) freed; with the view moved, the others' volume and side.
 	// (The 4 special slots [+0xCB30], 0x594AA0, have no caller but the battles': part 5.)
 	void update(uint32_t now);
-	// 0x59A090: a ship of the port coming in (`leaving` false) or going out, at its point: ShipInOutSoundList + 0
-	// or 1 in one of the slots 14..16, unless that one has just started there (the port's ships, the living town).
-	void ship_in_out(int x, int y, bool leaving, uint32_t now);
+	// @fn 0x59A090: a ship of the port casting off (`arriving` false, the game's kind 0: 0x6135C0 → 0x613720, `legtab`)
+	// or furling its sails as it comes in (true, the kind 1: 0x615295, 0x61689C, `legtan`), at its point:
+	// ShipInOutSoundList + its kind in one of the slots 14..16, unless that one has just started there (the port's
+	// ships, the living town).
+	void ship_in_out(int x, int y, bool arriving, uint32_t now);
 	// 0x5993AA..0x599415 (0x599040, a building taken away by its fire's end, the living town): with the town view on the
 	// screen, a variant at random of BuildingCollapseList (9000, [+0xC994]) at the cell's point, by its volume and side
 	// (0x594B50), not looped and not kept (0x443150), unless it is too far to be heard.
@@ -65,7 +67,7 @@ public:
 	// 0x58B945..0x58BA5D (the town view's frame, with a town): at half past each hour of the PC's clock one bell
 	// (ChurchSoundList + 1), at each hour as many as its hour (1..12; none at midnight) one after another.
 	void bells();
-	// 0x59C010: the locks and the slots forgotten (every sample stopped: 0x443940, 0x4436E0).
+	// @fn 0x59C010: the locks and the slots forgotten (every sample stopped: 0x443940, 0x4436E0).
 	void reset();
 
 private:
@@ -82,7 +84,7 @@ private:
 	static constexpr int kBuildingSlots = 4;
 	static constexpr int kTypes = 106;
 
-	// 0x594B50: the volume (0..127, by VolDist) and the side (0..127, by PanDist) of a point of the town.
+	// @fn 0x594B50: the volume (0..127, by VolDist) and the side (0..127, by PanDist) of a point of the town.
 	void volume_and_pan(int x, int y, int& volume, int& pan) const;
 	int rand15();
 

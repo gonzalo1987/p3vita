@@ -220,14 +220,14 @@ void TownSounds::stop_fire(const std::vector<std::pair<int, int>>& points) {
 	}
 }
 
-void TownSounds::ship_in_out(int x, int y, bool leaving, uint32_t now) {
+void TownSounds::ship_in_out(int x, int y, bool arriving, uint32_t now) {
 	int volume = 0;
 	int pan = 64;
 	volume_and_pan(x, y, volume, pan);
 	if (volume == 0) {
 		return;
 	}
-	const int kind = leaving ? 1 : 0;
+	const int kind = arriving ? 1 : 0;
 	int free = -1;
 	for (int k = 14; k < kSlots; ++k) {
 		const Slot& s = slots_[k];

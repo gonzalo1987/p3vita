@@ -35,7 +35,7 @@ struct MusicScene {
 	bool battle = false;  // A battle on the screen ([0x6E59CC] ≠ 0xFF).
 	bool rain = false;  // A storm by the town (0x59C050: the town's [+0x9C4] & 2, with the weather's effects on).
 	bool winter = false;  // The town's ice shown (the view's [+0x504] 2..5).
-	bool tinted = false;  // The view's tints ([+0xC178] | [+0xC1A8]) & 0xFF000000: no atmosphere (none in the viewer).
+	bool tinted = false;  // The view's tints ([+0xC178] | [+0xC1A8]) & 0xFF000000: no atmosphere (the weather's).
 	int month = 1;  // 1..12 (0x5311D0): November and December, the sea's winter.
 };
 
@@ -53,14 +53,14 @@ public:
 		next_music_ = next_music;
 		atmo_at_ = atmo_at;
 	}
-	// 0x42C080: each frame of the main screen or the options screen, with the game's clock in ms.
+	// @fn 0x42C080: each frame of the main screen or the options screen, with the game's clock in ms.
 	void frame(GameSound& sound, const MusicScene& scene, uint32_t now);
-	// 0x42C770: 0 a town shown (its atmosphere), 1 the sea map shown (the sea's), 2 a battle on the screen (a
+	// @fn 0x42C770: 0 a town shown (its atmosphere), 1 the sea map shown (the sea's), 2 a battle on the screen (a
 	// battle's music); `stop_effects`: the sound effects stopped first (0x443940; the three Show's and the battle's
 	// do); `force` (0 and 1): the atmosphere even with a piece of music playing.
 	void event(GameSound& sound, const MusicScene& scene, int kind, bool stop_effects, bool force, uint32_t now);
-	// 0x42CD90: a town's own piece (its index in the game, `number` its StadtDaten.ini number), on going into it
-	// from the sea map (0x44A1B7).
+	// @fn 0x42CD90: a town's own piece (`number` its StadtDaten.ini number), on going into it from the sea map where
+	// the player has a ship or an office (0x44A1B7).
 	void town_theme(GameSound& sound, int number, uint32_t now);
 
 private:

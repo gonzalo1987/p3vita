@@ -583,6 +583,14 @@ public:
 		return index < save.towns.size() &&
 			save.towns[index].memory.u16(0x76A) < save.towns[index].memory.u16(0x776);
 	}
+	// Whether the weather's tint has a colour ([view+0xC178] | [view+0xC1A8] with an alpha: then no town atmosphere,
+	// 0x42C538, 0x42CBE0), as the living town left it (kept while it is stopped, as the game's view keeps it).
+	bool weather_tinted() const {
+		const p3::data::WeatherTint& t = life_.tint();
+		return ((t.colour | t.previous) & 0xFF000000u) != 0;
+	}
+	// The town the living town goes on in (step_life), −1 none.
+	int life_town() const { return life_town_; }
 
 	// The season to show (the town's [0x9BC]: 0 from May, 1 from October, 6 from March, the ice's level 2..5 in winter;
 	// 0x58B7F0 → 0x591EC0, only with P2.CFG's [OPTIONS] WEATHER ≥ 1, the game's 3: always here): the tiles' snowy
@@ -21823,6 +21831,23 @@ p3::app::TownThemes read_town_themes(const CprArchive& archive) {
 	return themes;
 }
 
+// 0x44A113..0x44A1A6 (a town clicked on the sea map): whether the player has a ship there (along their list, one not in
+// the state 0x11 docked in it) or an office (0x5308A0); then the town view is shown with the town's own piece (0x58A4F0
+// with its third argument 1 → 0x42CD90), also into the town shown last.
+bool player_at_town(const SaveGame& save, int town) {
+	if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+		return false;
+	}
+	const uint16_t past = save.globals.u16(global::kShipCount);
+	for (uint16_t s = save.merchants[size_t(save.player)].first_ship(); s < past && s < save.ships.size();
+		 s = save.ships[s].next_of_owner()) {
+		if (save.ships[s].status() != 0x11 && save.ships[s].town() == town) {
+			return true;
+		}
+	}
+	return player_office(save, town) >= 0;
+}
+
 // scripts/sound.ini of the archive (the music and the sound effects), or nothing.
 SoundIni read_sound_ini(const CprArchive& archive) {
 	std::vector<uint8_t> file;
@@ -22031,12 +22056,15 @@ int main(int argc, char** argv) {
 	bool menu_music = false;  // The main menu's music started (while the start screen is open).
 	// The game's music in a game (music_director.hpp) and what it knows: the view (the events 0x42C770: -1 none, 0 the
 	// town view, 1 the sea map), the town the town view showed last, a battle on the screen, the building whose music
-	// plays ([Gebaeude], 0x4436E0), or -1.
+	// plays ([Gebaeude], 0x4436E0), or -1; the weather's kind the town view took last ([view+0xC184]) and its rain's bit
+	// (the tint's target with an alpha, [view+0xC174]).
 	p3::app::MusicDirector music(sound_ini, read_town_themes(*archive));
 	int music_view = -1;
 	int music_town = -1;
 	bool music_battle = false;
 	int music_building = -1;
+	int music_weather = 0;
+	bool music_weather_rain = false;
 	SidePanel side;  // The side panel.
 	ShipListUi ship_list;  // The ship list window (its sort and columns kept while the viewer runs).
 	ConvoyWindowUi convoy_window;  // The game's convoy window («form convoy») over the view.
@@ -22554,6 +22582,8 @@ int main(int argc, char** argv) {
 		music_town = -1;
 		music_battle = false;
 		music_building = -1;
+		music_weather = 0;
+		music_weather_rain = false;
 		sound.stop_samples();
 		prayer_channel = -1;
 		bath_heard = false;
@@ -24733,6 +24763,21 @@ int main(int argc, char** argv) {
 				scene.rain = (t.u8(0x9C4) & 2) != 0;  // A storm by the town (the weather's effects on, as the snow).
 				scene.winter = t.u8(0x9BC) >= 2 && t.u8(0x9BC) <= 5;
 			}
+			// The weather of the town shown as the view takes it (0x58F4E0, the living town's TownLife::update_weather):
+			// its kind ([view+0xC184]: 2 rain or snow, 1 the plague, 3 fog, 0 none), the rain's bit, and whether its tint
+			// has a colour: the living town's when it goes on in this town, else the one it will take at once (a town
+			// shown: the plague's, the rain's and the fog's).
+			int weather_kind = 0;
+			bool weather_rain = false;
+			if (scene.town) {
+				const auto& t = save.towns[size_t(town_index)].memory;
+				const uint8_t w = t.u8(0x9C4);
+				weather_kind = (w & 6) ? 2 : (t.u32(0x2C8) & 8) ? 1 : (w & 1) ? 3 : 0;
+				weather_rain = (w & 2) != 0;
+				scene.tinted = view->life_town() == town_index
+					? view->weather_tinted()
+					: weather_kind == 1 || weather_kind == 3 || (weather_kind == 2 && weather_rain);
+			}
 			scene.month = date_from_tick(save.tick()).month + 1;
 			// Into a building (its window, or the market's), out of it.
 			int building = -1;
@@ -24764,26 +24809,47 @@ int main(int argc, char** argv) {
 				}
 				music_building = building;
 			}
-			// The events: a battle on the screen (0x589E02), the town view shown (0x589010; into another town from
-			// the sea map, its own piece first: 0x44A1B7 → 0x42CD90), the sea map shown (0x44F680).
+			// The events: a battle on the screen (0x589E02), the town's weather changed (0x58F975), the town view shown
+			// (0x589010; into a town from the sea map where the player has a ship or an office, its own piece first:
+			// 0x44A1B7 → 0x58A4F0 → 0x42CD90), the sea map shown (0x44F680).
 			if (in_battle && !music_battle) {
 				music.event(sound, scene, 2, true, false, now);
 			}
 			music_battle = in_battle;
-			const int view = scene.town_view ? 0 : selection.mode == Mode::Sea ? 1 : -1;
-			if (view != music_view) {
-				if (view == 0 && !in_battle) {
-					if (music_view == 1 && town_index != music_town && scene.town) {
+			const int screen = scene.town_view ? 0 : selection.mode == Mode::Sea ? 1 : -1;
+			if (scene.town) {
+				// 0x58F4E0 (at once when a town is shown, 0x58A7AF, 0x58A68B; then from each frame of the view, 0x58C103,
+				// before this frame's step of the living town): the weather's kind changed from the view's (in rain or
+				// snow, the rain's bit too; another town's cleared first, 0x59B410), the director's event 0 forced
+				// (0x58F975), with the tint as it was before it moves; before the town's own piece and the view's Show.
+				const bool other_town = town_index != music_town;
+				if (other_town) {
+					music_weather = 0;
+					music_weather_rain = false;
+				}
+				if (weather_kind != music_weather || (weather_kind == 2 && weather_rain != music_weather_rain)) {
+					p3::app::MusicScene before = scene;
+					before.tinted = !other_town && view->weather_tinted();
+					music.event(sound, before, 0, false, true, now);
+					music_weather = weather_kind;
+					music_weather_rain = weather_rain;
+				}
+			}
+			if (screen != music_view) {
+				if (screen == 0 && !in_battle) {
+					if (music_view == 1 && scene.town && player_at_town(save, town_index)) {
 						music.town_theme(sound, save.globals.u8(0x6DE4B8 + uint32_t(town_index)), now);
 					}
 					music.event(sound, scene, 0, true, false, now);
-				} else if (view == 1) {
+				} else if (screen == 1) {
 					music.event(sound, scene, 1, true, false, now);
 				}
-				music_view = view;
+				music_view = screen;
 			}
 			if (scene.town) {
 				music_town = town_index;
+			} else if (in_battle) {
+				music_town = -1;  // (The town view's town in a battle: 0xFF, another town after it.)
 			}
 			music.frame(sound, scene, now);
 		}
