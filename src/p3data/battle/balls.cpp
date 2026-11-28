@@ -47,12 +47,21 @@ bool Sailing::on_screen(size_t b) const {
 }
 
 // A sound of the battle on the screen (0x443690 on *0x6CBDB8: its variants,
-// then rand() % variants, 0x595B00 plays it on the town view): the world's
-// rand() when the sound has variants (the sound on; set_battle_sound).
-void Sailing::battle_sound(size_t b) {
-	if (on_screen(b) && save_.battle_window.sound_variants != 0) {
-		tick::game_rand(save_);
+// then the list + rand() % variants, 0x595B00 plays it on the town view at
+// the point (x, y · 22 / 34)): the world's rand() when the list has variants
+// (the sound on). Its answer, 0x595B00's (a battle keeps it: the boarding's
+// [+0x14A]); −1 without a sound.
+int Sailing::battle_sound(size_t b, int list, int x, int y) {
+	if (!on_screen(b)) {
+		return -1;
 	}
+	const int variants = sound_player_ ? sound_player_->variants(list) : int(save_.battle_window.sound_variants);
+	if (variants <= 0) {
+		return -1;
+	}
+	const int r = int(tick::game_rand(save_));
+	const int sample = int(uint16_t(list + r % variants));
+	return sound_player_ && sound_player_->play(x, y * 22 / 34, sample) ? 1 : 0;
 }
 
 // The town view's sprites of the battle on the screen (the interface's), for the viewer: kept only with its
@@ -285,7 +294,7 @@ void Sailing::fn_61e8ef(size_t e, uint8_t side, uint16_t x, uint16_t y) {
 			index = side != 0 ? uint8_t(index - 1) : uint8_t(index + 1);
 		}
 	}
-	battle_sound(b);  // 0xEA60
+	battle_sound(b, 0xEA60, g.get<int16_t>(e, 0xA), g.get<int16_t>(e, 0xE));  // 0x61EF71: the guns' fire
 	g.set<uint8_t>(e, 0x130 + size_t(side), 0x96);
 }
 
@@ -309,7 +318,21 @@ void Sailing::fn_603130(size_t ball) {
 		goal = g.get<int16_t>(ball, 0x2);
 	}
 	if ((next > goal && v > 0) || (next < goal && v < 0)) {
-		battle_sound(b);  // 0xEE98 or 0xEA92, by the town view's cell
+		if (on_screen(b)) {
+			// 0x6031BF..0x6032E2: where it falls, (its flight's time [+0x32] · 512 / [+0x1C] − 0x6F) · its speed / 256
+			// past the point it flew to (a product by 0x3159721F, about / 1328), and its sound by the town view's cell
+			// there: 0xEE98 on land, 0xEA92 on the water.
+			const int32_t t = (int32_t(g.get<int16_t>(ball, 0x32)) << 9) / g.get<int32_t>(ball, 0x1C) - 0x6F;
+			auto past = [t](int32_t speed) {
+				const int32_t a = int32_t(uint32_t(speed / 256) * uint32_t(t));  // (imul: 32 bits)
+				const int32_t q = int32_t((int64_t(a) * 0x3159721F) >> 32) >> 8;
+				return q + (q < 0 ? 1 : 0);
+			};
+			const int x = past(vx) + g.get<int16_t>(ball, 0x0);
+			const int y = past(vy) + g.get<int16_t>(ball, 0x2);
+			const int list = sound_player_ ? sound_player_->ball_list(x, y * 22 / 34) : 0xEE98;
+			battle_sound(b, list, x, y);
+		}
 		BattleEffect splash;  // 0x603347: the splash (creature 0x12/0 on water; 0x12/0x20 by the cell's class).
 		splash.kind = BattleEffect::Splash;
 		splash.x = g.get<int16_t>(ball, 0x6);
@@ -362,9 +385,10 @@ void Sailing::fn_603470(size_t ball, uint16_t place, uint8_t side) {
 		if (shooter != 0xFFFF && uint32_t(team_of(shooter)) + 1 == g.get<uint8_t>(b, 0xAD2)) {
 			fn_611649(b, 0xB);
 		}
-		battle_sound(b);  // 0xEA88
+		battle_sound(b, 0xEA88, g.get<int16_t>(ball, 0x6), g.get<int16_t>(ball, 0xA));  // 0x6035F6: sunk
 	} else if (result == 1 || result == 0) {
-		battle_sound(b);  // 0xEA7E (with its splash) or 0xEA6A (flames)
+		// 0x603694: 0xEA7E (with its splash), 0x603735: 0xEA6A (flames), at the ball (0x60378D).
+		battle_sound(b, result == 1 ? 0xEA7E : 0xEA6A, g.get<int16_t>(ball, 0x6), g.get<int16_t>(ball, 0xA));
 	}
 	if (on_screen(b)) {
 		const int32_t damage = g.get<int32_t>(ball, 0x14);

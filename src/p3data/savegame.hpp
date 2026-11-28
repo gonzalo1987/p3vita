@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <deque>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -528,6 +529,35 @@ struct SaveGame {
 	std::vector<FallenBuilding> take_fallen_buildings() {
 		std::vector<FallenBuilding> taken;
 		taken.swap(fallen_buildings);
+		return taken;
+	}
+	// Not saved: the points of the besieging army's tick (0x6281F0) where the game runs its town view's siege scene
+	// when the view shows that town (the army's [+0x77], set only by the view's 0x62B860), since the viewer last looked
+	// (take_siege_view_points): the town, the point (the game's address of the code: 0x628242 the scene's tick at the
+	// tick's start; under [+0x77]: 0x6283BF the
+	// nearest trebuchet, 0x6284E5 the march as it arrives, 0x62888A / 0x6287A4 a group come / the last one, 0x62898E
+	// the ransom's half, 0x628AAF the soldiers back while it is paid, 0x628D10 the retreat's half, 0x628D35 the
+	// town's guards, 0x6293D7 / 0x6294EB / 0x629534 out of provisions or ammunition, 0x62974E a target fallen, 0x6297BE
+	// the siege engines' shots, 0x62996D the ransom asked, 0x629A95 paid or left, 0x629B0A beaten, 0x629B43 the
+	// losses), the world's tick then (several ticks may run in one of the viewer's frames) and the army as it is there;
+	// the viewer does what the game's view does (TownLife's siege scene). At most 64 kept (the oldest dropped):
+	// nothing reads them without a viewer, and nothing the simulation computes changes.
+	struct SiegeViewPoint {
+		uint8_t town = 0;
+		uint32_t at = 0;
+		uint32_t tick = 0;
+		SiegeArmyMemory army;
+	};
+	std::deque<SiegeViewPoint> siege_view_points;
+	void siege_view_point(uint32_t town, uint32_t at, const SiegeArmyMemory& army) {
+		if (siege_view_points.size() >= 64) {
+			siege_view_points.pop_front();
+		}
+		siege_view_points.push_back({uint8_t(town), at, tick(), army});
+	}
+	std::deque<SiegeViewPoint> take_siege_view_points() {
+		std::deque<SiegeViewPoint> taken;
+		taken.swap(siege_view_points);
 		return taken;
 	}
 	// Not saved: the game's window of the event videos (*0x6CC7E8: 0x469380, then 0x469AF0) opened by the world for

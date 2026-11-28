@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "p3data/battle/battle_math.hpp"
 #include "p3data/game_fixes.hpp"
 #include "p3data/game_memory.hpp"
 
@@ -300,13 +301,14 @@ int sequence_index(const LcrAnim& a, int id) {
 
 // 0x557730: the sequence `request` (its id | its mode) started; its first frame (its last, played backwards), or 0xFF
 // if the look has no such sequence (nothing changed).
+// @fn 0x5576B0: the sequence after the one playing set (its [+0x9]): the callers' `next_seq`.
 uint8_t TownLife::anim_start(Creature& c, uint8_t request) {
 	const int si = sequence_index(*c.look, request);
 	if (si < 0) {
 		return 0xFF;
 	}
 	c.seq = request;
-	const uint32_t due = now_ + frame_ms(*c.look);
+	const uint32_t due = now_ + look_ms(c);
 	if (c.frame_due > due) {
 		c.frame_due = due;
 	}
@@ -333,8 +335,20 @@ uint8_t TownLife::anim_start(Creature& c, uint8_t request) {
 // Each class's animation's +0x8, at a sequence's end. The citizens' (0x559FE0): after a round of walking, one time
 // in 32 a gesture once (3 or 4) and one in 32 the sequence 5; after anything else, walking again.
 void TownLife::sequence_end(Creature& c) {
-	if (c.cls == 6 || c.cls == 0x1A || c.cls == 0x1B) {
-		return;  // The juggler, a rat (0x57B240), a fish (0x569A70): the same again.
+	if ((c.cls >= 8 && c.cls <= 0xB) || c.cls == 0x20 || c.cls == 0x23 || c.cls == 0x24) {
+		soldier_sequence_end(c);  // The siege's soldiers (town_life_siege.cpp).
+		return;
+	}
+	if (c.cls == 0x15) {
+		trebuchet_sequence_end(c);  // A trebuchet (0x566260, town_life_siege.cpp).
+		return;
+	}
+	if (c.cls == 0x16) {
+		ram_sequence_end(c);  // The ram (0x575810).
+		return;
+	}
+	if (c.cls == 6 || c.cls == 0x1A || c.cls == 0x1B || c.cls == 0x12 || c.cls == 0x13 || c.cls == 0x19) {
+		return;  // The juggler, a rat, an effect, a splinter and a gate (0x57B240), a fish (0x569A70): the same again.
 	}
 	if (c.cls == 0x0F) {
 		// A bird (0x564410): gliding back (1 backwards once), flapping again.
@@ -615,7 +629,7 @@ uint8_t TownLife::anim_step(Creature& c, uint8_t* counter) {
 	if (f >= count) {
 		f = 0;
 	}
-	c.frame_due = now_ + (c.seq == 6 ? frame_ms(a) / 2 : frame_ms(a));
+	c.frame_due = now_ + (c.seq == 6 ? look_ms(c) / 2 : look_ms(c));
 	return f;
 }
 
@@ -684,13 +698,63 @@ bool TownLife::cell_walkable(const Creature& c, int x, int y, bool land, bool cr
 	return false;
 }
 
-// 0x55A2C0 (a siege's army in the way isn't read yet): whether it may take a step in the direction: the diagonals
-// the next cell, the others the two cells they cross (the nearer first). A creature with a radius (the animals: 5 or
-// 10) is tested twice, from the points that far to its left and to its right (the game's isometric thirds and
-// fifths, each rounded towards zero).
+// @fn 0x55A2C0: whether it may take a step in the direction: the diagonals the next cell, the others the two cells they
+// cross (the nearer first). A creature with a radius (the animals: 5 or 10) is tested twice, from the points that far
+// to its left and to its right (the game's isometric thirds and fifths, each rounded towards zero). On land, while the
+// army of the town shown collects its ransom ([+0x3C]: its soldiers in the town), not towards one of its soldiers
+// within 500 pixels (|dx| + |dy|): straight on the way within half a quarter's turn (twice as far along it as across),
+// on a diagonal the quarter between its two halves; the north-west's case is at 0xD0 (a game slip: one going
+// north-west never stops for them; behind fix_game_bugs() at 0xE0).
 bool TownLife::can_go(Creature& c, uint8_t dir, bool land, bool creatures) const {
 	int px = c.px();
 	int py = c.py();
+	if (land && siege_w_.present && siege_w_.army.u16(0x3C) != 0) {
+		int way = -1;
+		switch (dir) {
+		case 0x00: way = 0; break;
+		case 0x20: way = 1; break;
+		case 0x40: way = 2; break;
+		case 0x60: way = 3; break;
+		case 0x80: way = 4; break;
+		case 0xA0: way = 5; break;
+		case 0xC0: way = 6; break;
+		case 0xD0: way = 7; break;
+		case 0xE0: way = fix_game_bugs() ? 7 : -1; break;
+		default: break;
+		}
+		static const uint32_t kLists[4] = {0x7C, 0x11C, 0x174, 0x1BC};
+		for (uint32_t k = 0; k < 4 && way >= 0; ++k) {
+			const uint16_t n = scene_.u16(0x18 + 2 * k);
+			for (uint16_t i = 0; i < n && i < 0x28; ++i) {
+				const Creature* o = find(uint16_t(scene_.u32(kLists[k] + 4 * uint32_t(i))));
+				if (!o) {
+					continue;
+				}
+				const int dx = o->px() - px;
+				const int dy = o->py() - py;
+				const int ax = std::abs(dx) & 0xFFFF;
+				const int ay = std::abs(dy) & 0xFFFF;
+				if (ax + ay >= 0x1F4) {
+					continue;
+				}
+				bool towards = false;
+				auto diagonal = [&] { return ay <= 2 * ax && ax <= 2 * ay; };
+				switch (way) {
+				case 0: towards = dy < 0 && ay >= 2 * ax; break;
+				case 1: towards = dy < 0 && dx > 0 && diagonal(); break;
+				case 2: towards = dx > 0 && ax >= 2 * ay; break;
+				case 3: towards = dy > 0 && dx > 0 && diagonal(); break;
+				case 4: towards = dy > 0 && ay >= 2 * ax; break;
+				case 5: towards = dy > 0 && dx < 0 && diagonal(); break;
+				case 6: towards = dx < 0 && ax >= 2 * ay; break;
+				default: towards = dy < 0 && dx < 0 && diagonal(); break;
+				}
+				if (towards) {
+					return false;
+				}
+			}
+		}
+	}
 	const int r = c.radius;
 	const int sector = ((dir + 0x10) & 0xFF) >> 5;  // N, NE, E, SE, S, SW, W, NW
 	int passes = 1;
@@ -821,7 +885,7 @@ void TownLife::place(Creature& c) {
 	}
 	for (const LcrRect& s : f->strips) {
 		const TownCell2 cell =
-			life_pixel_cell(c.px() + s.x - f->anchor_x + s.w / 2, c.py() + s.y - f->anchor_y + s.h);
+			life_pixel_cell(c.px() + s.x - f->anchor_x + s.w / 2, c.py() + c.strip_dy + s.y - f->anchor_y + s.h);
 		c.cells.push_back(cell);
 	}
 }
@@ -1394,6 +1458,46 @@ bool TownLife::start_road(Creature& c, int road, bool arriving) {
 	return false;
 }
 
+// @fn 0x55C4A0 (from 0x598150, the siege's scene built with its army attacking: each citizen coming in or leaving by a
+// road): it hurries ([+0x6D]: three times as fast); one leaving comes in again by the road in that is its way back
+// (its point from that road's end; at its first point already in, at the road's last): at a corner's second half to
+// that point from where it is, else a quarter turn left and round a corner a cell's diagonal on (17 and 11 pixels its
+// steps' ways); its point 0, it is in and leaves (mode 2).
+void TownLife::flee_road(Creature& c) {
+	c.flee = true;
+	if (c.mode != 2) {
+		return;
+	}
+	c.mode = 1;
+	const TownPath* in = road_path(1, c.road);
+	const uint8_t count = in ? uint8_t(in->size()) : 0;
+	if (c.point == 0) {
+		c.entered = true;
+		c.point = uint8_t(count - 1);
+	} else {
+		c.point = uint8_t(count - c.point);
+		const TownCell2 here = {c.px(), c.py()};
+		if (c.corner == 2) {
+			c.corner_a = here;
+			if (in && c.point < in->size()) {
+				c.corner_b = (*in)[c.point];
+			}
+			c.target = vec_dir(c.corner_b[0] - here[0], c.corner_b[1] - here[1]);
+			set_steps(c, c.target);
+		} else {
+			c.corner_a = here;
+			c.corner = 2;
+			c.target = uint8_t(c.target + 0xC0);
+			set_steps(c, c.target);
+			c.corner_b = {here[0] + (c.step_x > 0 ? 0x11 : -0x11), here[1] + (c.step_y > 0 ? 0xB : -0xB)};
+		}
+	}
+	if (c.point == 0) {
+		c.entered = true;
+		c.mode = 2;
+	}
+}
+
 // 0x55B6A0 (a walker on a road): it turns a direction a frame to its road's way, then walks it straight at its look's
 // speed (set_steps) to the road's point (round a right-angled corner by its two cells' middles), there takes the
 // next; coming in, at the first point after it reached the town it walks free (the mode 0); leaving, at the road's end
@@ -1582,6 +1686,10 @@ void TownLife::start(const LifeMap& map, const LifeTown& town, uint32_t now) {
 	creatures_.clear();
 	now_ = now;
 	floes_made_ = false;  // (0x58B5D7: the town left, [view+0xC63C] cleared.)
+	// The creatures gone, the town's soldiers out of the siege object's lists (their destructors, 0x634D80); the new
+	// town's made with the siege's view's first frame (0x5960E9: siege_frame).
+	siege_view_ = GameMemory<0x1024>{};
+	guards_due_ = true;
 	precip_count_ = 0;
 	last_view_set_ = false;
 	// 0x59B410, then 0x58F4E0 at once (0x58A20D, 0x58A68B): the weather's tint as it is, its fog banks made.
@@ -1639,6 +1747,25 @@ void TownLife::start(const LifeMap& map, const LifeTown& town, uint32_t now) {
 	prefill_roads();
 	tick_due_ = now + 0x616;
 	sync_carts(true);
+}
+
+void TownLife::start_battle(const LifeMap& map, const LifeTown& town, uint32_t now) {
+	map_ = map;
+	town_ = town;
+	creatures_.clear();
+	made_.clear();
+	doomed_.clear();
+	now_ = now;
+	floes_made_ = false;
+	precip_count_ = 0;
+	last_view_set_ = false;
+	fog_banks_.fill(0);
+	reset_weather();
+	update_weather(true);
+	fisher_free_.clear();
+	siege_view_ = GameMemory<0x1024>{};
+	guards_due_ = false;
+	tick_due_ = now + 0x616;
 }
 
 // A child on a town's point, facing a diagonal (0x595F0F, 0x59797E: `visible_check`, out of sight).
@@ -1861,8 +1988,17 @@ uint16_t TownLife::spawn_fisherman(int x, int y) {
 }
 
 void TownLife::remove_creature(uint16_t id) {
+	// A siege's creature out of the scene's lists first (0x593E47 → 0x634D80), also one made this frame.
+	for (size_t i = 0; i < made_.size(); ++i) {
+		if (made_[i].id == id) {
+			siege_forget(made_[i]);
+			made_.erase(made_.begin() + std::ptrdiff_t(i));
+			return;
+		}
+	}
 	for (size_t i = 0; i < creatures_.size(); ++i) {
 		if (creatures_[i].id == id) {
+			siege_forget(creatures_[i]);
 			// A fisherman's path: the game never gives it back (his destructor 0x56A450 doesn't), so his hut, stopped
 			// and at work again, makes the next on another, and none once those near are all taken, until the town
 			// is loaded again; fixed behind fix_game_bugs() at the user's word (2026-11-21): given back.
@@ -1962,6 +2098,104 @@ bool TownLife::pennant_wave(Creature& c) {
 	}
 	const uint32_t period = frame_ms(*c.look);
 	c.frame_due = period - period * wind_strength_ / 20 + now_;
+	return true;
+}
+
+namespace {
+
+// __ftol's 32 bits: the low dword of its 64-bit chop (0 for what doesn't fit, or isn't a number).
+int32_t ftol32(double v) {
+	if (!(v > -9.2233720368547758e18 && v < 9.2233720368547758e18)) {
+		return 0;
+	}
+	return int32_t(uint32_t(uint64_t(int64_t(v))));
+}
+
+}  // namespace
+
+// @fn 0x59BC90 (from 0x59BAF0 for each building wanting a sign: its cell and level): the sign there kept with its level
+// (@fn 0x57FF20: the first of the signs' list *0x6E2F14 at that cell, its [+0x20], [+0x24]; its level [+0x29] changed,
+// its place drawn again, and [+0x28] cleared); else a new one (class 0x22, 0x557D10 → its ctor 0x57FBA0: [+0x28] clear)
+// at the middle of its building's footprint, the meeting of its diagonals: from the front cell's bottom corner (0x58DAC0
+// plus the TileSize's width, and the DownVector's height less the view's [+0x18]: the creatures' point of the cell 12
+// lower; its x keeps the view's [+0x14], 0 in the town view) to the far corner, and between the left and the right
+// corners (cols · (17, −11), rows · (17, −11) mirrored: the tile's [+0x2A], [+0x2B] through its +0x48, +0x4C), each
+// slope and line in floats; 10 pixels up. A square footprint gives no number there (the sign at (0, −10)): no business
+// is square (4 × 5, the fisherman's hut 2 × 3). @fn 0x57FC60 its start: there, facing 0, its cell, its first frame due
+// within a frame's time (rand() % *0x6E2EE0, 1000 / fps, from now), put at the signs' list's end; then its level. Then
+// 0x59BAF0's tail (@fn 0x57FFB0): each sign along the list stepped, those it says so taken away.
+void TownLife::warning_signs(const std::vector<WarningSign>& signs) {
+	for (const WarningSign& s : signs) {
+		bool kept = false;
+		for (Creature& c : creatures_) {
+			if (c.mode == 24 && c.cell_x == s.x && c.cell_y == s.y) {
+				c.level = s.level;
+				c.stepped = false;
+				kept = true;
+				break;
+			}
+		}
+		if (kept || people[0x22].empty()) {
+			continue;
+		}
+		const TownCell2 cell = life_cell_pixel(s.x, s.y);
+		const int x0 = cell[0];
+		const int y0 = cell[1] + 12;
+		const int xa = x0 - s.cols * 17;
+		const int ya = y0 - s.cols * 11;
+		const int xb = s.rows * 17 + x0;
+		const int yb = y0 - s.rows * 11;
+		const int xc = s.rows * 17 + xa;
+		const int yc = ya - s.rows * 11;
+		// (The FPU at 53 bits: each operation in doubles, each stored value a float.)
+		const float slope1 = float(double(yc - y0) / double(xc - x0));
+		const float slope2 = float(double(yb - ya) / double(xb - xa));
+		const float line1 = float(double(y0) - double(float(x0)) * double(slope1));
+		const float line2 = float(double(ya) - double(float(xa)) * double(slope2));
+		const float px = float((double(line2) - double(line1)) / (double(slope1) - double(slope2)));
+		const float py = float(double(px) * double(slope1) + double(line1));
+		Creature c;
+		c.cls = 0x22;
+		c.mode = 24;
+		c.look = people[0x22][0];
+		c.id = new_id();
+		c.x = int32_t(uint32_t(ftol32(px)) << 16);
+		c.y = int32_t(uint32_t(ftol32(py) - 10) << 16);
+		c.dir = 0;
+		c.frame = 0;
+		c.cell_x = uint16_t(s.x);
+		c.cell_y = uint16_t(s.y);
+		c.frame_due = uint32_t(rand()) % frame_ms(*c.look) + now_;
+		c.level = s.level;
+		c.stepped = false;
+		creatures_.push_back(std::move(c));
+	}
+	for (size_t i = 0; i < creatures_.size();) {
+		if (creatures_[i].mode == 24 && !warning_sign_step(creatures_[i])) {
+			creatures_.erase(creatures_.begin() + std::ptrdiff_t(i));
+		} else {
+			++i;
+		}
+	}
+}
+
+// @fn 0x57FEB0 (the warning sign's +0x14, run twice a frame: by the creatures' step 0x568C80 and by 0x57FFB0): gone when
+// its frame moved on and it wasn't put again since ([+0x28]); else, when due, its next frame (wrapped by its first
+// direction's, *0x6E2EF0), due again a frame's time from now (*0x6E2EE0), [+0x28] set. So a sign whose frame moves on
+// at the second step goes at the next frame's first and is made again (its frame then 0, its time anew).
+bool TownLife::warning_sign_step(Creature& c) {
+	if (c.stepped) {
+		return false;
+	}
+	if (now_ < c.frame_due) {
+		return true;
+	}
+	++c.frame;
+	if (c.look->directions.empty() || c.frame >= c.look->directions[0].size()) {
+		c.frame = 0;
+	}
+	c.frame_due = frame_ms(*c.look) + now_;
+	c.stepped = true;
 	return true;
 }
 
@@ -2148,10 +2382,23 @@ bool TownLife::water_effect_step(Creature& c) {
 	return true;
 }
 
-// 0x55B030 (its flag 0; with it, a soldier's on the town's walls: a siege's): with the snow shown, a footprint (an effect
-// of class 0x12 of the water list) at (x, y) facing `dir`, but not on a street or its edges (the cell's ground class
-// 0x10, 0x17 or 0x18); at alpha 180, starting to fade after a second at 18 a second (0x57AF40(1000, −18)).
-void TownLife::footprint(uint8_t effect, int x, int y, uint8_t dir) {
+// @fn 0x55B030: with the snow shown, a footprint (an effect of class 0x12 of the water list) at (x, y) facing `dir`,
+// but not on a street or its edges (the cell's ground class 0x10, 0x17 or 0x18); at alpha 180, starting to fade after
+// a second at 18 a second (0x57AF40(1000, −18)). With its flag (a soldier on the town's walls, `on_walls`) the
+// effect + 0x460000, 13 pixels lower and drawn 70 up (the walls' 0xA0, 0xA1 among the strips), on any ground.
+void TownLife::footprint(uint8_t effect, int x, int y, uint8_t dir, bool on_walls) {
+	if (on_walls) {
+		// (0x55B069: on the town's walls, the effect + 0x460000 13 pixels lower: drawn 70 up, no ground's test.)
+		if (snow_mode_ <= 1 || snow_mode_ >= 6) {
+			return;
+		}
+		const uint16_t id = siege_effect(0x460000u + effect, x << 16, (y + 0xD) << 16, dir);
+		siege_fade(id, 1000, -18);
+		if (Creature* e = creature(id)) {
+			e->alpha = 0xB4;
+		}
+		return;
+	}
 	if (snow_mode_ <= 1 || snow_mode_ >= 6 || effect < 0xC3 || effect > 0xC6 || !footprint_looks[effect - 0xC3]) {
 		return;
 	}
@@ -2219,34 +2466,70 @@ bool TownLife::near_view(const Creature& c) const {
 		c.py() <= view_[1] + view_[3] + 200;
 }
 
-// 0x55D0B0 (from the free walk, 0x55C8D9, as its frame is about to change; its look's class not the prince's): by the
-// sequence playing ([+0x34] − 2, the table 0x55D60C): walking (2), running (6), 0xB and 0x13 a left foot at its frame 4
-// of the sequence and a right one at its 9; 5, 0xD, 0xF, 0x14, 0x83, 0x84, 0x8C, 0x92, 0xEC and 0xEE both at its first
-// frame; at its place, small ones for a child (class 3).
-void TownLife::walker_footprints(const Creature& c) {
-	if (snow_mode_ <= 1 || snow_mode_ >= 6 || !c.look || c.look->kind == 0x23 || !near_view(c)) {
+// @fn 0x55D0B0 (from the free walk, 0x55C8D9, and a siege's soldier's walk, 0x55EA02, as its frame is about to
+// change; with the snow shown and within 200 pixels of the view): the prince's (its look's class 0x23) hooves at his
+// frames 0, 10, 0x16, 0x1A, 0x1B, 0x21, 0x35 (the table 0x55D5C8): to his left and right (11 · its direction's sine
+// across, −7 · its cosine down: one, a pair, or both pairs at 0x35); anyone else's feet by the sequence playing ([+0x34]
+// − 2, the table 0x55D60C): walking (2), running (6), 0xB and 0x13 a left foot at its frame 4 of the sequence and a
+// right one at its 9; 5, 0xD, 0xF, 0x14, 0x83, 0x84, 0x8C, 0x92, 0xEC and 0xEE both at its first frame; small ones for
+// a child (class 3); at its place moved by (ox, oy) (a soldier's [+0x82], [+0x84]); a soldier on the town's walls
+// ([+0x59]) the walls' (0xA0, 0xA1) at its very place.
+void TownLife::walker_footprints(const Creature& c, bool on_walls, int ox, int oy) {
+	if (snow_mode_ <= 1 || snow_mode_ >= 6 || !c.look || !near_view(c)) {
+		return;
+	}
+	if (c.look->kind == 0x23) {
+		const int32_t across = (11 * battle_math::sine(c.dir)) >> 16;
+		const int32_t down = (-(7 * battle_math::cosine(c.dir))) >> 16;
+		const int lx = c.px() + across + ox;
+		const int ly = c.py() + down + oy;
+		const int rx = c.px() - across + ox;
+		const int ry = c.py() - down + oy;
+		switch (c.frame) {
+		case 0x00: footprint(0xC3, lx, ly, c.dir); footprint(0xC4, rx, ry, c.dir); break;
+		case 0x0A: footprint(0xC4, lx, ly, c.dir); footprint(0xC3, rx, ry, c.dir); break;
+		case 0x16: footprint(0xC3, rx, ry, c.dir); break;
+		case 0x1A: footprint(0xC3, lx, ly, c.dir); break;
+		case 0x1B: footprint(0xC4, rx, ry, c.dir); break;
+		case 0x21: footprint(0xC4, lx, ly, c.dir); break;
+		case 0x35:
+			footprint(0xC3, lx, ly, c.dir);
+			footprint(0xC4, lx, ly, c.dir);
+			footprint(0xC3, rx, ry, c.dir);
+			footprint(0xC4, rx, ry, c.dir);
+			break;
+		default: break;
+		}
 		return;
 	}
 	const bool child = c.look->kind == 3;
-	const uint8_t left = child ? 0xC5 : 0xC3;
-	const uint8_t right = child ? 0xC6 : 0xC4;
+	uint8_t left = child ? 0xC5 : 0xC3;
+	uint8_t right = child ? 0xC6 : 0xC4;
+	if (on_walls) {
+		left = 0xA0;
+		right = 0xA1;
+		ox = 0;
+		oy = 0;
+	}
 	const int si = sequence_index(*c.look, c.seq);
 	if (si < 0) {
 		return;
 	}
 	const int first = c.look->sequences[size_t(si)].first;
+	const int x = c.px() + ox;
+	const int y = c.py() + oy;
 	switch (c.seq) {
 	case 0x02: case 0x06: case 0x0B: case 0x13:
 		if (c.frame - first == 4) {
-			footprint(left, c.px(), c.py(), c.dir);
+			footprint(left, x, y, c.dir, on_walls);
 		} else if (c.frame - first == 9) {
-			footprint(right, c.px(), c.py(), c.dir);
+			footprint(right, x, y, c.dir, on_walls);
 		}
 		break;
 	case 0x05: case 0x0D: case 0x0F: case 0x14: case 0x83: case 0x84: case 0x8C: case 0x92: case 0xEC: case 0xEE:
 		if (c.frame == first) {
-			footprint(left, c.px(), c.py(), c.dir);
-			footprint(right, c.px(), c.py(), c.dir);
+			footprint(left, x, y, c.dir, on_walls);
+			footprint(right, x, y, c.dir, on_walls);
 		}
 		break;
 	default:
@@ -3967,6 +4250,10 @@ void TownLife::life_tick() {
 			}
 		}
 	}
+	// 0x597BD6: without the army attacking (0x633AE0), the town's soldiers on duty kept to their numbers.
+	if (!siege_on()) {
+		town_guards(true);
+	}
 	// 0x597E45: with the plague, a rat more out of sight while there are fewer than one for every 50 residents.
 	if (town_.plague) {
 		uint32_t rats = 0;
@@ -4030,11 +4317,19 @@ void TownLife::step(uint32_t now, uint32_t elapsed, const std::array<int, 4>& vi
 			: c.mode == 15            ? drop_fall(c)
 			: c.mode == 16            ? fog_drift(c)
 			: c.mode == 17            ? strip_effect_step(c)
+			: c.mode == 18            ? soldier_step(c)
+			: c.mode == 19            ? engine_step(c)
+			: c.mode == 20            ? siege_effect_step(c)
+			: c.mode == 21            ? projectile_step(c)
+			: c.mode == 22            ? splinter_step(c)
+			: c.mode == 23            ? gate_step(c)
+			: c.mode == 24            ? warning_sign_step(c)
 			: c.mode != 0             ? road_walk(c)
 									  : walk(c);
 		if (stays) {
 			++i;
 		} else {
+			siege_forget(creatures_[i]);  // (0x593E47 → 0x634D80: a siege's creature out of the scene's lists.)
 			const Creature gone = std::move(creatures_[i]);
 			creatures_.erase(creatures_.begin() + std::ptrdiff_t(i));
 			if (gone.mode == 14 || gone.mode == 15) {
@@ -4047,6 +4342,10 @@ void TownLife::step(uint32_t now, uint32_t elapsed, const std::array<int, 4>& vi
 		creatures_.push_back(std::move(c));
 	}
 	made_.clear();
+	for (uint16_t id : doomed_) {
+		remove_creature(id);
+	}
+	doomed_.clear();
 	spawn_precipitation();  // 0x58AA30 (0x58CBB0, after the creatures' step).
 }
 

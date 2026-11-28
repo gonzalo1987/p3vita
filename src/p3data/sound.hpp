@@ -44,8 +44,12 @@ struct SoundSample {
 	int id = 0;
 };
 
-// What scripts/sound.ini says, read as the game reads it (0x427400, 0x42EE1E,
-// 0x441D02, 0x4439B0, 0x467321).
+// What scripts/sound.ini says, read as the game reads it: the music's sections
+// in the main screen's making (0x424D50, at 0x4273..), [Hauptmenu] in the main
+// menu's 0x42ECC0 (at 0x42EE1E), [Gebaeude] in 0x441CD0 (GameSound::
+// set_building_music), the lists in 0x4439B0 (GameSound::load_list), [Videos]
+// in 0x4670B0 (at 0x467321). (Its WAVs' and MP3s' decoding is Miles', not the
+// game's.)
 struct SoundIni {
 	// [SeaMap] «Titel» titles: the sea map's music.
 	std::vector<MusicTitle> sea_map;

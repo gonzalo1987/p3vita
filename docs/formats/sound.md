@@ -182,21 +182,84 @@ taken) are the buildings' (0..3) and the ships' (14..16); 0x59C010 forgets them 
   both). Not played: the slot cleared.
 - **0x5948D0** (each frame): the slots past their end with their sound done, released and cleared; with the view
   moved ([+0xC640] ≠ [+0xC648]...), the others' volume (0x443000) and side (0x4438D0) again.
-- **0x59A090** (x, y, 0 in / 1 out; from the port's ships, 0x6135C0, 0x615100, 0x616805): with the town shown and a
+- **0x59A090** (x, y, 0 out / 1 in: 0 a ship casting off, 0x6135C0 → 0x613720; 1 its sails furled coming in,
+  0x615295, 0x61689C): with the town shown and a
   volume, ShipInOutSoundList + kind in the last free of the slots 14..16, unless the same kind's started this very ms.
 - **The bells** (0x58B945..0x58BA5D, each frame with a town, by GetLocalTime): at minute 30 once an hour ([+0xCB9D])
   12001; at minute 0 once an hour ([+0xCB9C]) the strikes ([+0xCB94]) its hour (13..23: − 12; midnight none), then
   12000 (reserved, [+0xCB90]) each time the last one is done, one strike less.
-- The ship chosen in the port (0x5958CD, 0x598AB9: after 0x495190): ShipSelSoundID (1000) at 127; a building fallen
+- The ship chosen in the port (0x5958CD, 0x598AB9: after 0x495190), and in a battle's view (0x595948: after 0x608360
+  on the battle and 0x56DE80; part 5): ShipSelSoundID (1000) at 127; a building fallen
   (0x599040 from the simulation: 0x4E1DBF.., the fires and the sales) its list 9000 by its place (0x5993AA: with the
   town view on the screen, a variant `rand() % count`, 0x594B50's volume and side at the cell's point, 0x443150 not
   kept; `TownSounds::collapse`, the living town's part 8; before it, 0x5990A2: the slots of a fire's sound on that
   building's cells stopped and cleared, `TownSounds::stop_fire`); the 4 special slots
   [+0xCB30] (0x594AA0, by an id; 0x594A20 stops it) only for the battles' (0x595B31).
 
+## The battles' sounds
+
+A battle on the screen ([0x6E59CC] its slot) plays its sounds from the battles' code (the engine's, in p3vita): where
+the list L has variants (0x443690: with the sound on and the town view's lists loaded), **one rand() of the world**,
+then 0x595B00 (x, y · 11 / 17, L + rand() % variants) on the town view. The lists (sound.ini): 60000 the guns' fire
+(0x61EF71), 60010 a hit (0x603735), 60020 the water (unused), 60030 a gun destroyed (0x603694), 60040 a ship sunk
+(0x6035F6), 60050 debris in the water and 61080 a catapult's impact (a ball fallen, 0x6032A5/0x6032F8: by the town
+view's cell under it, the classes 0xE or 0x13 the water's), 60060 the ramming (0x60911F), 60070 a reef (0x608C98),
+60080 a sand bank (0x608D71, 0x6010C7), 60090 the boarding (0x61F1ED), 60100 the surrender (0x620B5E, the view's
+own: a ship of another flagged 0x20, kept in its [+0x14B]); at a town 61020 the towers' cannon (0x5FE768), 61090 a
+tower hit (0x5FFAE0), 61100 a tower falling (0x60154F). The sieges' (61000..61070) are the siege view's.
+
+**0x595B00** (x, y, sample; al its answer), with the town view shown: 60060..60999 to **0x594AA0**, the 4 special
+slots ([+0xCB30], after the 17): none again while one holds the same, none with the 4 taken (0); else at 127 in the
+middle, reserved, its end its length (1, played or not). **They are freed only by 0x59C010** (every sample stopped:
+a screen changed, the director's events), not by 0x5948D0, which goes over the 17: in a battle each of those sounds
+is heard once. The others: by 0x594B50's volume and side (not played without volume, answering 1), in a free one of
+the slots 4..13 (none: 0), reserved, its end its length (1). The boarding (0x61F1BF) keeps the answer in the ship's
+[+0x14A] and asks again, with its rand(), while it is 0: so with the special slot held, every step. 0x594A20 (stop a
+special slot's sound) has no caller. p3vita: the engine asks the viewer at once (`p3data::BattleSoundPlayer`, set
+with `Sailing::set_battle_sound_player`; without it, as the oracle, every list has `battle_window.sound_variants`
+variants and the answer is 0), `TownSounds::battle_sound`.
+
+## The sea map's sounds
+
+The sea map (*0x6CBDD8; p3vita `src/app/sea_sounds.hpp`) reads scrollmaps.ini's [Navmap0] PanDist (500, [+0x2B30]) and
+VolDist (750, [+0x2B34]) and loads the lists 1000 (schiffklick), 2000 (Shipalarm), 3000 (Sturm1..4), 4000 (Schiff1..3)
+and 5000 (hawk, moew1..8) when it is made (0x44A9D6..0x44AAC6). **Nothing loads 3200** (Eisberg1..2: no call of
+0x4439B0 asks for it), so the icebergs are never heard (a bug; loaded with the fixes on); 3100 (the calms) has no files.
+Its sounds are 0x459790 (kind, id, x, y, sub), which takes **one rand() of the world first**, whatever it does next,
+its `f = rand() / 32768.0` choosing the variant (`_ftol(count · f)`):
+
+- 1, a ship chosen by a click on the sea map (0x44FB40 at 0x45101B, the click hitting one ship; more open a choice):
+  with no alarm sounding ([+0x2D14]), every sample stopped (0x443940), a variant of 1000 at the sound's volume as its
+  volume ([*0x6CC3E8 + 0x23]: the effects' volume twice), in the middle.
+- 2, the alarm of a ship in sight (0x50D2B0 ×5, from 0x50DC50 after each advance of the time, with its last argument:
+  the local player's merchant with his [+0x3B] on, the letters' «Event notification»): with one sounding, kept in a
+  list of 4 ([+0x2CD8], [+0x2B50]) that nothing reads; else, unless the same ship's still lasts, those past their end
+  released, 2000 at 127 in the middle, its end its length + 10 s, the mark [+0x2D14] set.
+- 3, a weather's object in view (0x459380 at 0x459527, from the sea map's frame: the world's 16 weather slots at
+  0x6DD7C0, their kind 0 a storm, 1 a calm, 2 an iceberg; when its box meets the window and its time [+0x2A28 + 4 · n]
+  is past): not while an alarm sounds; the list (30 + kind) · 100 at its point's volume and side (0x45A5F0; not played
+  with the volume 0), reserved, its end its length + 6 s. The point passed is its box's left top in the map's pixels
+  (32 left and up of the object, and the window's top twice).
+- 4, a ship in view (0x4516B0 at 0x451DD4, each frame, each ship drawn: its picture 5 pixels wider all round meeting
+  the window): 4000 by its distance (its own volume, `0.8 · sound volume + 0.5`, is overwritten), its end its length +
+  4 s + `f · 2 s` (16 bits). **The point it passes is on the screen**, its box's left top, while 0x45A5F0 takes the
+  map's: the ships are only heard when the view is by the map's left top (a bug; fixed in the map's pixels).
+- 5, the birds (5000 at `0.8 · sound volume + 0.5`): nothing calls it (it would count its entry before writing its end).
+
+Each kind keeps 4 entries of 0x10 bytes ([+0x2B54] + 0x40 · (kind − 1): the channel, the point, a squared sum of the
+point and the view's middle that nothing reads, the id, the end; the click's count [+0x2B44] never grows), the same id
+not asked again while its end is ahead. **0x45A5F0**: from the view's middle (the window's [+0x2C], [+0x30] halves and
+the map's scroll [+0x29E4], [+0x29E6]; the y less the window's top [+0x18]; the point read as unsigned 16 bits) the
+volume `127 − d² · 127 / VolDist²` (0 past it) and the side `dx · 64 / PanDist + 64` (0..127). **0x45A470**, the first
+thing of the sea map's frame (0x44DCE0 → 0x44DCFC): the mark [+0x2D14] cleared when none of the alarms plays (Miles'
+status 4); with the view moved in the frame before ([+0x2B28], set when it scrolls, 0x44E7D6, and cleared right after
+0x45A470), the weather's and the ships' entries' volume and side again.
+
 ## The music director (0x42C080)
 
-Called each frame (0x401ABA: the screen *0x6CBA64, of 0x278 bytes, not identified; 0x423D26: the main screen
+Called each frame (0x401ABA: the screen *0x6CBA64, of 0x278 bytes, the game mode 1's — [0x6DFC1C] = [0x673CA8]: shown
+by the main screen's frame 0x423840 and kept on in its own loop, its frame 0x401A90 reads three keys and runs the world
+and the sea map itself; not a game of one player's, it goes with the network; 0x423D26: the main screen
 *0x6CBB40; 0x45F25E: the options screen *0x6CBDF0; not the saved games' screen), on the main screen, whose
 [+0x287C..0x28C8] hold what sound.ini's music sections say (loaded at 0x427400): [+0x2884] the next piece's time,
 [+0x2888] the last piece's index, [+0x28B4] an atmosphere's length, [+0x28B8] its start, [+0x28C4] its time. Its
@@ -221,8 +284,12 @@ generator of its own (as for the buildings' gestures; roadmap section 8).
    its end − 5 s.
 
 **0x42C770** (kind, stop the samples, force), the events:
-- 0, the town view shown (0x589010, its Show: 0x589035 with the samples stopped; 0x58F975, forced, when the view's
-  tints change): with a piece playing (and not forced) the atmosphere at its end − 5 s and the next piece at its end +
+- 0, the town view shown (0x589010, its Show: 0x589035 with the samples stopped) and the town's weather changed
+  (0x58F975, forced: 0x58F4E0, the view's weather, with its kind [+0xC184] changed — 2 rain or snow, the town's
+  [0x9C4] & 6, else 1 the plague, its [0x2C8] & 8, else 3 fog, [0x9C4] & 1, else 0 —, or in rain or snow the rain's
+  bit against the tint's target's alpha; before its colours move: the tint still the one before. It runs at once when
+  a town is shown, 0x58A7AF in another town after 0x59B410 cleared the tint, 0x58A68B in the same one, before the town's
+  own piece and the view's Show; then from each frame of the view, 0x58C103): with a piece playing (and not forced) the atmosphere at its end − 5 s and the next piece at its end +
   10 s + `f · 10 s`; else the next piece in 15 s + `f · 5 s` and the town's atmosphere as in 3 (its start a random
   point leaving at least the time to the next piece, 0 with the music's volume 0) — but played **the summer's with the
   ice and the winter's without it** (0x42CCD1, a bug; its length is the right one's); none: 0x442A10 with an empty
@@ -235,7 +302,8 @@ generator of its own (as for the buildings' gestures; roadmap section 8).
 **0x42CD90** (town): the town's own piece (StadtDaten.ini's NameDerStadtMusik and LautstaerkeDerMusik, by its number
 0x6DE4B8; Rügenwald's, `Ruegenwald.mp3`, isn't the file's name, `Rügenwald.mp3`: a bug), played as in 2; the next piece
 at its end + 15 s + `f · 5 s`. From 0x58A4F0 (the town view's town) when its third argument is 1: only from the sea
-map into a town where the player has a ship or an office (0x44A1B7).
+map into a town where the player has a ship (not in the state 0x11) or an office (0x44A113..0x44A1B7), also the town
+shown last (0x58A66F in 0x58A4F0's path for the same town, 0x58A910 in another's).
 
 The options' «OK» (0x46010A): with the music's slider at 0 and a game, every music stopped (0x442D10) and, with the sea
 map made, [+0x2884] now and [+0x28C4] now − 1 s; from 0 to more, both now. The game's main screen made (0x423385):

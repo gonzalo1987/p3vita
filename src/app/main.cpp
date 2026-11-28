@@ -77,6 +77,7 @@
 #include "audio.hpp"
 #include "battle_view.hpp"
 #include "music_director.hpp"
+#include "sea_sounds.hpp"
 #include "town_sounds.hpp"
 #include "debug_states.hpp"
 #include "debug_window.hpp"
@@ -585,6 +586,14 @@ public:
 		return index < save.towns.size() &&
 			save.towns[index].memory.u16(0x76A) < save.towns[index].memory.u16(0x776);
 	}
+	// Whether the weather's tint has a colour ([view+0xC178] | [view+0xC1A8] with an alpha: then no town atmosphere,
+	// 0x42C538, 0x42CBE0), as the living town left it (kept while it is stopped, as the game's view keeps it).
+	bool weather_tinted() const {
+		const p3::data::WeatherTint& t = life_.tint();
+		return ((t.colour | t.previous) & 0xFF000000u) != 0;
+	}
+	// The town the living town goes on in (step_life), −1 none.
+	int life_town() const { return life_town_; }
 
 	// The season to show (the town's [0x9BC]: 0 from May, 1 from October, 6 from March, the ice's level 2..5 in winter;
 	// 0x58B7F0 → 0x591EC0, only with P2.CFG's [OPTIONS] WEATHER ≥ 1, the game's 3: always here): the tiles' snowy
@@ -771,7 +780,28 @@ public:
 		uint8_t wind_strength = 0;
 		port_.wind(save, wind_dir, wind_strength);
 		life_.set_wind(wind_dir, wind_strength);
+		// The siege of the town shown (part 9): the army's tick's points for this town (SaveGame::siege_view_points,
+		// kept by siege_points) in their order, then the view's frame of its army (0x631A50; none: the scene taken
+		// away), before the creatures' step.
+		for (const SaveGame::SiegeViewPoint& p : siege_points_) {
+			p3::data::SiegeWorld w = p3::data::siege_world(save, index, &p.army);
+			w.tick = p.tick;  // (The point's own tick: 0x628242 keeps the scene's [+0x618] with it.)
+			life_.siege_point(p.at, w);
+		}
+		siege_points_.clear();
+		life_.siege_frame(p3::data::siege_world(save, index));
 		life_.step(now, elapsed, {camera_x, camera_y, width, kScreenHeight});
+		// The warning signs over the player's businesses making less than their share (0x59BAF0, after the creatures'
+		// step and the weather): which ones (business_signs), each with the size of the tile at its cell.
+		if (p3::data::business_signs(save, uint32_t(index), uint32_t(save.player), business_signs_)) {
+			warning_signs_.clear();
+			for (const p3::data::BusinessSign& b : business_signs_) {
+				if (const TileDef* tile = anchor_tile(b.x, b.y)) {
+					warning_signs_.push_back({b.x, b.y, tile->cols, tile->rows, b.level});
+				}
+			}
+			life_.warning_signs(warning_signs_);
+		}
 		// The port's ships (0x58CBD5): a tick told (0x613DA0 from the world's tick, 0x531029), each frame placed.
 		port_.set_ms_per_tick(ms_per_tick);
 		if (save.tick() != port_tick_) {
@@ -1565,10 +1595,61 @@ public:
 			}
 		}
 	}
+	// The living town under a battle (README «Part 9, batch 16»; the battle's map shown, a town's or a pirate nest's,
+	// `place` its [+0x1E98]): made again when another battle's map is shown (0x58A310: the creatures gone, none made),
+	// then each frame as the view's frame in a battle's view (0x58CB58..): its burning buildings' flames with their smoke
+	// (0x592000 → 0x550A70), the creatures' step (0x568C80: the smoke, a building's fall, the towers' pennants, the fish,
+	// the waves); the pennants in the battle's wind ([+0x670], [+0x671]: 0x58B86A → 0x613070) and the view's colour
+	// (0x59BEE0 by the place & 0x7F: at a town its mayor's, at a nest dark grey). The sounds' offers, the fire's and a
+	// fall's, are dropped (the viewer plays no town sounds in a battle: for the sound's part).
+	void step_battle_life(const SaveGame& save, size_t battle, int place, uint32_t now, int camera_x, int camera_y,
+		int width) {
+		if (life_town_ != kBattleLife + place) {
+			load_people();
+			load_water();
+			life_.rand_state = now ^ 0x5EEDu;
+			life_.start_battle(life_base_, p3::data::LifeTown{}, now);
+			life_last_ = now;
+			life_town_ = kBattleLife + place;
+			life_serial_ = show_serial_;
+			sync_tower_flags();
+		} else if (life_serial_ != show_serial_) {
+			// Its buildings changed (a tower fallen): drawn again, the creatures kept (the game keeps its objects).
+			life_.update_map(life_base_, p3::data::LifeTown{});
+			life_serial_ = show_serial_;
+			sync_tower_flags();
+		}
+		tower_colour_ = place >= 0 && size_t(place) < save.towns.size() ? mayor_colour(save, size_t(place)) : 0xFF282828u;
+		const uint32_t elapsed = now - life_last_;
+		life_last_ = now;
+		life_.set_wind(save.battles.get<uint8_t>(battle, 0x670), save.battles.get<uint8_t>(battle, 0x671));
+		step_battle_sites(now, camera_x, camera_y, width, true);
+		life_.step(now, elapsed, {camera_x, camera_y, width, kScreenHeight});
+		sound_offers_.clear();
+		collapses_.clear();
+		fire_stops_.clear();
+	}
+	// The battle's town drawn by the battle's view (BattleTownLayer): its creatures' strips among its objects by their
+	// rows (draw_objects), after the town its towers' pennants (0x588A82).
+	void begin_battle_town(int camera_x, int camera_y) {
+		collect_strips({camera_x, camera_y, kScreenWidth, kScreenHeight});
+		battle_strip_ = 0;
+	}
+	// After the battle town's ground (on the battle's own water): the water list's fish and waves, then the buildings'
+	// shadows (the town view's draw after its ground, 0x59A320.., 0x588900).
+	void draw_battle_ground_over(int camera_x, int camera_y) {
+		const SDL_Rect screen = {camera_x, camera_y, kScreenWidth, kScreenHeight};
+		draw_fish(screen);
+		draw_waves(screen);
+		draw_floes(screen);
+		draw_shadows(screen);
+	}
+	void draw_battle_town_over(int camera_x, int camera_y) {
+		draw_tower_flags({camera_x, camera_y, kScreenWidth, kScreenHeight}, tower_colour_);
+	}
 	// Under a battle at the town (its map; a pirate nest's): its burning buildings' flames stepped for the cells in view
-	// as the view's step does (0x550A70); their smoke and sound wait for the living town in a battle's view (the viewer
-	// steps no creatures there: the siege, part 9).
-	void step_battle_sites(uint32_t now, int camera_x, int camera_y, int width) {
+	// as the view's step does (0x550A70); with the living town under the battle (`living`), their smoke and sound offers.
+	void step_battle_sites(uint32_t now, int camera_x, int camera_y, int width, bool living = false) {
 		load_flames();
 		for (size_t i = first_object_; i < items_.size(); ++i) {
 			const Item& item = items_[i];
@@ -1581,7 +1662,7 @@ public:
 				y > camera_y + kScreenHeight) {
 				continue;
 			}
-			step_site(item, now, x, y, false);
+			step_site(item, now, x, y, living);
 		}
 	}
 	// The fire's flames (0x54E310: the house `.let`s' variants of kinds 3 and 4 into 0x6E11E8 and 0x6E1200, the last
@@ -1717,6 +1798,118 @@ public:
 			SDL_RenderCopy(renderer_, texture, &src, &at);
 			SDL_SetTextureColorMod(texture, 255, 255, 255);
 			SDL_SetTextureAlphaMod(texture, 255);
+		}
+	}
+	// 0x57FF80, last in the view's drawing after the ships' names (0x588EA1): each warning sign along the list (its +0x8,
+	// 0x57FFF0: 0x4BB870 0xFFFF0000 | its level << 8, then its frame: the white «!» red to yellow by its level).
+	void draw_warning_signs(const SDL_Rect& screen) {
+		for (const p3::data::Creature& c : life_.creatures()) {
+			if (c.mode != 24) {
+				continue;
+			}
+			const p3::data::LcrFrame* f = c.current();
+			SDL_Texture* texture = f ? atlas_texture(c.look->image) : nullptr;
+			if (!texture) {
+				continue;
+			}
+			const SDL_Rect dst = {c.px() - (f->anchor_x - f->body.x), c.py() - (f->anchor_y - f->body.y), f->body.w,
+				f->body.h};
+			if (!SDL_HasIntersection(&dst, &screen)) {
+				continue;
+			}
+			const SDL_Rect src = {f->body.x, f->body.y, f->body.w, f->body.h};
+			const SDL_Rect at = {dst.x - screen.x, dst.y - screen.y, dst.w, dst.h};
+			SDL_SetTextureColorMod(texture, 255, c.level, 0);
+			SDL_RenderCopy(renderer_, texture, &src, &at);
+			SDL_SetTextureColorMod(texture, 255, 255, 255);
+		}
+	}
+	// A tower's chosen mark in a battle's view (README «Part 9, batch 15»): the ships' chosen mark (their looks' page 0,
+	// *0x6E1924, *0x6E192C) flashed white over a tower the player sends his ships against.
+	// @fn 0x580BD0 (the tower's, from the view's right button on a tower in a battle's choosing, 0x5955C7, at the point
+	// 0x58DAC0 gives its front cell plus the TileSize's width): unless its building is a site (under works, burning or
+	// burnt: its second vtable's +0x64, 0x54E9C0), brightening ([+0x29] 0) from 0xFF ([+0x28]: the first step wraps it to
+	// 29), its next step 20 ms on (*0x6758DD), its place the mark's width / 2 left of the point and the mark's height
+	// and its front slice's ([data+0x10][cols − 1]'s) above it. Game slip: 0x58DAC0's point keeps the view's place on
+	// the screen ([view+0x18], under the game's top bar of 42), which the mark's drawing adds again: it shows 42 pixels
+	// lower than meant; behind fix_game_bugs() where it is meant.
+	void tower_marked(int cell_x, int cell_y, uint32_t now) {
+		const Item* tower = nullptr;
+		for (size_t i = first_object_; i < items_.size() && !tower; ++i) {
+			const Item& item = items_[i];
+			if (item.col == cell_x && item.row == cell_y && item.tile && item.tile->type == kTowerTileType) {
+				tower = &item;
+			}
+		}
+		const p3::data::LcrPage* page = ship_pages_[0];
+		if (!tower || !page || page->frames.empty() || tower->tile->cols < 1 ||
+			size_t(tower->tile->cols) > tower->tile->slices.size()) {
+			return;
+		}
+		if (tower->site >= 0 && size_t(tower->site) < sites_.size() && sites_[size_t(tower->site)].state.active()) {
+			return;
+		}
+		if (tower_marks_serial_ != show_serial_) {
+			tower_marks_serial_ = show_serial_;
+			tower_marks_.clear();
+		}
+		TowerMark* m = nullptr;
+		for (TowerMark& o : tower_marks_) {
+			if (o.cell_x == cell_x && o.cell_y == cell_y) {
+				m = &o;
+			}
+		}
+		if (!m) {
+			tower_marks_.push_back({});
+			m = &tower_marks_.back();
+			m->cell_x = cell_x;
+			m->cell_y = cell_y;
+		}
+		const p3::data::LcrRect& f = page->frames[0];
+		m->state = 0;
+		m->alpha = 0xFF;
+		m->due = now + 20;
+		m->x = p3::data::life_cell_pixel(cell_x, cell_y)[0] - f.w / 2;
+		m->y = cell_y * p3::data::kRowStep + 11 + (p3::data::fix_game_bugs() ? 0 : 42) - f.h -
+			tower->tile->slices[size_t(tower->tile->cols - 1)].height;
+	}
+	// @fn 0x580B00 (each tower's, the view's frame in a battle's view, 0x58CB84): when due, brightening 30 at a step to
+	// 160, then fading 30 at a step to 30 and gone; each step 20 ms on.
+	void step_tower_marks(uint32_t now) {
+		if (tower_marks_serial_ != show_serial_) {
+			tower_marks_.clear();
+			return;
+		}
+		for (TowerMark& m : tower_marks_) {
+			if (m.state == 0xFF || now < m.due) {
+				continue;
+			}
+			if (m.state == 0) {
+				m.alpha = uint8_t(m.alpha + 30);
+				if (m.alpha >= 160) {
+					m.state = 1;
+				}
+			} else {
+				m.alpha = uint8_t(m.alpha - 30);
+				if (m.alpha <= 30) {
+					m.state = 0xFF;
+				}
+			}
+			m.due = now + 20;
+		}
+	}
+	// @fn 0x580D20 (each tower's, the view's drawing after the ships' icons, 0x588C2F..): its mark white at its alpha.
+	void draw_tower_marks(int camera_x, int camera_y) {
+		const p3::data::LcrPage* page = ship_pages_[0];
+		if (!page || page->frames.empty() || tower_marks_serial_ != show_serial_) {
+			return;
+		}
+		const p3::data::LcrRect& f = page->frames[0];
+		const SDL_Rect screen = {camera_x, camera_y, kScreenWidth, kScreenHeight};
+		for (const TowerMark& m : tower_marks_) {
+			if (m.state != 0xFF) {
+				draw_page(*page, {m.x, m.y, f.w, f.h}, uint32_t(m.alpha) << 24 | 0xFFFFFFu, screen);
+			}
 		}
 	}
 	// 0x56C370 for each figure along the list, after the birds (0x588C08..0x588C1E): the icon over a ship in the
@@ -1891,6 +2084,10 @@ public:
 		const SDL_Rect screen = {camera_x, camera_y, kScreenWidth, kScreenHeight};
 		for (; cursor < items_.size() && items_[cursor].row <= last_row; ++cursor) {
 			const Item& item = items_[cursor];
+			// The creatures' strips of the rows above this object's (begin_battle_town), as the town view's draw.
+			for (; battle_strip_ < strips_.size() && strips_[battle_strip_].row < item.row; ++battle_strip_) {
+				draw_strip(strips_[battle_strip_], camera_x, camera_y);
+			}
 			if (!SDL_HasIntersection(&item.dst, &screen)) {
 				continue;
 			}
@@ -1900,6 +2097,9 @@ public:
 			}
 			const SDL_Rect dst = {item.dst.x - camera_x, item.dst.y - camera_y, item.dst.w, item.dst.h};
 			SDL_RenderCopy(renderer_, item.texture, &item.src, &dst);
+		}
+		for (; battle_strip_ < strips_.size() && strips_[battle_strip_].row <= last_row; ++battle_strip_) {
+			draw_strip(strips_[battle_strip_], camera_x, camera_y);
 		}
 	}
 	// Whether the cell under the town's pixel (x, y) is a building's (of the town's records: owners_).
@@ -2005,7 +2205,8 @@ public:
 		draw_birds(screen);  // Over everything, in the tint's colour (0x588B83..0x588BCA).
 		draw_weather(screen);  // The rain or snow (0x588BD3..0x588C06).
 		draw_port_marks(screen);  // The ships' icons and marks (0x588C08..0x588C1E).
-		draw_port_labels(screen);  // The player's ships' names, last (0x588E89..).
+		draw_port_labels(screen);  // The player's ships' names (0x588E89..).
+		draw_warning_signs(screen);  // The warning signs, last (0x588EA1).
 		if (highlight < 0) {
 			return;
 		}
@@ -2311,6 +2512,18 @@ public:
 	// The buildings the world took away on the place `place` shown (SaveGame::building_fallen, taken before the town is
 	// drawn again: these objects are still the view's), their cells moved by `origin` (a battle map's, 0x599040's first
 	// lines): the object standing on each one's cell (0x599144: none, nothing) taken away (collapse).
+	// The army's tick's points of the siege view (SaveGame::take_siege_view_points) of the town shown, kept for its
+	// living town's next step (step_life); the others' dropped (their scene isn't built: the game's [+0x77] off).
+	void siege_points(std::deque<SaveGame::SiegeViewPoint>&& points, int town) {
+		for (SaveGame::SiegeViewPoint& p : points) {
+			if (int(p.town) == town) {
+				siege_points_.push_back(std::move(p));
+			}
+		}
+		while (siege_points_.size() > 64) {
+			siege_points_.pop_front();
+		}
+	}
 	void buildings_fallen(const std::vector<SaveGame::FallenBuilding>& fallen, int place, SDL_Point origin) {
 		for (const SaveGame::FallenBuilding& f : fallen) {
 			if (int(f.place) != place) {
@@ -2581,10 +2794,13 @@ private:
 	}
 
 	// A tile's atlas decoded, its colour key transparent.
+	// A picture of the tiles or the creatures, keyed by its magenta: an AIM, or a plain BMP or TGA (the warning sign's
+	// `warnzeichen_tp.bmp`, the squire's `_X_knappe.bmp`: the creatures' loader 0x5852A0 takes any).
 	bool decode_atlas(const std::string& path, Image& image) const {
 		std::vector<uint8_t> data;
 		const CprEntry* entry = archive_.find(path);
-		if (!entry || !archive_.read(*entry, data) || !decode_aim(data.data(), data.size(), image)) {
+		if (!entry || !archive_.read(*entry, data) ||
+			(!decode_aim(data.data(), data.size(), image) && !decode_standard_image(data.data(), data.size(), image))) {
 			return false;
 		}
 		apply_magenta_key(image);
@@ -2891,8 +3107,11 @@ private:
 	int surf_camera_x_ = 0;
 	int surf_camera_y_ = 0;
 	bool people_loaded_ = false;
+	std::deque<SaveGame::SiegeViewPoint> siege_points_;
 	p3::data::LifeMap life_base_;
-	int life_town_ = -1;
+	int life_town_ = -1;  // The town of the living town, or kBattleLife + a battle's place.
+	static constexpr int kBattleLife = 0x1000;
+	size_t battle_strip_ = 0;  // The next creature's strip drawn among a battle town's objects (draw_objects).
 	uint64_t show_serial_ = 0;
 	uint64_t life_serial_ = 0;
 	std::map<int, std::vector<std::vector<p3::data::TownCell2>>> spawns_;
@@ -2923,6 +3142,40 @@ private:
 		size_t index = 0;
 	};
 	std::vector<Strip> strips_;
+	// The warning signs of this frame (business_signs, then with their tiles' sizes) and the tiles at the buildings'
+	// cells (anchor_tile: looked up again when the town is drawn again).
+	// A tower's chosen mark in a battle's view (a tower object's [+0x24..+0x30]), for the map shown (tower_marked).
+	struct TowerMark {
+		int cell_x = 0;  // Its tower's front cell.
+		int cell_y = 0;
+		int x = 0;  // [+0x2C], [+0x30]: the mark's top left (the town's pixels).
+		int y = 0;
+		uint8_t alpha = 0;  // [+0x28]
+		uint8_t state = 0xFF;  // [+0x29]: 0 brightening, 1 fading, 0xFF none.
+		uint32_t due = 0;  // [+0x24]: its next step.
+	};
+	std::vector<TowerMark> tower_marks_;
+	uint64_t tower_marks_serial_ = 0;
+	std::vector<p3::data::BusinessSign> business_signs_;
+	std::vector<p3::data::WarningSign> warning_signs_;
+	std::unordered_map<int, const TileDef*> anchor_tiles_;
+	uint64_t anchor_serial_ = ~uint64_t(0);
+
+	// The tile whose object stands on the cell (x, y) of the town shown (0x59BCB7: [view+0xC30C] there, its object
+	// [view+0x98][id]), from the objects drawn; null if none.
+	const TileDef* anchor_tile(int x, int y) {
+		if (anchor_serial_ != show_serial_) {
+			anchor_serial_ = show_serial_;
+			anchor_tiles_.clear();
+			for (size_t i = first_object_; i < items_.size(); ++i) {
+				if (items_[i].tile) {
+					anchor_tiles_.emplace(items_[i].row * 0x10000 + items_[i].col, items_[i].tile);
+				}
+			}
+		}
+		const auto it = anchor_tiles_.find(y * 0x10000 + x);
+		return it == anchor_tiles_.end() ? nullptr : it->second;
+	}
 
 	void load_people() {
 		if (people_loaded_) {
@@ -2948,12 +3201,24 @@ private:
 			const CprEntry* file = archive_.find("iso/lcr/" + name);
 			auto look = std::make_unique<p3::data::LcrAnim>();
 			if (!file || !archive_.read(*file, data) || !p3::data::parse_lcr(data.data(), data.size(), *look) ||
-				(look->kind > 7 && look->kind != 0x0F && look->kind != 0x10 && look->kind != 0x11 && look->kind != 0x1A &&
-					look->kind != 0x1B && look->kind != 0x1F && look->kind != 0x18) ||
 				look->directions.empty()) {
 				continue;
 			}
-			life_.people[look->kind].push_back(look.get());
+			// Every effect (class 0x12) for the siege's (0x57A150 picks by number and size: *0x6E2E70).
+			if (look->kind == 0x12) {
+				life_.effect_looks.push_back(look.get());
+				people_.push_back(std::move(look));
+				continue;
+			}
+			const uint16_t k = look->kind;
+			const bool siege = (k >= 8 && k <= 0x0B) || k == 0x13 || k == 0x15 || k == 0x16 || k == 0x17 || k == 0x19 ||
+				k == 0x20 || (k >= 0x22 && k <= 0x24);
+			if ((k > 7 && k != 0x0F && k != 0x10 && k != 0x11 && k != 0x1A && k != 0x1B && k != 0x1F && k != 0x18 &&
+					!siege) ||
+				k >= life_.people.size()) {
+				continue;
+			}
+			life_.people[k].push_back(look.get());
 			people_.push_back(std::move(look));
 		}
 	}
@@ -2992,11 +3257,11 @@ private:
 		strips_.clear();
 		for (const p3::data::Creature& c : life_.creatures()) {
 			const p3::data::LcrFrame* f = c.current();
-			if (!f || c.cells.size() != f->strips.size()) {
+			if (!f || c.cells.size() != f->strips.size() || !life_.soldier_shown(c)) {
 				continue;
 			}
-			const SDL_Rect body = {c.px() - (f->anchor_x - f->body.x), c.py() - (f->anchor_y - f->body.y) - strip_lift(c),
-				f->body.w, f->body.h};
+			const SDL_Rect body = {c.px() + p3::data::TownLife::soldier_shift(c) - (f->anchor_x - f->body.x),
+				c.py() - (f->anchor_y - f->body.y) - strip_lift(c), f->body.w, f->body.h};
 			if (!SDL_HasIntersection(&body, &screen)) {
 				continue;
 			}
@@ -3016,21 +3281,54 @@ private:
 		}
 		const p3::data::LcrRect& r = f->strips[s.index];
 		const SDL_Rect src = {r.x, r.y, r.w, r.h};
-		const SDL_Rect dst = {c.px() + r.x - f->anchor_x - camera_x, c.py() + r.y - f->anchor_y - strip_lift(c) - camera_y,
-			r.w, r.h};
-		// (0x579D66: the smoke with its [+0x30] below 0xFF in a grey that dark, opaque.)
-		const bool grey = c.mode == 17 && c.effect == 0x24 && c.alpha != 0xFF;
+		const SDL_Rect dst = {c.px() + p3::data::TownLife::soldier_shift(c) + r.x - f->anchor_x - camera_x,
+			c.py() + r.y - f->anchor_y - strip_lift(c) - camera_y, r.w, r.h};
+		// (0x579D66: the smoke with its [+0x30] below 0xFF in a grey that dark, opaque; a siege's other effects at
+		// their alpha, fading in and out.)
+		const bool grey = (c.mode == 17 || c.mode == 20) && c.effect == 0x24 && c.alpha != 0xFF;
+		// (0x579DC8: an effect whose number has 0x10, the fire 0xB0, 0x30, 0x11, under the blend mode 3: added, its
+		// black nothing, its alpha left out.)
+		const bool added = c.mode == 20 && (c.effect & 0x10) != 0;
+		bool faded = c.mode == 20 && c.effect != 0x24 && c.alpha != 0xFF && !added;
+		uint8_t alpha = c.alpha;
+		if (c.mode == 18 && c.dead_time != 0 && c.dead_time < 0x8000) {
+			faded = true;  // (0x55E10C: a dead soldier fading, its [+0x68] >> 7.)
+			alpha = uint8_t(c.dead_time >> 7);
+		}
 		if (grey) {
 			SDL_SetTextureColorMod(texture, c.alpha, c.alpha, c.alpha);
 		}
+		if (faded) {
+			SDL_SetTextureAlphaMod(texture, alpha);
+		}
+		if (added) {
+			SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_ADD);
+		}
 		SDL_RenderCopy(renderer_, texture, &src, &dst);
+		if (added) {
+			SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+		}
 		if (grey) {
 			SDL_SetTextureColorMod(texture, 255, 255, 255);
+		}
+		if (faded) {
+			SDL_SetTextureAlphaMod(texture, 255);
 		}
 	}
 	// How far up a creature among the strips is drawn: the smoke (the effect 0x24) 48 pixels, which its place has more
 	// (0x57A2C4, 0x579DC3), and its [+0x2E] (0x579D9F).
 	static int strip_lift(const p3::data::Creature& c) {
+		if (c.mode == 20) {
+			// (0x57A2C4: the effects 0x24, 0x30, 0x11 and 0xB0 put 48 pixels lower, 0x81 11.)
+			const uint8_t e = c.effect;
+			return (e == 0x24 || e == 0x30 || e == 0x11 || e == 0xB0 ? 48 : e == 0x81 ? 11 : 0) + int(c.rise);
+		}
+		if (c.mode == 21 || c.mode == 22) {
+			return int(c.rise);  // A projectile or a splinter at its height (0x576E80's, 0x57B8A0's strips moved up).
+		}
+		if (c.mode == 18) {
+			return p3::data::TownLife::soldier_lift(c);  // (0x55E188: on the walls 57 up; the army's by [+0x84].)
+		}
 		return c.mode == 17 ? (c.effect == 0x24 ? 48 : 0) + int(c.rise) : 0;
 	}
 
@@ -3039,11 +3337,13 @@ private:
 	void draw_people_shadows(const SDL_Rect& screen) {
 		for (const p3::data::Creature& c : life_.creatures()) {
 			const p3::data::LcrFrame* f = c.current();
-			if (!f || !f->shadowed || c.look->shadow_image.empty() || c.cls == 0x0F) {
+			if (!f || !f->shadowed || c.look->shadow_image.empty() || c.cls == 0x0F || !life_.soldier_shown(c)) {
 				continue;
 			}
-			const SDL_Rect dst = {c.px() + f->shadow_x - f->anchor_x, c.py() + f->shadow_y - f->anchor_y, f->shadow.w,
-				f->shadow.h};
+			// (0x55E070: an army's soldier's shadow by its place's offset; one on the walls' at its feet's cell, not up.)
+			const int sdy = c.mode == 18 && !c.town_side ? int(c.off_y) : 0;
+			const SDL_Rect dst = {c.px() + p3::data::TownLife::soldier_shift(c) + f->shadow_x - f->anchor_x,
+				c.py() + sdy + f->shadow_y - f->anchor_y, f->shadow.w, f->shadow.h};
 			if (!SDL_HasIntersection(&dst, &screen)) {
 				continue;
 			}
@@ -3606,6 +3906,27 @@ public:
 	// Whether the map point (x, y) is on a ship's picture, as draw puts it (centred on its position).
 	static bool on_ship(const SavedShip& ship, int x, int y) {
 		return std::abs(x - (ship.x() >> 16)) <= kShipSpriteWidth / 2 && std::abs(y - (ship.y() >> 16)) <= kShipSpriteHeight / 2;
+	}
+
+	// 0x4516B0 → 0x451DD4 (each frame, each ship drawn, as draw puts them): a ship whose picture, 5 pixels wider all
+	// round, meets the view (`width` by `height` from the screen's left top) asks for its sound (SeaSounds, the kind 4)
+	// at that box's left top: on the screen, as the game passes it (a bug: 0x45A5F0 takes the map's points, so the
+	// ships are only heard by the map's left top); in the map's pixels with the fixes on.
+	static void ship_sounds(const SaveGame& save, p3::app::SeaSounds& sounds, int camera_x, int camera_y, int width,
+		int height, uint32_t now) {
+		const SDL_Rect view = {0, 0, width, height};
+		const bool fix = p3::data::fix_game_bugs();
+		for (size_t i = 0; i < save.ships.size(); ++i) {
+			const SavedShip& ship = save.ships[i];
+			if (!ship.in_use() || (ship.status() != 0x0F && ship.status() != 0x12)) {
+				continue;
+			}
+			const SDL_Rect box = {(ship.x() >> 16) - kShipSpriteWidth / 2 - camera_x - 5,
+				(ship.y() >> 16) - kShipSpriteHeight / 2 - camera_y - 5, kShipSpriteWidth + 10, kShipSpriteHeight + 10};
+			if (SDL_HasIntersection(&box, &view)) {
+				sounds.play(4, uint16_t(i), fix ? box.x + camera_x : box.x, fix ? box.y + camera_y : box.y, 0, now);
+			}
+		}
 	}
 
 	int town_at(const SaveGame& save, int x, int y) const {
@@ -22255,6 +22576,23 @@ p3::app::TownThemes read_town_themes(const CprArchive& archive) {
 	return themes;
 }
 
+// 0x44A113..0x44A1A6 (a town clicked on the sea map): whether the player has a ship there (along their list, one not in
+// the state 0x11 docked in it) or an office (0x5308A0); then the town view is shown with the town's own piece (0x58A4F0
+// with its third argument 1 → 0x42CD90), also into the town shown last.
+bool player_at_town(const SaveGame& save, int town) {
+	if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+		return false;
+	}
+	const uint16_t past = save.globals.u16(global::kShipCount);
+	for (uint16_t s = save.merchants[size_t(save.player)].first_ship(); s < past && s < save.ships.size();
+		 s = save.ships[s].next_of_owner()) {
+		if (save.ships[s].status() != 0x11 && save.ships[s].town() == town) {
+			return true;
+		}
+	}
+	return player_office(save, town) >= 0;
+}
+
 // scripts/sound.ini of the archive (the music and the sound effects), or nothing.
 SoundIni read_sound_ini(const CprArchive& archive) {
 	std::vector<uint8_t> file;
@@ -22457,18 +22795,44 @@ int main(int argc, char** argv) {
 		town_sounds.load_lists();
 		sound.on_stop_samples([&town_sounds]() { town_sounds.reset(); });
 	}
+	// The sea map's sounds (sea_sounds.hpp): scrollmaps.ini's [Navmap0] keys and its lists (the sea map made with the
+	// game's main screen, 0x44A9D6..0x44AAC6).
+	p3::app::SeaSounds sea_sounds(sound);
+	{
+		std::vector<uint8_t> ini;
+		if (const CprEntry* entry = archive->find("scripts/scrollmaps.ini"); entry && archive->read(*entry, ini)) {
+			sea_sounds.configure(std::string(reinterpret_cast<const char*>(ini.data()), ini.size()));
+		}
+		sea_sounds.load_lists();
+	}
+	// The sounds of the battle on the screen (p3data::BattleSoundPlayer), which the engine asks for at once: each
+	// list's variants, a fallen ball's list by the cell under it (0x60329B: the water's or a sand bank's 0xEA92,
+	// else 0xEE98; at sea always the water's) and 0x595B00's answer (TownSounds::battle_sound).
+	struct ViewBattleSounds final : p3::data::BattleSoundPlayer {
+		p3::app::GameSound* sound = nullptr;
+		p3::app::TownSounds* town = nullptr;
+		std::function<bool(int x, int y)> splash;  // Set with the battle town's layer (below).
+		int variants(int list) override { return sound->list_variants(list); }
+		int ball_list(int x, int y) override { return !splash || splash(x, y) ? 0xEA92 : 0xEE98; }
+		bool play(int x, int y, int sample) override { return town->battle_sound(x, y, sample, app_ticks()); }
+	} battle_sounds;
+	battle_sounds.sound = &sound;
+	battle_sounds.town = &town_sounds;
 	int prayer_channel = -1;  // The church's prayer's channel (its window's [+0x4D8]), or -1.
 	bool bath_heard = false;  // The bath taken's sound played (place.bathed).
 	bool in_bath_house = false;
 	bool menu_music = false;  // The main menu's music started (while the start screen is open).
 	// The game's music in a game (music_director.hpp) and what it knows: the view (the events 0x42C770: -1 none, 0 the
 	// town view, 1 the sea map), the town the town view showed last, a battle on the screen, the building whose music
-	// plays ([Gebaeude], 0x4436E0), or -1.
+	// plays ([Gebaeude], 0x4436E0), or -1; the weather's kind the town view took last ([view+0xC184]) and its rain's bit
+	// (the tint's target with an alpha, [view+0xC174]).
 	p3::app::MusicDirector music(sound_ini, read_town_themes(*archive));
 	int music_view = -1;
 	int music_town = -1;
 	bool music_battle = false;
 	int music_building = -1;
+	int music_weather = 0;
+	bool music_weather_rain = false;
 	SidePanel side;  // The side panel.
 	ShipListUi ship_list;  // The ship list window (its sort and columns kept while the viewer runs).
 	ConvoyWindowUi convoy_window;  // The game's convoy window («form convoy») over the view.
@@ -22642,6 +23006,7 @@ int main(int argc, char** argv) {
 		sailing->assign_loaded_routes();
 		sailing->set_texts(game_texts.get());  // The battles' messages in the installation's language.
 		sailing->set_battle_window(true);  // The viewer is the game's battle window (battle_window_box).
+		sailing->set_battle_sound_player(&battle_sounds);
 		sailing->set_real_time_battles(true);  // In time mode 2 the viewer's clock drives the battles (0x612DB0).
 		sailing->fn_611e50(uint8_t(save.player));  // After a load (0x43C5C7): the battle the player directs on the screen.
 	}
@@ -22916,6 +23281,7 @@ int main(int argc, char** argv) {
 		return type == 0 || type == kWaterTileType || type == 0x13;
 	};
 	battle_town_layer.water = [&](int x, int y) { return view->water_at(x, y); };
+	battle_sounds.splash = [&](int x, int y) { return battle_town_index < 0 || battle_town_layer.splash(x, y); };
 	bool running = true;
 	MenuUi menu;  // Start: the menu (saving and loading, the options, quitting).
 	// The developers' debug window (DebugWindowUi): its town until one is chosen, the town on the screen.
@@ -23171,6 +23537,9 @@ int main(int argc, char** argv) {
 		music_town = -1;
 		music_battle = false;
 		music_building = -1;
+		music_weather = 0;
+		music_weather_rain = false;
+		sea_sounds.reset();  // (The sea map made again with the main screen: 0x449994..0x4499AA.)
 		sound.stop_samples();
 		prayer_channel = -1;
 		bath_heard = false;
@@ -23200,6 +23569,7 @@ int main(int argc, char** argv) {
 			sailing->assign_loaded_routes();
 			sailing->set_texts(game_texts.get());
 			sailing->set_battle_window(true);
+		sailing->set_battle_sound_player(&battle_sounds);
 			sailing->set_real_time_battles(true);
 			sailing->fn_611e50(uint8_t(save.player));
 			use_sailing(*sailing);
@@ -23334,6 +23704,7 @@ int main(int argc, char** argv) {
 		sailing = std::make_unique<Sailing>(save, *nav, load_sea_map_towns(*archive));
 		sailing->set_texts(game_texts.get());
 		sailing->set_battle_window(true);
+		sailing->set_battle_sound_player(&battle_sounds);
 		sailing->set_real_time_battles(true);
 		start_new_game(save, *sailing, map, player, uint32_t(std::time(nullptr)));
 		use_sailing(*sailing);
@@ -25353,6 +25724,21 @@ int main(int argc, char** argv) {
 				scene.rain = (t.u8(0x9C4) & 2) != 0;  // A storm by the town (the weather's effects on, as the snow).
 				scene.winter = t.u8(0x9BC) >= 2 && t.u8(0x9BC) <= 5;
 			}
+			// The weather of the town shown as the view takes it (0x58F4E0, the living town's TownLife::update_weather):
+			// its kind ([view+0xC184]: 2 rain or snow, 1 the plague, 3 fog, 0 none), the rain's bit, and whether its tint
+			// has a colour: the living town's when it goes on in this town, else the one it will take at once (a town
+			// shown: the plague's, the rain's and the fog's).
+			int weather_kind = 0;
+			bool weather_rain = false;
+			if (scene.town) {
+				const auto& t = save.towns[size_t(town_index)].memory;
+				const uint8_t w = t.u8(0x9C4);
+				weather_kind = (w & 6) ? 2 : (t.u32(0x2C8) & 8) ? 1 : (w & 1) ? 3 : 0;
+				weather_rain = (w & 2) != 0;
+				scene.tinted = view->life_town() == town_index
+					? view->weather_tinted()
+					: weather_kind == 1 || weather_kind == 3 || (weather_kind == 2 && weather_rain);
+			}
 			scene.month = date_from_tick(save.tick()).month + 1;
 			// Into a building (its window, or the market's), out of it.
 			int building = -1;
@@ -25384,26 +25770,47 @@ int main(int argc, char** argv) {
 				}
 				music_building = building;
 			}
-			// The events: a battle on the screen (0x589E02), the town view shown (0x589010; into another town from
-			// the sea map, its own piece first: 0x44A1B7 → 0x42CD90), the sea map shown (0x44F680).
+			// The events: a battle on the screen (0x589E02), the town's weather changed (0x58F975), the town view shown
+			// (0x589010; into a town from the sea map where the player has a ship or an office, its own piece first:
+			// 0x44A1B7 → 0x58A4F0 → 0x42CD90), the sea map shown (0x44F680).
 			if (in_battle && !music_battle) {
 				music.event(sound, scene, 2, true, false, now);
 			}
 			music_battle = in_battle;
-			const int view = scene.town_view ? 0 : selection.mode == Mode::Sea ? 1 : -1;
-			if (view != music_view) {
-				if (view == 0 && !in_battle) {
-					if (music_view == 1 && town_index != music_town && scene.town) {
+			const int screen = scene.town_view ? 0 : selection.mode == Mode::Sea ? 1 : -1;
+			if (scene.town) {
+				// 0x58F4E0 (at once when a town is shown, 0x58A7AF, 0x58A68B; then from each frame of the view, 0x58C103,
+				// before this frame's step of the living town): the weather's kind changed from the view's (in rain or
+				// snow, the rain's bit too; another town's cleared first, 0x59B410), the director's event 0 forced
+				// (0x58F975), with the tint as it was before it moves; before the town's own piece and the view's Show.
+				const bool other_town = town_index != music_town;
+				if (other_town) {
+					music_weather = 0;
+					music_weather_rain = false;
+				}
+				if (weather_kind != music_weather || (weather_kind == 2 && weather_rain != music_weather_rain)) {
+					p3::app::MusicScene before = scene;
+					before.tinted = !other_town && view->weather_tinted();
+					music.event(sound, before, 0, false, true, now);
+					music_weather = weather_kind;
+					music_weather_rain = weather_rain;
+				}
+			}
+			if (screen != music_view) {
+				if (screen == 0 && !in_battle) {
+					if (music_view == 1 && scene.town && player_at_town(save, town_index)) {
 						music.town_theme(sound, save.globals.u8(0x6DE4B8 + uint32_t(town_index)), now);
 					}
 					music.event(sound, scene, 0, true, false, now);
-				} else if (view == 1) {
+				} else if (screen == 1) {
 					music.event(sound, scene, 1, true, false, now);
 				}
-				music_view = view;
+				music_view = screen;
 			}
 			if (scene.town) {
 				music_town = town_index;
+			} else if (in_battle) {
+				music_town = -1;  // (The town view's town in a battle: 0xFF, another town after it.)
 			}
 			music.frame(sound, scene, now);
 		}
@@ -27441,6 +27848,10 @@ int main(int argc, char** argv) {
 		// The buildings the world took away (0x599040, SaveGame::building_fallen), before the town is drawn again: on
 		// the place shown (its battle map's, at the battle's origin) their objects smoked away, with their sound.
 		if (has_save) {
+			std::deque<SaveGame::SiegeViewPoint> siege_points = save.take_siege_view_points();
+			if (view && selection.mode == Mode::Saved && battle_town_index < 0) {
+				view->siege_points(std::move(siege_points), int(selection.saved_index));
+			}
 			const std::vector<SaveGame::FallenBuilding> fallen = save.take_fallen_buildings();
 			if (view && !fallen.empty()) {
 				if (battle_town_index >= 0 && battle_shown >= 0) {
@@ -29288,6 +29699,9 @@ int main(int argc, char** argv) {
 						// on the water, they go there (0x95: the PC's right button pressed and let go).
 						bool own = false;
 						const int place = battle_view->ship_at(touch_start.x, touch_start.y, own);
+						if (place >= 0) {
+							town_sounds.ship_selected();  // The click on a ship of the battle (0x595948, after 0x608360).
+						}
 						if (place >= 0 && own) {
 							battle_selection = {uint16_t(place)};
 							sailing->set_battle_selection(b, battle_selection);
@@ -29313,8 +29727,11 @@ int main(int argc, char** argv) {
 								const SDL_Point o = battle_town.nest() && fix_game_bugs() ? SDL_Point{0, 0} : battle_town.origin();
 								sailing->fn_6016cb(b, int32_t(g.get<uint8_t>(b, 0x1EAE + size_t(tower))) + o.x,
 									int32_t(g.get<uint8_t>(b, 0x1EB2 + size_t(tower))) + o.y);
-								battle_view->mark_order(g.get<uint16_t>(b, 0x1E9E + 2 * size_t(tower)),
-									p3::app::BattleView::screen_y(g.get<uint16_t>(b, 0x1EA6 + 2 * size_t(tower))), app_ticks());
+								// The game's answer: the tower's chosen mark flashed (0x5955C7 → 0x580BD0), on the tower
+								// drawn (its cell moved by the map's ends, as where its building is placed).
+								const SDL_Point at = battle_town.origin();
+								view->tower_marked(int(g.get<uint8_t>(b, 0x1EAE + size_t(tower))) + at.x,
+									int(g.get<uint8_t>(b, 0x1EB2 + size_t(tower))) + at.y, app_ticks());
 							} else if (battle_town_index < 0 || !view->building_at(ax, ay)) {
 								const auto p = battle_point(touch_start.x, touch_start.y);
 								sailing->fn_608550(b, p[0], p[1], true);
@@ -29749,6 +30166,7 @@ int main(int argc, char** argv) {
 						if (under.size() == 1) {
 							choose_ship(under[0]);
 							chose = true;
+							sea_sounds.play(1, under[0], 0, 0, 0, app_ticks());  // Its click (0x45101B).
 						} else if (under.size() > 1) {
 							open_ship_list(1, 0, true, under);
 							const ShipListFrame f = ship_list_frame(save, ship_list, town_width);
@@ -30211,16 +30629,32 @@ int main(int argc, char** argv) {
 			// The sea battle the player directs: the water, the ships, the balls and the clouds; over each ship
 			// its label (its name; its sailors, hull and guns).
 			std::vector<p3::app::BattleLabel> labels;
+			// The town view's sounds over the battle (its slots 4..13 and the special ones): the ended ones freed,
+			// with the view moved the others' volume and side (0x5948D0).
+			town_sounds.set_view(camera_x, camera_y, town_width, kScreenHeight);
+			town_sounds.update(app_ticks());
 			if (battle_town_index >= 0) {
 				view->update_sites(save, size_t(battle_town_index));  // (The town's buildings under works, as in its view.)
-				view->step_battle_sites(app_ticks(), camera_x, camera_y, town_width);
+				// The living town under the battle (0x58A310, the view's frame in a battle's view).
+				view->step_battle_life(save, size_t(battle_shown), battle_town_index, app_ticks(), camera_x, camera_y,
+					town_width);
+				view->begin_battle_town(camera_x, camera_y);
 			}
 			size_t town_cursor = view->first_object();
 			p3::app::BattleTownLayer town_layer = battle_town_layer;
-			town_layer.ground = [&](int x, int y) { view->draw_ground(x, y, true); };
+			town_layer.ground = [&](int x, int y) {
+				view->draw_ground(x, y, true);
+				view->draw_battle_ground_over(x, y);
+			};
 			town_layer.objects = [&](int x, int y, int last_row) { view->draw_objects(town_cursor, last_row, x, y); };
 			battle_view->draw(save, size_t(battle_shown), camera_x, camera_y, 0, town_width, kScreenHeight, app_ticks(),
 				battle_selection, labels, battle_town_index >= 0 ? &town_layer : nullptr);
+			if (battle_town_index >= 0) {
+				view->draw_battle_town_over(camera_x, camera_y);  // The towers' pennants (0x588A82).
+				// The towers' chosen marks (0x580B00 in the view's frame, 0x580D20 after the ships' icons).
+				view->step_tower_marks(app_ticks());
+				view->draw_tower_marks(camera_x, camera_y);
+			}
 			if (small_text && panel_art) {
 				for (const p3::app::BattleLabel& label : labels) {
 					draw_battle_label(renderer, *small_text, *panel_art, label, battle_view->arrow());
@@ -30283,6 +30717,15 @@ int main(int argc, char** argv) {
 		} else if (at_sea) {
 			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index,
 				course_ship >= 0 ? &save.ships[size_t(course_ship)] : nullptr);
+			if (music_view == 1) {
+				// The sea map's sounds, once it is shown (its Show stops every sample first: 0x44F6B9): its frame updates
+				// them first (0x45A470, with the view moved in the frame before), then its ships drawn in view each ask
+				// for theirs (SeaMapView::ship_sounds).
+				const uint32_t now = app_ticks();
+				sea_sounds.update(now);
+				sea_sounds.set_view(camera_x, camera_y, town_width, kScreenHeight, 0);
+				SeaMapView::ship_sounds(save, sea_sounds, camera_x, camera_y, town_width, kScreenHeight, now);
+			}
 			if (course_ship >= 0 && !sea_route.empty()) {
 				sea->draw_route_points(save, save.ships[size_t(course_ship)], sea_route, camera_x, camera_y);
 			}
