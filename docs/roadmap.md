@@ -65,7 +65,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); queda lo de la red (apartado 8), lo que el juego no usa y comprobar más de 60 días |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan el mapa del mar (hecho su tiempo) y detalles (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan del mapa del mar los témpanos, sus barcos y la ruta, y detalles (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -93,7 +93,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hecho el tiempo, quedan los animales, los témpanos y la ruta (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo y los animales, quedan los témpanos, sus barcos y la ruta (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -395,10 +395,19 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   - [ ] **Parte 11, las animaciones del mapa del mar** (`images/Animationen_Seekarte`, `scrollmaps.ini` [Wetter] y
     [ANIMn]; el inventario, en el README «Part 11, batch 1»). Hecho (28-11-2026, `sea_map_life.cpp`): el tiempo, las
     tormentas con su sombra, las calmas y los icebergs de las 16 casillas del mundo que ha visto un barco del jugador
-    (0x459380, 0x44B630, 0x44B970), con su sonido; estado `sea-weather`. Quedan: las ballenas, los peces, las olas,
-    los destellos, la gaviota y los corzos (0x458050); los témpanos (0x459380 los busca en una palabra de 16 bits
-    con un bit que no cabe: nunca salen, un fallo del juego); las cruces numeradas de la ruta por puntos y la flecha
-    que sube y baja sobre los barcos elegidos.
+    (0x459380, 0x44B630, 0x44B970), con su sonido; estado `sea-weather`; las ballenas, los destellos, las olas, los
+    peces, la gaviota y los corzos (0x458050, 0x44F680, las animaciones [ANIMn] con sus [TIMERn]); la lista de barcos
+    de la vista (0x4516B0). Quedan, por este orden:
+    - Los témpanos (0x459380 los busca en una palabra de 16 bits con un bit que no cabe: nunca salen, un fallo del
+      juego; reproducido así y, con el ajuste, en las zonas de las ciudades heladas).
+    - Los barcos del mapa del mar como los del juego: el juego solo dibuja (0x44CBF0) y oye los de la lista de 0x4516B0,
+      los barcos del jugador que navegan (o la cabeza de su convoy) y los que tienen a la vista, y otra lista más
+      ([+0x28A8], 0x4530B0, por leer); el visor dibuja y oye todos los que navegan. Con sus marcas por dueño y la flecha
+      que sube y baja sobre los elegidos (`Pfeil01.bmp`, `WippHoehe`, `WippGeschwindigkeit`); el sonido de los barcos
+      (`SeaMapView::ship_sounds`) pasa a esa lista con ello.
+    - Las cruces numeradas de la ruta por puntos, con la última animada ([ANIM18]), en vez de los cuadrados del visor;
+      las líneas de las rutas de los elegidos con sus colores (0x44B330).
+    - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
     arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.
@@ -1060,7 +1069,9 @@ ni el marinero de la taberna suenan (`main.cpp`: con el ajuste se carga antes de
 (28-11-2026, `sea_sounds.cpp`): los barcos a la vista (0x4516B0 → 0x459790 con 4) pasan su punto en la pantalla y el
 volumen se calcula como si fuera del mapa (0x45A5F0), así que solo se oyen con la vista junto a la esquina de arriba a
 la izquierda del mapa (con el ajuste, en el mapa); y nadie carga la lista 3200, así que los icebergs no suenan nunca
-(con el ajuste, cargada). La voz del tutorial (28-11-2026, `audio.cpp`, `re/emu/sesion58/`): suena por el hueco de la
+(con el ajuste, cargada). El tiempo a la vista (0x459380 → 0x459790 con 3, 28-11-2026, `sea_map_life.cpp`) pasa la
+esquina de su caja con la altura de la ventana (42) sumada dos veces y 0x45A5F0 la quita una: suena 42 píxeles más
+abajo de donde está (con el ajuste, en su sitio). La voz del tutorial (28-11-2026, `audio.cpp`, `re/emu/sesion58/`): suena por el hueco de la
 música de edificio (0x442280 con 0xFFFF), que baja la música, quita los graves a las atmósferas y no deja empezar
 música ni atmósfera nuevas ([+0x1E0]) hasta salir de un edificio (0x4436E0 con 0): al acabar la voz todo sigue así y
 el capítulo se queda casi mudo (con el ajuste, al acabar la voz fuera de un edificio vuelve todo); y el objeto del

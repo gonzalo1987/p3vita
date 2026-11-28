@@ -4217,10 +4217,12 @@ public:
 	bool ok() const { return map_ && !towns_.empty(); }
 	// The sea map's animations' frame (SeaMapLife::frame: 0x458050, 0x459380 and the paint's stepping), for the view
 	// at (camera_x, camera_y) of `width` × `height` (its sounds through `sounds`, when not null).
-	void life_frame(const SaveGame& save, p3::app::SeaSounds* sounds, int camera_x, int camera_y, int width, int height,
-		uint32_t now) {
-		life_->frame(save, sounds, camera_x, camera_y, width, height, now);
+	void life_frame(const SaveGame& save, const NavData* nav, p3::app::SeaSounds* sounds, int camera_x, int camera_y,
+		int width, int height, uint32_t now) {
+		life_->frame(save, nav, sounds, camera_x, camera_y, width, height, now);
 	}
+	// The sea map shown (0x44F680's animations: the gull set off).
+	void shown(uint32_t now) { life_->shown(now); }
 	// What the paint draws last, over everything on the map (0x44B970: the storms and the calms).
 	void draw_over(int camera_x, int camera_y) const {
 		life_->draw_storms(camera_x, camera_y, kScreenWidth, kScreenHeight);
@@ -4317,6 +4319,8 @@ public:
 			std::min(kScreenHeight, height_ - camera_y)};
 		const SDL_Rect dst = {0, 0, src.w, src.h};
 		SDL_RenderCopy(renderer_, map_, &src, &dst);
+		// The glints and the waves, right over the map (0x44AD89..0x44AE2F).
+		life_->draw_under(camera_x, camera_y);
 
 		// Ciudades: azules las que tienen oficina del jugador; la elegida, resaltada.
 		for (size_t i = 0; i < save.towns.size(); ++i) {
@@ -4402,6 +4406,9 @@ public:
 				y - kShipSpriteHeight / 2 - marker_height_ - camera_y, marker_width_, marker_height_};
 			SDL_RenderCopy(renderer_, marker_, nullptr, &marker_dst);
 		}
+
+		// The whales, the fish, the gull and the roebucks, over the ships (0x44B0F9..0x44B2CB).
+		life_->draw_animals(camera_x, camera_y);
 	}
 
 	// The route by points being drawn for `ship` (operation 0x0B): a line from the ship (or its town) through the
@@ -27493,6 +27500,7 @@ int main(int argc, char** argv) {
 				side.menu = PanelMenu::Ship;
 				side.ship = fleet_ship();
 			}
+			sea->shown(app_ticks());
 			reload = false;
 		}
 		if (reload) {
@@ -31866,8 +31874,8 @@ int main(int argc, char** argv) {
 				SeaMapView::ship_sounds(save, sea_sounds, camera_x, camera_y, town_width, kScreenHeight, now);
 			}
 			// Then the animals and the weather (0x458050, 0x459380 with its sounds), and the paint.
-			sea->life_frame(save, music_view == 1 ? &sea_sounds : nullptr, camera_x, camera_y, town_width, kScreenHeight,
-				now);
+			sea->life_frame(save, nav.get(), music_view == 1 ? &sea_sounds : nullptr, camera_x, camera_y, town_width,
+				kScreenHeight, now);
 			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index,
 				course_ship >= 0 ? &save.ships[size_t(course_ship)] : nullptr);
 			if (course_ship >= 0 && !sea_route.empty()) {
