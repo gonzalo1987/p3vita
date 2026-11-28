@@ -18,7 +18,12 @@ Scenarios:
              then the human player has rank 1 in his home town, the third
              component of his reputation at 20 in every town and 10 000 000
              in money: his tick of that day raises him to rank 2 and sends
-             the letter 0x06 to the chronicle
+             the letter 0x06 to the chronicle, his ticker line 0x10 and the
+             promotion's event videos' window (region EW)
+  mayor_player  the player stands for mayor at home with his four
+             supporters and the best reputation: 0x528E60 called there
+             elects him, with the mayor's window (region EW). Record 528e60,
+             0 days
   privateer  retouch_pirates.py's event_attack (pirates attack a ship of the
              human player), then every pirate's ship becomes a privateer of
              the player ([+0x15D]): the shares of their plunders and
@@ -198,6 +203,26 @@ def promotion(o, rec):
     w32(o, ma, 10000000)
     for i in range(o.u32(WORLD + 0x10)):
         wf(o, ma + 0x124 + 12 * i, 20.0)
+
+
+def mayor_player(o, rec):
+    """The player stands for mayor in his home town ([+0x118], rank 5, its bit in [+0x468]), with its four
+    supporters and the best reputation there, and a direct call of 0x528E60 there: he is elected, and the mayor's
+    event videos' window opens (0x5291DA: 5, the player, the town; region EW). Record 528e60, 0 days."""
+    import retouch_unchecked as ru
+    m = o.u32(to.PLAYER)
+    ma = o.merchant(m)
+    home = o.u8(ma + 0x19)
+    t = o.town(home)
+    w32(o, ma + 0x118, 1)
+    w8(o, ma + 0x39C + home, 5)
+    w32(o, ma + 0x468, o.u32(ma + 0x468) | (1 << (o.u8(t + 0x2C0) & 31)))
+    wf(o, ma + 0x2FC + 4 * home, 900.0)
+    for j in range(4):
+        w8(o, t + 0x6DC + j, m)
+    w8(o, 0x6DE52A, 0)
+    ru.direct(o, 0x528E60, [], ecx=t)
+    print(f'election in town {home}: the mayor {o.u8(t + 0x6F1)} (the player {m})')
 
 
 def privateer(o, rec):
@@ -1461,7 +1486,7 @@ def expedition_lost(o, rec):
           f'({o.u16(points)}, {o.u16(points + 2)})')
 
 
-SCENARIOS = {f.__name__: f for f in (grow, promotion, privateer, reputation, commission, hulk, wall_bill, convoy_fees,
+SCENARIOS = {f.__name__: f for f in (grow, promotion, mayor_player, privateer, reputation, commission, hulk, wall_bill, convoy_fees,
                                      pirate_hunt, council, hanse_task, hanse_task_ai, expedition, expedition_lost,
                                      expedition_four, expedition_villages, expedition_new_world, expedition_nothing,
                                      expedition_contract, debts_notices, debts_office, debts_ship, debts_partial,

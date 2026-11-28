@@ -87,7 +87,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 |-|-|-|-|
 | La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea); los estados raros del barco y unas ramas sueltas (apartado 2) |
 | Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor | tres detalles (apartado 3) |
-| El final de la partida (llegar a Gobernador) | 1 de 4 partes | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación del final (28-11-2026) | las ventanas de los vídeos de sucesos que manda el motor, la ventana de los vídeos y la pantalla del final (apartado 1); la proyección de los vídeos, con el sonido |
+| El final de la partida (llegar a Gobernador) | 2 de 4 partes | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación del final y las ventanas de los vídeos de sucesos que manda el motor (28-11-2026) | la ventana de los vídeos y la pantalla del final (apartado 1); la proyección de los vídeos, con el sonido |
 | Las misiones | enteras, salvo el sonido | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026) | la voz del tutorial y las ventanas con vídeo (apartado 5) |
 | Tipos de evento | 54 de 58 | todos los que se dan en una partida de un jugador | 4: el 0x14 (la sala de la partida en red) y 3 que nadie crea (0x0B, 0x28 y 0x29) |
 | Operaciones | 174 de 193 | las 37 de la simulación, las 106 del jugador, 12 de las 14 de las batallas, las 8 de la partida nueva que se usan, 9 de las 15 de la red (la 0xA8, con las campañas, 21-11-2026), la 0x8F (el impuesto extraordinario del asedio, sin quien la encole) y la 0xC0 (el arranque de las misiones) | 6 de la sala de la partida en red (0xA2..0xA6 y 0xA9; y la 0xA8 en la sala; apartado 8); la 0xBD (abre la ventana de la batalla: interfaz); sin uso, 6 que no hacen nada y 6 a las que no se les ha encontrado quien las encole |
@@ -185,7 +185,10 @@ El plan (27-11-2026; las fotos, sacadas del emulador, a petición del usuario):
   nueve humanos, empates), con el byte [+0x34C] a 0 y a 1 y con el argumento de 0x4220D0 a 0 y a 1
   (`scripts/ranking-check.sh`; [oracle.md](oracle.md), «The game's end, part 1»). El byte [+0x34C], abajo en los
   fallos.
-- [ ] **Parte 2, el motor manda al visor las ventanas del camino** (`open_event_window`, donde el juego llama a
+- [x] **Parte 2, el motor manda al visor las ventanas del camino** (28-11-2026: las 25 llamadas, iguales al juego en
+  sus escenarios; el oráculo graba las ventanas, la región EW; [oracle.md](oracle.md), «The game's end, part 2»;
+  la tabla, en [formats/mail.md](formats/mail.md)). El «fallo» del ascenso que se creyó al leerlo no lo es: el local
+  que compara con el jugador lo escribe el juego. Lo planeado (`open_event_window`, donde el juego llama a
   0x469AF0): los ascensos (0x4F839B), la alcaldía (0x529232), el día de la Hansa (0x4DC372, 0x1E), los encargos
   cumplidos y fallidos (0x4EC5A7; 0x4EB3A8, 0x4EB853 y 0x4EB92F con 0x24), la elección (0x4DC097 con 0x25, 0x4DC0ED
   con 6) y el final (0x0F, 0x10 con el ganador de la parte 1); después, para que la ventana no se quede a medias, las

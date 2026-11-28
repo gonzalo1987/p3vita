@@ -410,8 +410,8 @@ game the latter always to merchant 0: a game bug), the end of the game (0xC,
 9 calls of 0x4E4A44), a merchant's task 0x4E5D6A (0x1B) and 0x4E62A3 (0x1C),
 the town council 0x4E9B90 (0x20), the Hanse leader 0x4EA7A5 (0x21), the
 impounding 0x4F6833 (0x15, two paths), the famine 0x527F9E (0x19) and the
-promotion 0x4F831A (0x10: only while the interface's window object
-*0x6CC7E8 exists, so the oracle never sends it). The auction's announcement
+promotion 0x4F831A (0x10: only while the event videos' window *0x6CC7E8
+exists, which in a game is always; the oracle makes it since 2026-11-28). The auction's announcement
 has two ways: with [0x6DFC1C] = 1 the line of 0x548CA0; otherwise the game
 writes «An auction begins in %s tomorrow.» (0x6C34CC) to its interface
 itself. Without a line, not connected: 0x4DC03C, 0x4E25A0, 0x4E811C,
@@ -420,6 +420,44 @@ Left with their functions: 0x518860 (3, the automatic routes), 0x503230 and
 0x4D5200 (routes), 0x508E69 (the convoys' repairs), 0x5FBFE0 (2, the battle
 in a town), 0x4E3EC2 (the land transport), 0x4E7C3D, and the mission
 interpreter's 0x4ED0C6, 0x4EDEDA.
+
+### The event videos' window: 0x469AF0
+
+Beside its letters and ticker lines, an event opens for the local player the
+window of the event videos (*0x6CC7E8, made by the interface at the start:
+0x469380 says whether it can open now, 0x469AF0 shows or queues it): u32 the
+code (0..0x25, the video `Name%i` and the closing picture `Schluss%i` of
+`scripts/animation.ini` [Video]), u16 a, u16 b and two strings (the world's
+calls pass empty ones: bytes of the .bss). With the videos off (the settings'
+[+0x26]) the codes but 0x0F, 0x10, 0x19, 0x1A and 0x25 become a news line
+with the game's text (the jump table 0x46AB50, then 0x42B4C0). The 25 calls:
+
+| Call | Code, a, b | When |
+|-|-|-|
+| 0x4F839B | the new rank − 1, the merchant, his home town | a human merchant promoted (to rank < 6), to the local player (or anybody with the settings' [+0xD] at 0) |
+| 0x529232 | 5, the mayor, the town | the local player elected mayor |
+| 0x4DC097, 0x4DC0ED | 0x25 (the local player) or 6, the Alderman, his town | a human elected Alderman; with 0x25 also 0x5499F0 (LastWon.eld) |
+| 0x4DC372 | 0x1E, the Hanse's town, 0 | the Hanse day with a human voting |
+| 0x4EC5A7 | 0x1F + the type, the type, the letter 0x6F's [+0xE] << 8 \| [+0xF] | the local player's Hanse task done |
+| 0x4EB3A8, 0x4EB853, 0x4EB92F | 0x24, the player, 0 (expired) or 1 (the pirate ship's, the lair's) | the local player's Hanse task failed |
+| 0x4E4EDD, 0x4E55DD | 0x0F (the winner is the local player: b 0) or 0x10 (b the goal), the winner (the merchants' count for nobody) | the game's end (event 0x0E) |
+| 0x4EE301 | 0x19 (the player) or 0x1A (the merchants' count) | the campaign's end (the interpreter's 0xEF) |
+| 0x4F0EF0, 0x4ED11B | 0x16 (a history event: title and text), 0x1D (treasure: the merchant) | the mission interpreter's 0x37 and 0xE8 |
+| 0x4E2605 | 9, the town, the merchant | a human's feast with two wares or more and [+0x10], to the local player (anybody in a network game) |
+| 0x4E819D | 0xE, the groom, the event's [+0x10] << 8 \| [+0x11] | a wedding of the local player, or in a town where he has an office |
+| 0x4E9432 | 0x12, the town, 0 | the plague in the local player's home town (its first turn) |
+| 0x4E9A38 | 0x13, the town, 0 | a fire in the local player's home town (its first turn) |
+| 0x527FFC | 0x11, the town, 0 | the famine in the local player's home town |
+| 0x50860C | 0xA + the ship's type, the town, the ship | a ship of the local player launched |
+| 0x52D2C8 | 0x18 (the object's [+0x5] is 2) or 8, the owner, 0 | a world object found by a human (to the local player; anybody in a network game) |
+| 0x531A96 | 7, the owner, 0 | the first expedition at the new world (to the local player, whoever it is) |
+| 0x4E0E0E | 0x17, the town, 0 | the diet's blockade (event 0x24 in phase 1) |
+| 0x60EBA7 | 0x14, the battle's [+0x1E91], 0 | a pirate beat a merchant who isn't the local player (the news 0x2A) |
+| 0x629D36 | 0x15, the town, 0 | a siege of the local player's home town, or of the town he is the mayor of |
+
+In p3vita `open_event_window` (mail.hpp) keeps them in
+`SaveGame::event_windows` (the last 32) for the viewer; the oracle records
+the game's (region EW) and tick_probe compares them.
 
 ## 7. In p3vita
 

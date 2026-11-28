@@ -187,8 +187,8 @@ void fn_527d40(SaveGame& save, int town) {
 			// The famine in the chronicle (the letter 0x35, 0x527F2F..0x527F53:
 			// [+0x5] the town's [+0x2C0]). Then, from the last to the first,
 			// each human ([+0x8] == 0) of this home town ([+0x19]) gets a
-			// message (0x548CA0) and the player the famine's window (0x469380,
-			// 0x469AF0 on *0x6CC7E8): the interface.
+			// ticker line and the local player the event videos' window
+			// (0x527FAB: 0x11 with the town).
 			Letter letter(0x35);
 			letter.entry.u8(5) = t.u8(0x2C0);
 			send_letter(save, kLetterToChronicle, letter);
@@ -197,6 +197,9 @@ void fn_527d40(SaveGame& save, int town) {
 				if (m < save.globals.u16(global::kWorldMerchantCount) && save.merchants[m].memory.u8(0x19) == t.u8(0x2C0) &&
 					save.merchants[m].memory.u16(8) == 0) {
 					send_ticker(save, m, 0x19, 0);
+					if (m == save.globals.u32(global::kPlayer)) {
+						open_event_window(save, 0x11, t.u8(0x2C0), 0, std::string(), std::string());
+					}
 				}
 			}
 		}

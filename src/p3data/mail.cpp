@@ -505,14 +505,6 @@ void send_ticker_text(SaveGame& save, uint32_t merchant, uint32_t english, uint1
 	}
 }
 
-void send_ticker_interface(SaveGame& save, uint32_t merchant, uint8_t kind, uint16_t e) {
-	const size_t before = save.player_ticker.size();
-	send_ticker(save, merchant, kind, e);
-	if (save.player_ticker.size() > before) {
-		save.player_ticker.back().interface = true;
-	}
-}
-
 std::vector<SaveGame::TickerLine> take_ticker(SaveGame& save) {
 	std::vector<SaveGame::TickerLine> lines;
 	lines.swap(save.player_ticker);

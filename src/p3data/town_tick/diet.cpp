@@ -639,6 +639,8 @@ int fn_4e09d4(SaveGame& save, uint16_t event, Sailing* sailing) {
 			} else {
 				send_ticker(save, g.u32(0x6DFC14), 0x2A, uint16_t(town));
 			}
+			// The event videos' window (0x4E0DB9: 0x17 with the town).
+			open_event_window(save, 0x17, uint16_t(town), 0, std::string(), std::string());
 		}
 		const uint16_t head = g.u16(kEventHead);
 		const uint16_t convoy = fn_50ac40(save, town, head, type != 0x23, type == 0x34);

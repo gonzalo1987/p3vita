@@ -1017,7 +1017,7 @@ int32_t fn_5004c0(SaveGame& save, int office, uint16_t n) {
 // todos; la oficina gasta para habitantes · (c · k / 6, de 2 a 99) / 100
 // invitados (al menos 5; 0x5004C0); con c > 1 la ciudad apunta la fiesta; y
 // su reputación sube c / 2 (0x4F8EB0), y the letter 0x24. Con c >=
-// 2 y [+0x10] != 0, el mensaje (0x548CA0) y la ventana no se reproducen.
+// 2 y [+0x10] != 0, the ticker line and the event videos' window.
 void fn_4e23a4(SaveGame& save, uint16_t event) {
 	const Event& e = save.events[event];
 	const int office = facilities_detail::fn_5308a0(save, e.u16(8), e.u16(0xC));
@@ -1070,6 +1070,12 @@ void fn_4e23a4(SaveGame& save, uint16_t event) {
 	letter.entry.u16(0xA) = uint16_t(spent);
 	letter.entry.u16(0xC) = uint16_t(count >> 1);
 	send_letter(save, int32_t(merchant), letter);
+	// With c >= 2 and [+0x10] not 0: the ticker line (0x4E25A0: kind 0x1A, silent) and, to the local player (to
+	// anybody in a network game, [0x6DFC18]), the event videos' window (0x4E25BA: 9 with the town and the merchant).
+	if (count >= 2 && e.u32(0x10) != 0 &&
+		(e.u32(8) == save.globals.u32(global::kPlayer) || save.globals.u32(0x6DFC18) != 0)) {
+		open_event_window(save, 9, e.u16(0xC), e.u16(8), std::string(), std::string());
+	}
 }
 
 // 0x4DCA90: una plaga (operación 0x7C) en una ciudad al azar sin [0x2C8] & 8,
@@ -1246,9 +1252,8 @@ constexpr uint8_t kDowry[12][2] = {{0, 0xFF}, {0, 0xFF}, {0, 0xFF}, {0, 0xFF}, {
 // 170 / its price, at most a quarter of the hold), whole barrels or loads,
 // minimum crew and hold (0x5182B0). Then the event becomes the wedding feast
 // (an event 0x07 for the merchant in his home town with [+0x10] = 0) and
-// stays. The letters 0x23 (the chronicle) and 0x25 (the dowry) go; the
-// ticker line and the window are not reproduced. Returns whether it
-// stays.
+// stays. The letters 0x23 (the chronicle) and 0x25 (the dowry) go, then the
+// ticker line and the event videos' window. Returns whether it stays.
 bool fn_4e7c74(SaveGame& save, uint16_t event) {
 	const uint32_t merchant = save.events[event].u8(0x15);
 	if (merchant >= merchant_count(save)) {
@@ -1340,6 +1345,17 @@ bool fn_4e7c74(SaveGame& save, uint16_t event) {
 	letter.entry.u16(8) = dowry[0];
 	letter.entry.u16(0xA) = dowry[1];
 	send_letter(save, int32_t(merchant), letter);
+	// The ticker line (0x4E811C: kind 0x17, silent) and, when he is the local player or the local player has an
+	// office in his home town (0x5308A0), the event videos' window (0x4E8146: 0xE with him and [+0x10] << 8 |
+	// [+0x11]), before the event becomes the feast.
+	{
+		const Event& w = save.events[event];
+		const uint32_t player = save.globals.u32(global::kPlayer);
+		if (merchant == player || facilities_detail::fn_5308a0(save, player, m.u8(0x19)) >= 0) {
+			open_event_window(save, 0xE, uint16_t(merchant), uint16_t((uint32_t(w.u8(0x10)) << 8) + w.u8(0x11)),
+				std::string(), std::string());
+		}
+	}
 	Event& feast = save.events[event];
 	feast.u16(6) = 7;
 	feast.u32(8) = merchant;
@@ -1547,12 +1563,18 @@ bool fn_4e9564(SaveGame& save, uint16_t event) {
 	if (!(t.u32(0x2C8) & 0x8000)) {
 		// The first time, the news 0x59 to the chronicle (0x4E9957..0x4E998A):
 		// [+0x5] and u16 [+0x8] the town ([+0x2C0]). Then, if it is the local
-		// player's home town, the notices to each human merchant (0x548CA0,
-		// kind 0x14) and the window: the interface's.
+		// player's home town, to each human merchant the ticker line (kind
+		// 0x14, silent) and, when the loop reaches the local player, the event
+		// videos' window (0x4E99EF: 0x13 with the town [+0x12]).
 		Letter letter(0x59);
 		letter.entry.u8(5) = t.u8(0x2C0);
 		letter.entry.u16(8) = t.u8(0x2C0);
 		send_letter(save, kLetterToChronicle, letter);
+		const uint32_t player = save.globals.u32(global::kPlayer);
+		if (player < merchant_count(save) && save.merchants[player].memory.u16(8) == 0 &&
+			save.merchants[player].memory.u8(0x19) == e.u8(0x12)) {
+			open_event_window(save, 0x13, e.u8(0x12), 0, std::string(), std::string());
+		}
 	}
 	t.u32(0x2C8) |= 0x8000;
 	return true;

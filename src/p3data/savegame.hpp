@@ -502,9 +502,6 @@ struct SaveGame {
 		// Not 0: a line the game writes to its interface itself, without
 		// 0x548CA0: the text (by its English address) with the town `e`.
 		uint32_t text = 0;
-		// Sent only while the game's interface exists (its window *0x6CC7E8):
-		// the oracle, without it, never sends these.
-		bool interface = false;
 	};
 	std::vector<TickerLine> player_ticker;
 	// Not saved: the buildings the world took away whose view the game would tell (0x599040, called by the simulation
@@ -535,7 +532,11 @@ struct SaveGame {
 	// its two strings (raw, Windows-1252). With the game's videos off (the settings' VIDEOS, [+0x26] 0, the options
 	// screen's «Event videos») the window gives a news line instead (0x46A1FA → 0x42B4C0), but for the codes 0xF,
 	// 0x10, 0x19, 0x1A and 0x25. Sent by the mission interpreter: 0x37 (0x16, a history event: its title and text),
-	// 0xE8 (0x1D, a treasure found: the merchant), 0xEF (0x19 with the player, 0x1A with the merchants' count).
+	// 0xE8 (0x1D, a treasure found: the merchant), 0xEF (0x19 with the player, 0x1A with the merchants' count); by
+	// the path to Alderman: a promotion (0..4, merchants.cpp), the mayor (5) and the Alderman (0x25, or 6 for
+	// another human) elected, the Hanse day (0x1E, events_mayor.cpp), a Hanse task done (0x1F..0x23) or failed
+	// (0x24, alderman.cpp); the game's end (0x0F, 0x10, events_rare.cpp). At most 32 kept (the oldest dropped), as
+	// the oracle's region EW.
 	struct EventWindow {
 		uint32_t code = 0;
 		uint16_t a = 0;

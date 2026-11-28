@@ -126,7 +126,13 @@ were gaps, rewritten and checked (one of them a player's action):
   it writes only its own object. Rewritten on 2026-11-28 (`game_end.cpp`,
   `fn_4220d0`, `fn_4220b0`; docs/oracle.md, «The game's end, part 1»): its
   first merchant is the end's winner. The event's call of it and its window
-  (0x469380, 0x469AF0), the roadmap's section 1, part 2.
+  (0x469380, 0x469AF0): done on 2026-11-28 (part 2, below).
+- [x] Interface reached by the world: the event videos' window (*0x6CC7E8:
+  0x469380, then 0x469AF0), 25 calls (formats/mail.md, «The event videos'
+  window»): since 2026-11-28 each one tells the viewer its code and arguments
+  (`open_event_window`, mail.hpp; docs/oracle.md, «The game's end, part 2»);
+  the window itself, the viewer's (the roadmap's section 1, part 3).
+  0x5499F0 (LastWon.eld, after the Alderman's 0x25): `@skip`, nobody reads it.
 - [x] Interface: 0x4EC354 → 0x5E94B0 and 0x4EAFE4 → 0x4B9650 redraw the
   rectangle of the task window (*0x6E558C) on the screen manager 0x6DA5F0.
 - [x] Done before: 0x4EBF54 → 0x5333C0 (the letter 0x80, `alderman.cpp`; its

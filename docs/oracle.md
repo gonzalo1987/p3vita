@@ -2920,6 +2920,39 @@ for each case of `tools/oracle/ranking_cases.txt` (writes to the merchants), wit
 - Not reachable: with fewer than 8 merchants past 0x14 the game writes and reads before its array (0x4223FD with no AI
   left, 0x422461 with no shown row left); no save has so few, and p3vita leaves those swaps out.
 
+## The game's end, part 2: the event videos' windows the world opens (2026-11-28)
+
+The world's 25 calls of the event videos' window (0x469AF0 on *0x6CC7E8; the table in
+[formats/mail.md](formats/mail.md), «The event videos' window») now reach the viewer: `open_event_window` (mail.hpp)
+where the game calls it, with its code, its two u16 and its two strings (`merchants.cpp` the promotion,
+`events_mayor.cpp` the mayor, the Alderman and the Hanse day, `alderman.cpp` the tasks, `events_rare.cpp` the end,
+the plague, the world objects and the new world, `events_towns.cpp` the feast, the wedding and the fire, `core.cpp`
+the famine, `facilities.cpp` a ship launched, `diet.cpp` the blockade, `battle_end.cpp` a pirate's victory,
+`sieges.cpp` a new army). The promotion's ticker line 0x10 is sent always (`send_ticker_interface` gone).
+
+- The oracle: `town_oracle.py` makes the window (0x480 bytes) and the end screen (*0x6CBB30, 0x350 bytes) as zeroed
+  blocks, as a game always has them, lets 0x469AF0 run (it queues, WINDOW_JUMPS) and records each call of the world
+  (not the window's own, 0x469793) in a new region **EW** (u32 code, u16 a, u16 b, the two strings; the last 32),
+  which tick_probe loads into `SaveGame::event_windows` and compares. The jumps that skipped windows are gone
+  (EVENT_JUMPS 0x4DC326, 0x4E0DB9, 0x629CEA; PIRATE_JUMPS 0x60EB55; retouch_player.py's 0x4DC041); 0x5499F0
+  (LastWon.eld) is skipped (QUIET_EVENTS), as p3vita does (`@skip`, events_mayor.cpp).
+- Scenarios, each window reached (checked by breaking the codes on purpose: caught in each): `game_end_branches`
+  (saves 1, 3, 5, 7: every end, 0x0F/0x10), `alderman_hanse_votes` (1, 3, 5, 7: 0x1E), `road_expired` (3, 5: 0x24
+  with 0), the new `task_windows` (3, 5, 7: 0x21, 0x22, 0x23 and 0x24 with 1 twice; save 1's candidacy gives 4 tasks),
+  retouch_mail's `promotion` (1, 3, 5: the window in saves 1 and 5, where the player goes up below rank 6; its local
+  [esp+0x18] is the merchant, written at 0x4F7D77 with the company's value), the new `mayor_player` (1, 3, 5: 5),
+  retouch_player's `election_level4` (1, 3: 0x25), `wedding_feast_branches` (1, 3, 5, 7: 9), `fire_branches` (3, 5,
+  7: 0x13), `mission_campaign_b` (5, 7: the fires 0x13), the new `event_windows_player` (3, 5, 7: the player's
+  wedding 0xE, the plague in his home town 0x12, the famine 0x11, a snaikka launched 0xA, a world object found 8),
+  the new `siege_army_window` (3, 5: 0x15, the player the town's mayor), the new `battle_news_window` (3, 5: 0x14, a
+  pirate beating an AI merchant's side), retouch_mail's `ticker_lines` (1, 3, 5: the blockade 0x17) and
+  `expedition_new_world` (tut0..tut4: 7). All equal.
+- Also equal: `task_branches`, `nest_branches`, `nest_attack`, `hanse_ops`, `mayor_election`, `siege_fire_branches`,
+  `siege_branches`, `siege_window`, `siege_gates`, `siege_ops`, `battle_end_window`, `battle_question`,
+  `council_task_branches`, `pirate_event_branches`, every `mission_*` (3, 5, 7; the targets missing in
+  `battle_end_window` save 5 and `mission_unused` save 3 are missing on `main` too); `world.sh 7`: 0 in the 12
+  saves; ctest; the VPK.
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:

@@ -384,6 +384,111 @@ def road_expired(o):
     set_task(o, tasks[1], merchant=player, started=1, deadline=0, f10=i, f11=j, f12=3, at=1)
 
 
+def task_windows(o):
+    """The human player's Hanse tasks, each looked at in the next ticks, for their event videos' windows (region EW):
+    a pirate ship hunted ([+0x16] 1: done, 0x4EC5A7 with 0x21 and the letter's bytes) and another lost ([+0x16] 2:
+    failed, 0x4EB803 with 0x24 and 1); a lair taken (phase 2: done, 0x22) and another failed (phase 3: 0x4EB8DE, 0x24
+    and 1); a town grown to its target (done, 0x23). The tasks of the game's candidacy, their kinds changed."""
+    player = o.u32(to.PLAYER)
+    tasks = sorted(candidacy_tasks(o, rt.ai_with_office(o)[0]).values())
+    ps = pirates(o)
+    k, p = ps[0]
+    nest = o.u8(p + 0xE)
+    setups = [dict(kind=2, f16=1), dict(kind=2, f16=2), dict(kind=3, f10=k, f11=nest, f12=2),
+              dict(kind=3, f10=k, f11=nest, f12=3), dict(kind=4, f12=0, w10=0)]
+    assert len(tasks) >= len(setups), f'{len(tasks)} tasks'
+    for n, (task, fields) in enumerate(zip(tasks, setups)):
+        set_task(o, task, merchant=player, started=1, deadline=0x3000, at=n + 1, **fields)
+
+
+def event_windows_player(o):
+    """The event videos' windows (0x469AF0, region EW) of the world's events to the player: the queue called at the
+    current tick with the player's wedding (event 0x15: 0x4E8146, 0xE) and the plague in his home town (event 0x1C,
+    its first turn: 0x4E93E9, 0x12); then direct calls: 0x527D40 on his home town with no grain, no fish and its
+    hunger at 0x50 (the famine: 0x527FAB, 0x11); a snaikka ordered by him in his home town (operation 0x2C, forced)
+    and 0x5083B0 finishing it (0x50852A, 0xA); 0x52D0B0 with a world object nobody found and a convoy made the
+    player's (0x52D271, 8 or 0x18). (The new world's 0x5319D0, 7: retouch_mail.py expedition, in the tutorials.)"""
+    towns, _, merchants, ships = o.counts()
+    player = o.u32(to.PLAYER)
+    pm = o.merchant(player)
+    home = o.u8(pm + 0x19)
+    now = o.u32(WORLD + 0x14)
+    convoys = o.u16(to.SHIPS + 0xF6)
+    convoy = next(c for c in range(convoys) if o.u16(convoy_at(o, c) + 0x10) < ships and
+                  o.u16(o.ship(o.u16(convoy_at(o, c) + 0x10)) + 0x42) < o.u16(0x6DD892))
+    objects = [k for k in range(15) if o.u8(WORLD + 0xB10 + 0x2C * k + 4) < 0x7F and
+               o.u8(WORLD + 0xB10 + 0x2C * k + 6) >= merchants]
+    print(f'player {player}, home {home}; convoy {convoy}; objects not found {objects}')
+
+    def during(o):
+        w32(o, pm + 0x28, 0xFFFFFFFF)
+        new_event(o, 0, 0x15, d8=now, wC=5500, bE=0xFF, bF=7, b10=0x85, b11=3, b12=home, b13=1, b14=0, b15=player,
+                  w16=0)
+        w32(o, o.town(home) + 0x2C8, o.u32(o.town(home) + 0x2C8) & ~8)
+        new_event(o, 0, 0x1C, b8=1, b9=1, bA=1, bB=1, dC=now + 0x30000, w10=0, w12=0x7FF0, b16=home)
+        direct(o, 0x4D85C0, [now], ecx=to.EVENTS)
+        t = o.town(home)
+        w8(o, t + 0x2C3, 0x50)
+        w32(o, t + 4, 0)
+        w32(o, t + 0xC, 0)
+        w32(o, t + 0x2C8, o.u32(t + 0x2C8) & ~0x1000)
+        direct(o, 0x527D40, [], ecx=t)
+        operation(o, 0x2C, 0, player, home, 1)
+        s = o.u16(t + 0x81C)
+        print(f'ship {s} in the shipyard of {home}: owner {o.u8(o.ship(s)) if s < o.counts()[3] else None}')
+        direct(o, 0x5083B0, [home, 0x7FFFFFF], ecx=to.SHIPS)
+        w8(o, convoy_at(o, convoy), player)
+        if objects:
+            direct(o, 0x52D0B0, [convoy, objects[0]], ecx=WORLD + 0xB10 + 0x2C * objects[0])
+    return during
+
+
+def siege_army_window(o):
+    """A siege made with the game's code (operation 0x8E, as siege_branches) on a town whose mayor is made the player:
+    the new army's event videos' window to him (0x629CEA: 0x15 with the town; region EW)."""
+    towns = o.counts()[0]
+    player = o.u32(to.PLAYER)
+    ready = [i for i in range(towns) if rt.siege_ready(o, i)]
+    t = next(i for i in ready for x in rt.ai_with_office(o) if facilities_office(o, x, i) is not None)
+    print(f'siege of town {t}, its mayor the player {player}')
+
+    def during(o):
+        w8(o, o.town(t) + 0x6F1, player)
+        operation(o, 0x8E, t, 1, 0x80, 0)
+    return during
+
+
+def battle_news_window(o):
+    """A pirate beats an AI merchant's ship: player_battle with its side 1 given to an AI merchant ([+0x35C]), then
+    0x60D299 as lost and beaten: the news 0x2A and, the loser not being the player, the event videos' window
+    (0x60EB55: 0x14 with the battle's [+0x1E91]; region EW)."""
+    o.use_battle_window()
+    merchants = o.counts()[2]
+    player = o.u32(to.PLAYER)
+    ai = next(m for m in range(merchants) if m != player and o.u16(o.merchant(m) + 8))
+
+    def during(o):
+        slot, b, step = player_battle(o)
+        n = o.u16(b + 0x14)
+        entries = [o.u32(o.u32(b + 4) + 4 * k) for k in range(n)]
+        pirates = [o.u16(e + 0x138) for e in entries if o.u8(e + 0x13D) == 0]
+        w16(o, b + 0x35C, ai)
+        for e in entries:
+            if o.u8(e + 0x142) == 1:
+                w8(o, e + 0x12A, o.u8(e + 0x12A) | 4)  # sunk: lost
+        w32(o, to.BATTLES + 0x408, 0)  # no news lately
+        o.close_battle_window(0)
+        w8(o, to.BATTLES + 0x3FD, 0)
+        w8(o, b + 0x12E9, 0)
+        w8(o, b + 0x5C, 0)
+        w16(o, b + 0x15C, 0)
+        w8(o, b + 0xAC4, 1)
+        w16(o, b + 0xAC6, pirates[0])
+        direct(o, 0x60D299, [0], ecx=b)
+        print(f'battle {slot}: side 1 of the AI merchant {ai}, lost to the pirates {pirates}')
+    return during
+
+
 def new_town_market(o):
     """A town founded with the game's code (retouch.found_town) gets its
     market (bit 0x100 of [0x76C]) and its task is looked at in the next
@@ -15460,6 +15565,12 @@ SCENARIOS = {
     'task_branches': Scenario(task_branches, EVENTS_FUNCTIONS, 1, [
         '4ec108', '4ebf9a>4ec30c', '4eb7aa', '4eb44a>4ebf0f', '4eb45d>4ebf0f']),
     'road_expired': Scenario(road_expired, EVENTS_FUNCTIONS, 1, ['4eb25f']),
+    'task_windows': Scenario(task_windows, EVENTS_FUNCTIONS, 1, ['4ec54f', '4eb803', '4eb8de']),
+    'siege_army_window': Scenario(siege_army_window, [0x535760], 0, ['@629cea']),
+    'battle_news_window': Scenario(battle_news_window, [0x605420, 0x606CC0, 0x535760, 0x611CD0, 0x60D299], 0,
+                                   ['@60eb55']),
+    'event_windows_player': Scenario(event_windows_player, [0x4D85C0, 0x527D40, 0x535760, 0x5083B0, 0x52D0B0], 0,
+                                     ['@4e8146', '@4e93e9', '@527fab', '@50852a', '@52d271']),
     'new_town_market': Scenario(new_town_market, EVENTS_FUNCTIONS, 1, ['4eb41e', '4ec481']),
     'nest_branches': Scenario(nest_branches, EVENTS_FUNCTIONS, 1, ['4ebd06', '4eb972', '4eb99e', '4eb9d9']),
     'nest_reinforce': Scenario(nest_reinforce, EVENTS_FUNCTIONS + [0x5144A0, 0x516170, 0x51A4E0, 0x51A750], 1,

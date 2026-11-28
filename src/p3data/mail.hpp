@@ -126,11 +126,6 @@ void send_ticker(SaveGame& save, uint32_t merchant, uint8_t kind, uint16_t e);
 // for the local player.
 void send_ticker_text(SaveGame& save, uint32_t merchant, uint32_t english, uint16_t town);
 
-// A ticker line the game sends only while its interface exists (the window
-// object *0x6CC7E8: the promotion's): as send_ticker, marked so that the
-// comparisons with the oracle, which has no interface, leave it out.
-void send_ticker_interface(SaveGame& save, uint32_t merchant, uint8_t kind, uint16_t e);
-
 // The ticker lines sent to the local player, oldest first (compose_ticker,
 // letters.hpp, makes their text). Emptied.
 std::vector<SaveGame::TickerLine> take_ticker(SaveGame& save);
