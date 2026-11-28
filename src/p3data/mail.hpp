@@ -147,10 +147,11 @@ inline void time_goes_on(SaveGame& save, bool on) { save.globals.u32(kTimeGoesOn
 // what the real-time loop does with them to [0x6DFC04] (0x546DCF: 0xC8 sets it, 0x546E81: 0xCA clears it, unless a
 // network game's [+0x928]): the time stops, the time goes on. (run_operation leaves the time's mode −1 as it is.)
 void event_window_shown(SaveGame& save, uint32_t code, bool open);
-// The Alderman's code 0x25 when the window opens for it (0x46A5C6..0x46A863) without its video (binkplay.exe and
-// sound.cp0, a Bink: the viewer has no Bink player yet): the window 0x469380 has just shown is closed at once (its
-// method 0x118, 0x469510: event_window_shown closed) and, in a game of one player, 0xC8 {−1, −1, 0, −1} queued
-// (0x46A7DC); the news line «You are Alderman» follows (compose_event_news).
+// The Alderman's code 0x25 when the window opens for it (0x46A5C6..0x46A863): the window 0x469380 has just shown is
+// closed at once (its method 0x118, 0x469510: event_window_shown closed) and, in a game of one player, 0xC8 {−1, −1, 0,
+// −1} queued, after its video (sound.cp0, a Bink: 0x46A760) or without it (no binkplay.exe or sound.cp0: 0x46A7DC);
+// the news line «You are Alderman» follows (compose_event_news). (In a network game the video's path queues another
+// 0xC8 before it, 0x46A6A7: not in p3vita.)
 void alderman_video_skipped(SaveGame& save);
 // The event videos' window drawn for `code` and a (0x4674E0, each frame it is shown; the viewer when it opens): the
 // wedding's and the treasure's texts of another merchant take his first name with 0x4F6420, which marks him (as

@@ -23139,7 +23139,6 @@ int main(int argc, char** argv) {
 		const std::string file = p3::app::find_game_file(data_roots, "sound.cp0");
 		return !file.empty() && bink.start({file}, app_ticks(), std::move(on_end));
 	};
-	(void)start_alderman_video;  // (Its caller, the event videos' window, is the game's end session's.)
 	// The town view's sounds (town_sounds.hpp): iso.ini's keys and its lists (the view made at the start, 0x588352).
 	p3::app::TownSounds town_sounds(sound);
 	{
@@ -28348,13 +28347,18 @@ int main(int argc, char** argv) {
 			}
 			// The event videos' window: the next one waiting opens when it can (each frame, 0x423D2B → 0x469700 →
 			// 0x469380): no modal window over the screen (the game's messages) and no sea battle on it.
-			// The Alderman's (0x25) opens no window: without its video (a Bink: the sound's, roadmap section 5) the game
-			// closes the window at once and writes the news line «You are Alderman» (0x46A7DC..0x46A863).
+			// The Alderman's (0x25) opens no window: the game closes it at once, plays its video (a Bink: the sound's
+			// start_alderman_video) when it is there, and writes the news line «You are Alderman» (0x46A5C6..0x46A863).
 			while (!event_window.shown && !new_ship_name && !event_window.queue.empty() && !screen_message && !messages.open &&
 				save.battles.get<uint8_t>(0, 0x3FC) == 0xFF && save.battles.get<uint8_t>(0, 0x3FD) == 0) {
 				const SaveGame::EventWindow w = event_window.queue.front();
 				event_window.queue.pop_front();
 				if (w.code == 0x25) {
+					// Its video, sound.cp0 (binkplay.exe in the game) when its file is there: the viewer waits for it as
+					// the game does, then gives the time it took to the real-time loop's clock (0x46A7AC: [0x6DCCF0] +=
+					// it), so that the world doesn't jump on. (0x42BA60 on the game screen, the same for its own timers,
+					// isn't reproduced: the viewer's lines go by the screen's time.) What follows shows after it.
+					start_alderman_video([&clock](uint32_t ms) { clock += ms; });
 					alderman_video_skipped(save);
 					const std::optional<std::string> news =
 						g_texts ? compose_event_news(save, *g_texts, w.code, w.a, w.b, w.first) : std::nullopt;

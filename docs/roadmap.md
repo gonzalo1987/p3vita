@@ -88,7 +88,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 |-|-|-|-|
 | La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea) y operaciones que el juego no usa (apartado 2) |
 | Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor; los barcos a la vista y el objetivo en el mar, la ventana de depuración de los desarrolladores (28-11-2026) | nada |
-| El final de la partida (llegar a Gobernador) | entero salvo los vídeos | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación, las ventanas de los vídeos de sucesos, sus líneas de noticias y la pantalla del final (28-11-2026) | los vídeos en esa ventana (en curso) y el vídeo Bink de Gobernador, con el sonido (apartados 1 y 5) |
+| El final de la partida (llegar a Gobernador) | entero | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación, las ventanas de los vídeos de sucesos con sus vídeos, sus líneas de noticias, el vídeo del Gobernador y la pantalla del final (28-11-2026) | probar los vídeos en la Vita |
 | Las misiones | enteras, salvo el sonido | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026) | la voz del tutorial y las ventanas con vídeo (apartado 5) |
 | Tipos de evento | 54 de 58 | todos los que se dan en una partida de un jugador | 4: el 0x14 (la sala de la partida en red) y 3 que nadie crea (0x0B, 0x28 y 0x29) |
 | Operaciones | 174 de 193 | las 37 de la simulación, las 106 del jugador, 12 de las 14 de las batallas, las 8 de la partida nueva que se usan, 9 de las 15 de la red (la 0xA8, con las campañas, 21-11-2026), la 0x8F (el impuesto extraordinario del asedio, sin quien la encole) y la 0xC0 (el arranque de las misiones) | 6 de la sala de la partida en red (0xA2..0xA6 y 0xA9; y la 0xA8 en la sala; apartado 8); la 0xBD (abre la ventana de la batalla: interfaz); sin uso, 6 que no hacen nada y 6 a las que no se les ha encontrado quien las encole |
@@ -149,9 +149,10 @@ operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_windo
 El camino a Gobernador está entero en el motor y en el visor (la oficina del Gobernador con los encargos, la elección
 y la dieta en el ayuntamiento, la carretera en la puerta de la ciudad). Desde el 28-11-2026 (partes 1 a 3) el motor
 manda al visor las 25 ventanas de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0) y el visor las enseña como el
-juego con los vídeos apagados: las líneas de noticias, la ventana del final y de las misiones (0x0F, 0x10, 0x19, 0x1A)
-con la partida parada mientras está abierta, y la línea del Gobernador elegido (0x25); y la pantalla del final (parte
-4), a la que llevan sus botones. Solo faltan los vídeos (con el sonido).
+juego: con los vídeos apagados, las líneas de noticias y la ventana del final y de las misiones (0x0F, 0x10, 0x19,
+0x1A); con ellos, la ventana de cada suceso con su vídeo, su música y sus textos (y el diálogo del nombre de un barco
+botado); la partida parada mientras está abierta; el vídeo y la línea del Gobernador elegido (0x25); y la pantalla del
+final (parte 4), a la que llevan sus botones. El apartado, acabado (falta probar los vídeos en la Vita).
 
 Lo que hace el juego (leído el 27-11-2026):
 - La elección ganada por el jugador (0x4DBBD0): el código 0x25 de la ventana, aunque los vídeos estén apagados, que
@@ -233,8 +234,9 @@ El plan (27-11-2026; las fotos, sacadas del emulador, a petición del usuario):
   la × la enseña otra vez) y «abandonar» (después, la pantalla de inicio); también al acabar una misión de campaña
   (0x19, 0x1A). X, ○ o el «OK» la cierran. 14 textos nuevos con su sitio en el exe español (caché 54). Estados de
   prueba `end-windows` y `goal-alderman`; capturas `es*`, `eg*`. Con ella, el apartado 1 acabado salvo los vídeos.
-- [ ] Con el sonido (apartado 5): la proyección de los vídeos en esa ventana (`Spiel_gewonnen.sks`,
-  `Spiel_verloren.sks`...) con su música, y el vídeo Bink del Gobernador (`sound.cp0`), con el de la introducción.
+- [x] Con el sonido (apartado 5): la proyección de los vídeos en esa ventana (`Spiel_gewonnen.sks`,
+  `Spiel_verloren.sks`...) con su música, y el vídeo Bink del Gobernador (`sound.cp0`): enganchados el 28-11-2026
+  (apartado 5, la ventana de los vídeos de sucesos).
 
 Del camino queda también, en el apartado 2, el encargo de fundar una ciudad (si la ciudad nueva crece en el juego).
 
@@ -480,8 +482,9 @@ abajo, en «Hecho»). Falta:
   con el nombre propuesto (el del barco, con «%s %d» si otro ya lo tiene: `new_ship_proposed_name`), «Nombre» (lo
   escrito) y la × (el propuesto); al cerrarse encola 0x2D y 0x2E y el tiempo sigue (`new_ship_named`). □ escribe (el
   teclado de la Vita), X «Nombre», ○ la ×; «Nombre» más estrecho que el del juego (128) para que quepa el ○ delante de
-  la ×, a petición del usuario. Estado de prueba `ship-launched`. Falta enganchar el Bink del Gobernador (0x25), que
-  ya está en `main` (5197485, la sesión del sonido). Ojo: el motor sigue el byte de los vídeos de los
+  la ×, a petición del usuario. Estado de prueba `ship-launched`. Y el Bink del Gobernador (0x25, `sound.cp0`) enganchado
+  (28-11-2026): el visor lo espera como el juego, da al reloj el tiempo que duró (0x46A7AC) y luego escribe la línea
+  «Has sido elegido Gobernador»; sin el fichero, como sin `binkplay.exe`. Ojo: el motor sigue el byte de los vídeos de los
   ajustes de la partida ([+0x26], 1 en todas las partidas), y con él apagado el suceso toca la partida (la marca del
   nombre, la operación 0xC8); decidido por el usuario (28-11-2026): no se apaga.
 - [ ] **La voz del tutorial**: el MP3 de cada paso (`Musik/Tutorial/*fr.mp3`, solo en la versión española, 45 MB;
