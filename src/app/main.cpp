@@ -21113,6 +21113,93 @@ struct GameScreenLayout {
 	}
 };
 
+// The end screen (*0x6CBB30, the class 0x4215D0), shown by the game screen (0x42CE50) after the event videos' window's
+// buttons or close (EndScreenRequest): its section of the game screen's ini, screengame.ini (as the game screen's load
+// 0x42ECC0 makes it: [SCREEN0], 800 × 600, no backdrop: black), its picture [+0x164] (that ini's ANIM48, the index its
+// load 0x421770 gives, 0x30: TEX13's frame 3, 19 × 70, the town map button's hover, at its top left) and its button
+// [+0x23C] (BUTTON3: TEX16020, 50 × 27, frame 0, 1 pressed; «OK» 0x69B28C in the font 0, white, at (300, 540)); the
+// texts of compose_end_screen as 0x4218F0 places them (traced with re/emu/sesion56/endtrace.sh): the title in the font
+// 5 ending at x 760, y 5, over its shadow (0x90000000) 2 lower right; the line under it in the font 4 centred at
+// (400, 85), the goal's in the font 2 at (400, 107); the heads in the font 2 centred at y 134 on the columns; each row
+// from y 182, 46 apart: its place right-aligned at 63 and its words from 73, 18 higher, its numbers centred on the
+// columns. Fitted to the Vita's height as the options screen (GameScreenLayout). Its loop (0x421FB0) ends on Escape,
+// Return, Space or OK: here X (in the button), Circle or a touch on OK. The world waits while it is shown (the game's
+// main loop does: the screen's own loop runs instead). The picture and the button are the game screen's ini's (its bug:
+// the roadmap's «Los fallos del juego»); with the game's bugs fixed, no picture and the full screens' button (TEX7's
+// frame 6, 149 × 36, «OK» in the font 4, as the options screen's) centred at the same height.
+struct EndScreen {
+	EndScreenRequest request;
+	p3::data::EndScreenText text;
+	bool pressed = false;  // A finger on OK.
+};
+// Its OK button: the game's (BUTTON3 of screengame.ini at (300, 540)) or, with the bugs fixed, the full screens' one.
+SDL_Rect end_screen_ok() {
+	return p3::data::fix_game_bugs() ? SDL_Rect{400 - kScreenButtonW / 2, 540, kScreenButtonW, kScreenButtonH}
+									 : SDL_Rect{300, 540, 50, 27};
+}
+constexpr int kEndColumns[7] = {163, 263, 363, 448, 533, 618, 703};
+
+void draw_screen_button(GameWindowArt& gart, TextRenderer& font, const SDL_Rect& r, const std::string& label,
+	const std::string& key, bool on);
+
+void draw_end_screen(SDL_Renderer* renderer, TextRenderer& fallback, const EndScreen& es) {
+	if (!g_game_art) {
+		return;
+	}
+	GameWindowArt& gart = *g_game_art;
+	const GameScreenLayout layout;
+	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+	SDL_RenderClear(renderer);
+	TextRenderer& title = gart.screen_title_text() ? *gart.screen_title_text() : fallback;
+	TextRenderer& label = gart.screen_label_text() ? *gart.screen_label_text() : fallback;
+	TextRenderer& small = gart.info_text() ? *gart.info_text() : fallback;
+	TextRenderer& head = gart.head_text() ? *gart.head_text() : fallback;
+	const SDL_Color white = {255, 255, 255, 255};
+	gart.begin_sized(layout.panel, kOptionsW, kOptionsH);
+	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+	const SDL_Rect all = {0, 0, kOptionsW, kOptionsH};
+	SDL_RenderFillRect(renderer, &all);
+	if (!p3::data::fix_game_bugs()) {
+		gart.draw_tex(13, 3, 0, 0);
+	}
+	const p3::data::EndScreenText& t = es.text;
+	const std::string heading = clean_game_text(t.title);
+	title.draw(heading, 762 - title.measure(heading), 7, SDL_Color{0, 0, 0, 0x90});
+	title.draw(heading, 760 - title.measure(heading), 5, white);
+	if (!t.subtitle.empty()) {
+		const std::string line = clean_game_text(t.subtitle);
+		label.draw(line, 400 - label.measure(line) / 2, 85, white);
+	}
+	if (!t.goal.empty()) {
+		const std::string line = clean_game_text(t.goal);
+		small.draw(line, 400 - small.measure(line) / 2, 107, white);
+	}
+	for (int k = 0; k < 7; ++k) {
+		const std::string h = clean_game_text(t.heads[k]);
+		small.draw(h, kEndColumns[k] - small.measure(h) / 2, 134, white);
+	}
+	int y = 182;
+	for (const p3::data::EndScreenText::Row& r : t.rows) {
+		const SDL_Color c = argb_color(r.colour);
+		const SDL_Color dim = argb_color(r.colour & 0xC0FFFFFF);
+		small.draw(clean_game_text(r.words), 73, y - 18, dim);
+		small.draw(r.place, 63 - small.measure(r.place), y - 18, c);
+		for (int k = 0; k < 7; ++k) {
+			small.draw(r.numbers[k], kEndColumns[k] - small.measure(r.numbers[k]) / 2, y, c);
+		}
+		y += 46;
+	}
+	const SDL_Rect r = end_screen_ok();
+	if (p3::data::fix_game_bugs()) {
+		draw_screen_button(gart, label, r, exe_text(0x69B28C, "OK", "OK"), BTN_CROSS, true);
+	} else {
+		gart.draw_tex(16020, es.pressed ? 1 : 0, r.x, r.y);
+		const std::string ok = BTN_CROSS " " + exe_text(0x69B28C, "OK", "OK");
+		head.draw(ok, r.x + (r.w - head.measure(ok)) / 2, r.y + (r.h - head.line_height()) / 2, white);
+	}
+	gart.end();
+}
+
 // A row's «−» and «+» (or ← and →), or a slider's ends.
 SDL_Rect option_arrow(OptionRow row, bool right) {
 	const int y = kOptionPlaces[int(row)].y;
@@ -22265,6 +22352,7 @@ int main(int argc, char** argv) {
 	EventVideoWindow event_window;  // The event videos' window: the end's and the missions' (videos off).
 	std::optional<EndScreenRequest> end_screen;  // What its buttons and close ask of the game screen.
 	bool touch_on_event_window = false;  // The touch began with that window open: it is the window's.
+	std::optional<EndScreen> end_screen_shown;  // The end screen over everything (its own loop in the game).
 	MessageWindow messages;  // The game's messages to the player (a battle...).
 	// The game's message window over the screen (game_message_layout): the ship menu's convoy question and note;
 	// `ship` the ship whose «Yes» it asks (−1: a note).
@@ -22626,6 +22714,7 @@ int main(int argc, char** argv) {
 		messages = MessageWindow();
 		event_window = EventVideoWindow();
 		end_screen.reset();
+		end_screen_shown.reset();
 		time_goes_on(save, true);  // (The real-time loop's 0xC8 after a load or a start, 0x546DEC.)
 		fleet_index = 0;
 		sea_route.clear();
@@ -23190,6 +23279,7 @@ int main(int argc, char** argv) {
 				menu.screen = MenuScreen::Closed;
 				start_open = true;
 				start_lit = int(p3::app::StartEntry::Single);
+				menu_notice.first.clear();  // (The game's news lines stay with the game.)
 			} else if (menu.stop < kOptionLiveCount) {
 				option_step(kOptionLiveRows[menu.stop], 1);
 			} else {
@@ -24812,8 +24902,10 @@ int main(int argc, char** argv) {
 				sound.play_sample(7200, false, false, -1, 0x40, false, true);
 			}
 		}
-		if (has_save && save.player >= 0 && (menu.screen == MenuScreen::Closed || menu.screen == MenuScreen::Options)) {
-			// The music of the game's main screen and of its options screen (not of the saved games' one).
+		if (has_save && save.player >= 0 && !end_screen_shown &&
+			(menu.screen == MenuScreen::Closed || menu.screen == MenuScreen::Options)) {
+			// The music of the game's main screen and of its options screen (not of the saved games' one; nor while
+			// the end screen's own loop runs).
 			const uint32_t now = app_ticks();
 			const bool town_shown = selection.mode == Mode::Saved && town_index >= 0 && town_index < int(save.towns.size());
 			p3::app::MusicScene scene;
@@ -26405,6 +26497,22 @@ int main(int argc, char** argv) {
 		// The event videos' window's buttons (0x46ADC7..0x46AE72: 0 «continue playing», 1 «quit») and its close (2:
 		// 0x469510, 0x4695DB..0x4696CB): the game screen's flags for the end screen (EndScreenRequest); the close shuts
 		// the window and lets the time go on.
+		// The end screen closed (its loop's −3, 0x422047: every music stopped, 0x442D10): back to the game (the game
+		// screen clears [+0x2639]) or, after «quit», to the main menu (0x42391B, 0x423D10: −3).
+		auto end_screen_close = [&]() {
+			if (!end_screen_shown) {
+				return;
+			}
+			const bool to_menu = end_screen_shown->request.to_menu;
+			end_screen_shown.reset();
+			sound.stop_music();
+			if (to_menu) {
+				event_window = EventVideoWindow();
+				start_open = true;
+				start_lit = int(p3::app::StartEntry::Single);
+				menu_notice.first.clear();  // (The game's news lines stay with the game.)
+			}
+		};
 		auto event_window_press = [&](int which) {
 			if (!event_window.shown) {
 				return;
@@ -26782,8 +26890,8 @@ int main(int argc, char** argv) {
 		};
 
 		// Pasa el tiempo: los ticks que caben en el tiempo real transcurrido.
-		if (sailing && in_menu) {
-			clock = app_ticks();  // The game stops while the menu is open.
+		if (sailing && (in_menu || end_screen_shown)) {
+			clock = app_ticks();  // The game stops while the menu (or the end screen, with its own loop) is open.
 		} else if (sailing) {
 			const GameSpeed& speed = kGameSpeeds[game_speed];
 			// While a battle has a human side (time mode 2, operation 0xC8) the real-time loop gives the world at
@@ -26923,16 +27031,16 @@ int main(int argc, char** argv) {
 				event_window.quit = false;
 				event_window_shown(save, w.code, true);
 			}
-			// The game screen after them (0x423CF9): the end screen (0x42CE50: the roadmap's section 1, part 4, not yet in
-			// the viewer), then after «quit» back to the main menu (−3), the game left behind.
-			if (end_screen) {
+			// The game screen after them (0x423CF9): the end screen (0x42CE50; its preparation 0x421F30: the ranking and
+			// the music sound.ini [Hauptmenu] Titel1, the music playing stopped first), then, after «quit», back to the
+			// main menu (−3), the game left behind (end_screen_close).
+			if (end_screen && !end_screen_shown) {
 				const EndScreenRequest r = *end_screen;
 				end_screen.reset();
-				if (r.to_menu) {
-					event_window = EventVideoWindow();
-					start_open = true;
-					start_lit = int(p3::app::StartEntry::Single);
-				}
+				end_screen_shown = EndScreen{r, g_texts ? compose_end_screen(save, *g_texts, r.has_winner, r.winner)
+														: p3::data::EndScreenText()};
+				sound.stop_music();
+				sound.play_music(sound_ini.score, 100, true, true, false);
 			}
 		}
 		// While the letter window is open the game queues 0x71 {player, 0} once a tick (0x47CD83: when the
@@ -27709,6 +27817,13 @@ int main(int argc, char** argv) {
 				}
 				break;
 			case SDL_CONTROLLERBUTTONDOWN:
+				if (end_screen_shown) {
+					// The end screen: X (its OK) or Circle; nothing else.
+					if (event.cbutton.button == SDL_CONTROLLER_BUTTON_A || event.cbutton.button == SDL_CONTROLLER_BUTTON_B) {
+						end_screen_close();
+					}
+					break;
+				}
 				if (in_menu) {
 					menu_button(event.cbutton.button);
 					break;
@@ -28036,6 +28151,14 @@ int main(int argc, char** argv) {
 						: SDL_CONTROLLER_BUTTON_INVALID);
 					break;
 				}
+				if (end_screen_shown) {
+					// The end screen: Escape, Return or Space (0x421FB0).
+					const SDL_Keycode key = event.key.keysym.sym;
+					if (key == SDLK_ESCAPE || key == SDLK_RETURN || key == SDLK_SPACE) {
+						end_screen_close();
+					}
+					break;
+				}
 				if (event_window.shown) {
 					// The event videos' window: Enter as X, D as Square, Escape as Circle.
 					const SDL_Keycode key = event.key.keysym.sym;
@@ -28202,6 +28325,15 @@ int main(int argc, char** argv) {
 				side.route_drag = -1;
 				side.stop_drag = -1;
 				touch_on_event_window = false;
+				if (end_screen_shown) {
+					// The end screen fills the screen: every touch is its (OK pressed in while the finger is on it).
+					end_screen_shown->pressed = GameScreenLayout().on(end_screen_ok(), touch_start.x, touch_start.y);
+					touch_on_event_window = true;
+					touch_on_side = false;
+					touch_on_panel = true;
+					touch_building = false;
+					break;
+				}
 				if (event_window.shown && !in_menu) {
 					// The event videos' window is modal: nothing under it moves, the touch is its.
 					touch_on_event_window = true;
@@ -28508,6 +28640,17 @@ int main(int argc, char** argv) {
 				break;
 			case SDL_FINGERUP:
 				finger_down = false;
+				if (touch_on_event_window && end_screen_shown) {
+					touch_on_event_window = false;
+					touch_on_panel = false;
+					const bool on_ok = touch_moved < kTapDistance && GameScreenLayout().on(end_screen_ok(), touch_start.x,
+						touch_start.y);
+					end_screen_shown->pressed = false;
+					if (on_ok) {
+						end_screen_close();
+					}
+					break;
+				}
 				if (touch_on_event_window) {
 					// The event videos' window: its buttons (a little larger for the finger; the close button with its
 					// key before it); a touch elsewhere does nothing, as the game's modal window.
@@ -30323,6 +30466,10 @@ int main(int argc, char** argv) {
 			// The battles' window over the others: the question (or an end), else a battle icon's window, else leaving.
 			const BattlePopup box = popup_box();
 			draw_screen_message(renderer, *small_text, box.m, box.bar);
+		}
+		// The end screen over all of the game's.
+		if (end_screen_shown && small_text) {
+			draw_end_screen(renderer, *small_text, *end_screen_shown);
 		}
 		if (in_menu) {  // The menu, on top of everything.
 			if (menu.screen == MenuScreen::Options) {

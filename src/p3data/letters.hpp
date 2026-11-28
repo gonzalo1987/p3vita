@@ -116,6 +116,30 @@ struct EventWindowText {
 };
 EventWindowText compose_event_window(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a);
 
+// What the end screen (*0x6CBB30) writes, prepared by 0x421F30 (`has_winner` and `winner`: the game screen's [+0x263A]
+// and [+0x2638], kept in its [+0x34C] and [+0x347]; the ranking 0x4220D0 then, fn_4220d0) and drawn by 0x4218F0: its
+// title «Game   ends» (0x69B238); in a campaign (the settings' [+0xD] 5) or with a goal ([+0xF] not 0) the line
+// «%s %s has achieved the game objective.» with the winner's names ([+0xE8], [+0xE4]) or «The game objective was not
+// achieved.», and without a campaign the goal's line in brackets under it; the columns' heads (0x69B21C..0x69B234);
+// and the first 8 rows of the ranking (the game doesn't look at their «shown»): the place, «%s %s %s %s %s from %s.»
+// (0x69D960: «The» by the merchant's sex, his title's adjective 0x6A0C18 by 0x4F9430, his rank in his home town by his
+// sex 0x6A0608, his names, his home town) and the seven numbers, in white, red for another human (not [+0x1C]) and
+// blue (0xFF5555FF) for the local player; the row's words with that colour's alpha 0xC0. All raw.
+struct EndScreenText {
+	std::string title;
+	std::string subtitle;  // Empty when not written.
+	std::string goal;  // «(…)», empty when not written.
+	std::string heads[7];
+	struct Row {
+		std::string place;
+		std::string words;
+		std::string numbers[7];
+		uint32_t colour = 0xFFFFFFFF;  // ARGB.
+	};
+	std::vector<Row> rows;
+};
+EndScreenText compose_end_screen(const SaveGame& save, const GameTexts& texts, bool has_winner, uint8_t winner);
+
 // A letter's text as the game's text box reads it (0x462540): paragraphs
 // (at each '\n'; a 0 byte ends the text) with the alignment set by the codes
 // \l (left), \r (right) and \c (centre), which stays for the next ones, in

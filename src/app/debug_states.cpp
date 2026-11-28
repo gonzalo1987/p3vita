@@ -1310,6 +1310,8 @@ const char kDebugStatesHelp[] =
 	"  end-windows  the event videos' window of the end and the missions (videos off):\n"
 	"              the Alderman's line, a competitor won, nobody did, the player did, a\n"
 	"              mission won and lost\n"
+	"  goal-alderman  the game's goal to become Alderman in 10 years (the settings' [+0xF] 3,\n"
+	"              [+0x8] 9: the end window's and the end screen's goal lines)\n"
 	"  mission-windows  the mission interpreter's windows: a history event, two treasures\n"
 	"              found and a message window\n"
 	"  mission-letters  the missions' letters from the game's files: two answers, one,\n"
@@ -1774,6 +1776,9 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 				error = "the save has no player";
 				return false;
 			}
+		} else if (state == "goal-alderman") {
+			save.settings.u8(0xF) = 3;
+			save.settings.u8(0x8) = 9;
 		} else if (state == "end-windows") {
 			if (!end_windows(save)) {
 				error = "the save has no player or no other merchant";

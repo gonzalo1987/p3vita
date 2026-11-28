@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "p3data/game_end.hpp"
 #include "p3data/game_fixes.hpp"
 #include "p3data/game_memory.hpp"
 #include "p3data/mail.hpp"
@@ -2570,6 +2571,54 @@ EventWindowText compose_event_window(const SaveGame& save, const GameTexts& t, u
 		break;
 	}
 	return w;
+}
+
+EndScreenText compose_end_screen(const SaveGame& save, const GameTexts& t, bool has_winner, uint8_t winner) {
+	const GameMemory<0x10> none;
+	const Composer c{save, t, none, 0, {}, {}};
+	EndScreenText s;
+	s.title = t.raw_at(0x69B238);
+	// 0x421A07..0x421B93: the line under the title (font 4 at (400, 85)) and the goal's (font 2 at (400, 107)).
+	const bool campaign = save.settings.u8(0xD) == 5;
+	if (campaign || save.settings.u8(0xF) > 0) {
+		if (has_winner) {
+			const MerchantMemory* m = c.merchant(winner);
+			s.subtitle = GameTexts::sprintf_raw(t.raw_at(0x69B214),
+				{m ? c.first(m->u8(0x1C)) : std::string(), c.merchant_family(m)});
+		} else {
+			s.subtitle = t.raw_at(0x69B218);
+		}
+		if (!campaign) {
+			s.goal = t.raw_at(0x696264) + goal_line(save, t) + t.raw_at(0x696266);
+		}
+	}
+	for (int k = 0; k < 7; ++k) {
+		s.heads[k] = t.raw_at(0x69B21C + 4 * uint32_t(k));
+	}
+	// 0x421C4E..0x421ECA: the rows from y 182 while under 550, 46 apart: the first 8.
+	const std::vector<RankingEntry> ranking = fn_4220d0(save, false, has_winner);
+	const uint32_t player = save.globals.u32(global::kPlayer);
+	for (size_t k = 0; k < ranking.size() && k < 8; ++k) {
+		const RankingEntry& e = ranking[k];
+		EndScreenText::Row r;
+		r.colour = e.merchant == player ? 0xFF5555FF : e.ai ? 0xFFFFFFFF : 0xFFFF0000;
+		r.place = std::to_string(k + 1);
+		if (const MerchantMemory* m = c.merchant(e.merchant)) {
+			const uint32_t sex = m->u8(0x1A) & 1u;
+			const uint32_t home = m->u8(0x19);
+			r.words = GameTexts::sprintf_raw(t.raw_at(0x69D960),
+				{c.table(0x6C0EF8, sex), c.table(0x6A0C18, tick::merchants_detail::fn_4f9430(save, int(e.merchant))),
+					c.table(0x6A0608, m->u8(0x39C + home) + 8 * sex), c.first(m->u8(0x1C)), c.merchant_family(m),
+					c.town(home)});
+		}
+		const int32_t numbers[7] = {e.points, e.reputation, e.wealth, int32_t(e.ships), int32_t(e.offices), e.buildings,
+			e.employees};
+		for (int n = 0; n < 7; ++n) {
+			r.numbers[n] = std::to_string(numbers[n]);
+		}
+		s.rows.push_back(std::move(r));
+	}
+	return s;
 }
 
 std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts& t, const SaveGame::TickerLine& line) {

@@ -2996,6 +2996,17 @@ Batches 3 and 4 after it: the Alderman's 0x25 through the window's queue as the 
 (`alderman_video_skipped`: the window closed at once, 0xC8 {−1, −1, 0, −1}, the news line), and the viewer's own end
 window and election notices removed; ctest, the VPK, the shots (`end-windows` starts with the 0x25).
 
+## The game's end, part 4: the end screen (2026-11-28)
+
+The end screen (*0x6CBB30): its load 0x421770 (from scripts/screengame.ini, the game screen's own, index 0: its
+picture ANIM48 and button BUTTON3 there, which are the top bar's: a game bug noted in the roadmap), its preparation
+0x421F30 and its drawing 0x4218F0, traced in the emulator with `re/emu/sesion56/endtrace.sh` (drawtrace with the CRT's
+floating point table 0x6C8748..0x6C875C filled as its initializer 0x639BBE does: the load stopped at the R6002 trap
+without it). Its texts (`compose_end_screen`, letters.cpp; 14 new, paired with the Spanish exe by
+`re/emu/sesion53/fn_texts.py 4218f0 421f27` and «OK» by hand: Spanish 0x69AA90) over the ranking of part 1
+(`fn_4220d0`, its rows unchanged). Nothing of the world changed; ctest, letters-check and event-news-check equal in
+both languages, the VPK, the viewer's shots (`end-windows`, `goal-alderman`).
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:

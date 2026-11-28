@@ -148,9 +148,8 @@ El camino a Gobernador está entero en el motor y en el visor (la oficina del Go
 y la dieta en el ayuntamiento, la carretera en la puerta de la ciudad). Desde el 28-11-2026 (partes 1 a 3) el motor
 manda al visor las 25 ventanas de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0) y el visor las enseña como el
 juego con los vídeos apagados: las líneas de noticias, la ventana del final y de las misiones (0x0F, 0x10, 0x19, 0x1A)
-con la partida parada mientras está abierta, y la línea del Gobernador elegido (0x25). Falta la pantalla del final
-(parte 4), a la que llevan «seguir jugando» y la × de esa ventana (hoy no hacen más que cerrarla o nada), y los vídeos
-(con el sonido).
+con la partida parada mientras está abierta, y la línea del Gobernador elegido (0x25); y la pantalla del final (parte
+4), a la que llevan sus botones. Solo faltan los vídeos (con el sonido).
 
 Lo que hace el juego (leído el 27-11-2026):
 - La elección ganada por el jugador (0x4DBBD0): el código 0x25 de la ventana, aunque los vídeos estén apagados, que
@@ -223,8 +222,15 @@ El plan (27-11-2026; las fotos, sacadas del emulador, a petición del usuario):
   fuera la ventana propia del visor (`EndWindow`) y sus avisos de la elección («Nuevo Gobernador de la Hansa»...):
   lo cuentan las líneas del juego (0x25, 6) y sus cartas. Sin la proyección del `.sks`. (Pasa del apartado 5 a este, a petición del usuario, 27-11-2026; avisada la
   sesión del sonido, que se queda con la proyección de los `.sks`, su música y el Bink del Gobernador.)
-- [ ] **Parte 4, la pantalla del final** y lo que viene después: seguir jugando o volver a la pantalla de inicio,
-  también al acabar una campaña. Los textos nuevos, con su sitio en el exe español.
+- [x] **Parte 4, la pantalla del final** (28-11-2026): *0x6CBB30 como la carga, prepara y dibuja el juego (0x421770
+  de `screengame.ini`, 0x421F30, 0x4218F0; trazada con `re/emu/sesion56/endtrace.sh`): fondo negro, «Fin de la
+  partida» en la letra 5, en una campaña o con objetivo la línea de quién lo ha cumplido y la del objetivo, las
+  cabeceras y las 8 primeras filas de la clasificación de la parte 1 (`compose_end_screen`; blanco el ordenador, rojo
+  otro humano, azul el jugador) y su «OK»; con la música «score» (Titel1) y la partida parada mientras está abierta.
+  La abren «seguir jugando» y la × de la ventana del final (vuelve a la partida con la ventana abierta, como el juego:
+  la × la enseña otra vez) y «abandonar» (después, la pantalla de inicio); también al acabar una misión de campaña
+  (0x19, 0x1A). X, ○ o el «OK» la cierran. 14 textos nuevos con su sitio en el exe español (caché 54). Estados de
+  prueba `end-windows` y `goal-alderman`; capturas `es*`, `eg*`. Con ella, el apartado 1 acabado salvo los vídeos.
 - [ ] Con el sonido (apartado 5): la proyección de los vídeos en esa ventana (`Spiel_gewonnen.sks`,
   `Spiel_verloren.sks`...) con su música, y el vídeo Bink del Gobernador (`sound.cp0`), con el de la introducción.
 
@@ -722,6 +728,7 @@ ser a propósito. El detalle, en el comentario del código y en [oracle.md](orac
 
 ### Reproducidos, sin corregir aún
 
+
 - **Los bancos de niebla sin dibujar** (la ciudad viva, 0x590543..0x5905BA; 22-11-2026, parece, leído en el código):
   el juego hace 20 filas de 5 bancos, pero dibuja de cada fila solo los 3 primeros, y deja sin dibujar la última fila
   (la cuenta se corta en 19 en vez de 20). Solo es la vista; puede ser a propósito (menos niebla): sin corregir.
@@ -885,6 +892,15 @@ de cada ciudad ([0x9B4]) da la vuelta en cada guardado y carga (sin confirmar; s
   texto: el visor acaba la frase con su punto.
 
 ### Corregidos con el ajuste
+
+**La pantalla del final con piezas de la barra de arriba** (0x421770; 28-11-2026, seguro, leído y trazado): la pantalla
+carga su imagen y su botón por número (la animación 0x30 y el botón 3) del ini que le da la pantalla de juego,
+`screengame.ini`, donde esos números son otra cosa: la imagen es el botón de cambiar de mapa iluminado (TEX13, cuadro 3,
+19 × 70), que sale en la esquina de arriba a la izquierda, y el botón «OK» es el de los convoyes en el mar de la barra
+de arriba (`b_konvoi_see.tga`, 50 × 27) con «OK» escrito encima, en (300, 540). Reproducido; corregido detrás de
+`fix_game_bugs()` a petición del usuario (28-11-2026): sin la imagen suelta y con el botón de las pantallas completas del
+juego (TEX7, cuadro 6, 149 × 36, el de «Aceptar» de las opciones) centrado a la misma altura (`end_screen_ok`). El fondo
+negro sí es el del juego (su `[SCREEN0]` no tiene fondo).
 
 **El viento de las nubes de una batalla** (0x580520; 22-11-2026, seguro, leído en el código): el paso de cada nube
 mira si su velocidad sigue cerca de la del viento comparando la de lado dos veces (con 32 y con 22) y nunca la de
