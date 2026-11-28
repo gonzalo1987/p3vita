@@ -305,6 +305,27 @@ int SeaMapLife::rand15() {
 	return int((seed_ >> 16) & 0x7FFF);
 }
 
+SDL_Texture* SeaMapLife::tex_frame(int tex, int frame, SDL_Rect& rect) {
+	const Picture* p = picture(tex);
+	if (!p || frame < 0 || size_t(frame) >= p->frames.size()) {
+		return nullptr;
+	}
+	rect = p->frames[size_t(frame)];
+	return p->texture;
+}
+
+void SeaMapLife::lose(const p3::data::SaveGame& save, uint16_t ship) {
+	if (save.settings.u8(0xD) == 0) {
+		return;
+	}
+	for (const Fading& f : fading_) {
+		if (f.ship == ship) {
+			return;
+		}
+	}
+	fading_.push_back({ship, 0xFF, save.globals.u32(p3::data::global::kWorldTick)});
+}
+
 SDL_Texture* SeaMapLife::arrow(SDL_Rect& frame) {
 	const Picture* p = picture(30039);  // 0x7557 (0x44CC22, 0x44F09B)
 	if (!p || p->frames.empty()) {

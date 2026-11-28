@@ -71,6 +71,19 @@ public:
 	// none past the ships' count) with its alpha ([+0x2B1C]).
 	SDL_Texture* arrow(SDL_Rect& frame);
 	int bob() const { return bob_; }
+	// A frame of a picture of textures.ini (loaded the first time), or nullptr.
+	SDL_Texture* tex_frame(int tex, int frame, SDL_Rect& rect);
+
+	// @fn 0x452F60: a ship dropped from a ship's sight (the engine's SaveGame::take_sea_lost, 0x50D2B0): in a game
+	// not hotseat (the settings' mode [+0xD] not 0; and not on the network's screen) and not in the list yet, added
+	// with the alpha 0xFF ([+0x28AC]) and the world's tick ([+0x28B0]). 0x4530B0 draws them fading out.
+	void lose(const p3::data::SaveGame& save, uint16_t ship);
+	struct Fading {
+		uint16_t ship = 0;  // [+0x28A8]
+		int32_t alpha = 0xFF;  // [+0x28AC]
+		uint32_t tick = 0;  // [+0x28B0]
+	};
+	std::vector<Fading>& fading() { return fading_; }
 	uint16_t flash_ship() const { return flash_ship_; }
 	uint8_t flash_alpha() const { return flash_alpha_; }
 
@@ -166,6 +179,7 @@ private:
 	uint32_t seed_ = 1;
 	uint32_t now_ = 0;  // The last frame's time: the paint's (0x6DCCF0).
 	std::vector<uint16_t> ships_;  // [+0x28A4] ([+0x2908] of them)
+	std::vector<Fading> fading_;  // [+0x2924] of them
 	// The arrows' state (0x4496C9..0x4496E1: the bob 10, the flash's step 30, its alpha 0).
 	int bob_height_ = 10;  // [+0x2B08]: [Navmap0] WippHoehe
 	int bob_wait_ = 50;  // [+0x2B0A]: [Navmap0] WippGeschwindigkeit, ms

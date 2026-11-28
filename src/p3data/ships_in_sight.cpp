@@ -57,7 +57,8 @@ void fn_50d2b0(SaveGame& save, uint16_t index, bool tell) {
 		const ShipMemory& b = ship(place);
 		const uint16_t state = b.u16(0x134);
 		if (state == 0x12 && b.u16(0x138) > 0) {
-			place = kNone;  // (0x452F60: the sea map told.)
+			save.sea_lost_from_sight(place);  // 0x50D3B1: the sea map told (0x452F60).
+			place = kNone;
 			continue;
 		}
 		if (state != 0xF && state != 0x12) {
@@ -70,7 +71,8 @@ void fn_50d2b0(SaveGame& save, uint16_t index, bool tell) {
 			score[k] = kKept;
 			continue;
 		}
-		place = kNone;  // (0x452F60.)
+		save.sea_lost_from_sight(place);  // 0x50D413: the sea map told (0x452F60).
+		place = kNone;
 	}
 	if (score[0] < score[1]) {
 		// The first empty, the second kept: it moves up (0x50D447).

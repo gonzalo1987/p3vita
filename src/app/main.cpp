@@ -4223,6 +4223,8 @@ public:
 	}
 	// A target taken (the operation 0x0E): its arrow flashes (0x4501B8).
 	void flash_target(uint16_t ship) { life_->flash(ship); }
+	// A ship dropped from a ship's sight (the engine's take_sea_lost): it fades out (0x452F60).
+	void lose(const SaveGame& save, uint16_t ship) { life_->lose(save, ship); }
 	// The sea map shown (0x44F680's animations: the gull set off).
 	void shown(uint32_t now) { life_->shown(now); }
 	// What the paint draws last, over everything on the map (0x44B970: the storms and the calms).
@@ -4340,6 +4342,8 @@ public:
 				SDL_RenderCopy(renderer_, events_, &s.event, &dst);
 			}
 		}
+		// The ships in port (0x44C3B0 at 0x44AF29).
+		draw_ports(save, names_text, camera_x, camera_y);
 
 		if (course && course->route && (course->status() == kShipSailing || course->status() == kShipLeaving)) {
 			std::vector<SDL_Point> line = {{(course->x() >> 16) - camera_x, (course->y() >> 16) - camera_y}};
@@ -4359,18 +4363,8 @@ public:
 		// The icebergs, under the ships (0x44B630 at 0x44B0E6).
 		life_->draw_icebergs(camera_x, camera_y, kScreenWidth, kScreenHeight);
 
-		// The player's ships in port: the viewer's marker over their town (the game's anchor symbols, 0x44C3B0, to come).
-		for (const SavedShip& ship : save.ships) {
-			if (!ship.in_use() || ship.owner() != save.player || ship.status() == 0x0F || ship.status() == 0x12 ||
-				ship.town() >= save.towns.size()) {
-				continue;
-			}
-			const SDL_Point c = town_center(save, ship.town());
-			const SDL_Rect marker_dst = {c.x - marker_width_ / 2 - camera_x,
-				c.y - kTownSymbolSize - marker_height_ - camera_y, marker_width_, marker_height_};
-			SDL_SetTextureColorMod(marker_, 0xFF, 0xFF, 0xFF);
-			SDL_RenderCopy(renderer_, marker_, nullptr, &marker_dst);
-		}
+		// The ships fading out of sight (0x4530B0 at 0x44B0ED), then those at sea (0x44CBF0 at 0x44B0F4).
+		draw_fading(save, names_text, camera_x, camera_y, chosen);
 		draw_ships(save, names_text, camera_x, camera_y, chosen);
 
 		// The whales, the fish, the gull and the roebucks, over the ships (0x44B0F9..0x44B2CB).
@@ -4573,6 +4567,210 @@ private:
 		}
 		SDL_SetTextureColorMod(arrow, 0xFF, 0xFF, 0xFF);
 		SDL_SetTextureAlphaMod(arrow, 0xFF);
+	}
+
+	// @fn 0x44C3B0 (the paint at 0x44AF29): the ships in port. Along the player's ships those docked (the state under
+	// 4) in a town count there (D) and mark it (A = 1), the largest type there (B3) and those in a convoy (E), a convoy
+	// guided by one of his marking B2 = 1. Each town marked gets the anchor symbol (TEX30010, its frame the largest
+	// type: 0 Schnigge .. 3 Holk) at its SchiffAufLand point (the town table's [+0x18], [+0x1C]). Then the other
+	// merchants' docked ships in a town marked or with an office of the player's: in no convoy (its convoy past the
+	// convoys' count) A = 2, or 3 for the computer's; in a convoy (its convoy not past the count: the count itself
+	// too, a slip with no effect, no ship has it), B2 = 1 if its guide is the player's, else, unless the convoy's
+	// [+0x14] has 2, B2 = 2, or 3 for the guide's owner a computer; with that bit, A = 2 or 3 by the ship's owner.
+	// The counts in the font 3, black, at most 9: D at the anchor + (10, 4), E right-aligned 10 inside the anchor's
+	// right end. Under the town's event symbols (EreignisSymbol, the table's [+0x10], [+0x14], 20 lower): A = 2 the event
+	// symbols' frame 4, 3 the frame 3; 20 to the right, B2 = 2 the frame 1, 3 the frame 0.
+	void draw_ports(const SaveGame& save, TextRenderer* text, int camera_x, int camera_y) {
+		const GlobalMemory& g = save.globals;
+		const uint32_t towns = std::min<uint32_t>(g.u32(global::kWorldTownCount), uint32_t(save.towns.size()));
+		const uint32_t ships = std::min<uint32_t>(g.u16(global::kShipCount), uint32_t(save.ships.size()));
+		const uint32_t convoys = save.convoy_count();
+		const uint32_t merchants = std::min<uint32_t>(g.u16(global::kWorldMerchantCount), uint32_t(save.merchants.size()));
+		if (save.player < 0 || uint32_t(save.player) >= merchants || towns == 0) {
+			return;
+		}
+		std::vector<int8_t> a(towns, 0), b2(towns, 0), b3(towns, 0);
+		std::vector<int32_t> d(towns, 0), e(towns, 0);
+		auto computer = [&](uint32_t m) { return m < save.merchants.size() && save.merchants[m].memory.u16(0x8) != 0; };
+		for (uint32_t s = save.merchants[size_t(save.player)].memory.u16(0xE); s < ships;
+			 s = save.ships[s].memory.u16(0x4)) {
+			const ShipMemory& ship = save.ships[s].memory;
+			const uint32_t t = ship.u8(0x39);
+			if (t >= towns || ship.u16(0x134) >= 4) {
+				continue;
+			}
+			++d[t];
+			a[t] = 1;
+			if (int(ship.u8(0xE)) > int(b3[t])) {
+				b3[t] = int8_t(ship.u8(0xE));
+			}
+			const uint16_t convoy = ship.u16(0x8);
+			if (convoy < convoys && convoy < save.convoys.size()) {
+				++e[t];
+				const uint16_t guide = save.convoys[convoy].u16(0x10);
+				if (guide < save.ships.size() && int(save.ships[guide].memory.u8(0x0)) == save.player) {
+					b2[t] = 1;
+				}
+			}
+		}
+		int anchor_w = 0;
+		for (uint32_t t = 0; t < towns; ++t) {
+			const uint32_t row = 0x6DDB90 + 0x34 * g.u8(0x6DE4B8 + t);
+			if (a[t]) {
+				SDL_Rect f;
+				if (SDL_Texture* tex = life_->tex_frame(30010, b3[t], f)) {  // 0x753A
+					const SDL_Rect dst = {g.s32(row + 0x18) - camera_x, g.s32(row + 0x1C) - camera_y, f.w, f.h};
+					SDL_RenderCopy(renderer_, tex, &f, &dst);
+					anchor_w = f.w;
+				}
+			}
+			b3[t] = 0;
+		}
+		for (uint32_t m = 0; m < merchants; ++m) {
+			for (uint32_t s = save.merchants[m].memory.u16(0xE); s < ships; s = save.ships[s].memory.u16(0x4)) {
+				const ShipMemory& ship = save.ships[s].memory;
+				const uint32_t t = ship.u8(0x39);
+				if (t >= towns || (a[t] == 0 && player_office(save, int(t)) < 0) || int(m) == save.player ||
+					ship.u16(0x134) >= 4) {
+					continue;
+				}
+				const uint16_t convoy = ship.u16(0x8);
+				if (convoy > convoys || convoy >= save.convoys.size()) {
+					a[t] = int8_t(computer(m) ? 3 : 2);
+					continue;
+				}
+				const uint16_t guide = save.convoys[convoy].u16(0x10);
+				const uint32_t owner = guide < save.ships.size() ? save.ships[guide].memory.u8(0x0) : 0xFF;
+				if (int(owner) == save.player) {
+					b2[t] = 1;
+				} else if ((save.convoys[convoy].u8(0x14) & 2) == 0) {
+					b2[t] = int8_t(computer(owner) ? 3 : 2);
+				} else {
+					a[t] = int8_t(computer(m) ? 3 : 2);
+				}
+			}
+		}
+		if (text) {
+			for (uint32_t t = 0; t < towns; ++t) {
+				const uint32_t row = 0x6DDB90 + 0x34 * g.u8(0x6DE4B8 + t);
+				const int x = g.s32(row + 0x18) - camera_x;
+				const int y = g.s32(row + 0x1C) - camera_y + 4;
+				if (d[t]) {
+					text->draw(std::to_string(std::min(d[t], 9)), x + 10, y, SDL_Color{0, 0, 0, 255});
+				}
+				if (e[t]) {
+					const std::string n = std::to_string(std::min(e[t], 9));
+					text->draw(n, x + anchor_w - text->measure(n) - 10, y, SDL_Color{0, 0, 0, 255});
+				}
+			}
+		}
+		if (!events_) {
+			return;
+		}
+		for (uint32_t t = 0; t < towns; ++t) {
+			const uint32_t row = 0x6DDB90 + 0x34 * g.u8(0x6DE4B8 + t);
+			SDL_Rect dst = {g.s32(row + 0x10) - camera_x, g.s32(row + 0x14) - camera_y + 0x14, kEventSymbolSize,
+				kEventSymbolSize};
+			if (a[t] == 2 || a[t] == 3) {
+				const SDL_Rect src = event_symbol_frame(a[t] == 2 ? 4 : 3);
+				SDL_RenderCopy(renderer_, events_, &src, &dst);
+			}
+			dst.x += 0x14;
+			if (b2[t] == 2 || b2[t] == 3) {
+				const SDL_Rect src = event_symbol_frame(b2[t] == 2 ? 1 : 0);
+				SDL_RenderCopy(renderer_, events_, &src, &dst);
+			}
+		}
+	}
+
+	// @fn 0x4530B0 (the paint at 0x44B0ED): the ships fading out of sight (SeaMapLife::fading, 0x452F60), as 0x44CBF0
+	// draws the ships at sea but every colour with the entry's alpha: each one's marker (its owner's colour), a
+	// convoy guide's count, its picture (no bars); then its alpha goes down 255 each 10 ticks of the world since it was
+	// last drawn (`alpha += ftol(ticks / 10 · −255)`), and it leaves the list once below 0 or in its destination's town
+	// (its [+0x39] its [+0x38]). Then, those in a state up to 0x10, the arrow over each chosen ship among them (no
+	// convoy's guide looked for here), bobbing, in its colour with the alpha.
+	void draw_fading(const SaveGame& save, TextRenderer* text, int camera_x, int camera_y,
+		const std::vector<uint16_t>& chosen) {
+		std::vector<p3::app::SeaMapLife::Fading>& list = life_->fading();
+		if (list.empty()) {
+			return;
+		}
+		const uint32_t ships = std::min<uint32_t>(save.globals.u16(global::kShipCount), uint32_t(save.ships.size()));
+		const uint32_t convoys = save.convoy_count();
+		const uint32_t tick = save.globals.u32(global::kWorldTick);
+		auto box = [&](const SavedShip& ship) {
+			return SDL_Rect{(ship.x() >> 16) - kShipSpriteWidth / 2 - camera_x,
+				(ship.y() >> 16) - kShipSpriteHeight / 2 - camera_y, kShipSpriteWidth, kShipSpriteHeight};
+		};
+		for (size_t k = 0; k < list.size();) {
+			p3::app::SeaMapLife::Fading& f = list[k];
+			if (f.ship >= save.ships.size()) {
+				list.erase(list.begin() + std::ptrdiff_t(k));
+				continue;
+			}
+			const SavedShip& ship = save.ships[f.ship];
+			const SDL_Rect b = box(ship);
+			const uint32_t alpha = uint32_t(uint8_t(f.alpha)) << 24;
+			uint32_t colour = 0, text_colour = 0;
+			bool left = false;
+			ship_colours(save, ship, colour, text_colour, left);
+			const int mx = left ? b.x : b.x + b.w - marker_width_;
+			if (marker_) {
+				tint(marker_, alpha | (colour & 0xFFFFFF));
+				const SDL_Rect dst = {mx, b.y, marker_width_, marker_height_};
+				SDL_RenderCopy(renderer_, marker_, nullptr, &dst);
+				tint(marker_, 0xFFFFFFFF);
+			}
+			if (const uint16_t convoy = ship.memory.u16(0x8); convoy < convoys && convoy < save.convoys.size() && text) {
+				int count = 0;
+				for (uint32_t s = save.convoys[convoy].u16(0xA); s < ships && count < 0x100;
+					 s = save.ships[s].memory.u16(0x6)) {
+					++count;
+				}
+				const std::string n = std::to_string(count & 0xFF);
+				text->draw(n, mx + 8 - text->measure(n) / 2, b.y + 3, SDL_Color{uint8_t(text_colour >> 16),
+					uint8_t(text_colour >> 8), uint8_t(text_colour), uint8_t(f.alpha)});
+			}
+			if (ship.heading() < 16) {
+				const int frame = ship.heading();
+				const SDL_Rect src = {(frame % 4) * kShipSpriteWidth, (frame / 4) * kShipSpriteHeight, kShipSpriteWidth,
+					kShipSpriteHeight};
+				SDL_Texture* t = ships_[ship.type() & 3];
+				SDL_SetTextureAlphaMod(t, uint8_t(f.alpha));
+				SDL_RenderCopy(renderer_, t, &src, &b);
+				SDL_SetTextureAlphaMod(t, 0xFF);
+			}
+			f.alpha += int32_t(double(float(int64_t(tick) - int64_t(f.tick)) / 10.0f) * -255.0);
+			f.tick = tick;
+			if (ship.memory.u8(0x39) == ship.memory.u8(0x38) || f.alpha < 0) {
+				list.erase(list.begin() + std::ptrdiff_t(k));
+			} else {
+				++k;
+			}
+		}
+		SDL_Rect af;
+		SDL_Texture* arrow = life_->arrow(af);
+		if (!arrow) {
+			return;
+		}
+		for (const p3::app::SeaMapLife::Fading& f : list) {
+			const SavedShip& ship = save.ships[f.ship];
+			if (ship.status() > 0x10) {
+				continue;
+			}
+			const SDL_Rect b = box(ship);
+			uint32_t colour = 0, text_colour = 0;
+			bool left = false;
+			ship_colours(save, ship, colour, text_colour, left);
+			for (const uint16_t c : chosen) {
+				if (c == f.ship) {
+					tint(arrow, uint32_t(uint8_t(f.alpha)) << 24 | (colour & 0xFFFFFF));
+					const SDL_Rect dst = {(ship.x() >> 16) - camera_x - af.w / 2, b.y - life_->bob() - af.h, af.w, af.h};
+					SDL_RenderCopy(renderer_, arrow, &af, &dst);
+				}
+			}
+		}
+		tint(arrow, 0xFFFFFFFF);
 	}
 
 	// A town's two symbols on the sea map (0x44BFD0): the shortage, the famine 0x1000 (frame 6), else a ware short
@@ -26692,6 +26890,13 @@ int main(int argc, char** argv) {
 			// the player's, with his letters' «Event notification»), whatever the screen shows, as the game's.
 			for (const SaveGame::SeaAlarm& a : save.take_sea_alarms()) {
 				sea_sounds.play(2, a.ship, a.x, a.y, 0, app_ticks(), a.rand);
+			}
+			// And the ships it dropped from a ship's sight: the sea map draws them fading out (0x452F60), the map made
+			// or not (the game's window lives the whole game).
+			for (const uint16_t ship : save.take_sea_lost()) {
+				if (sea) {
+					sea->lose(save, ship);
+				}
 			}
 		}
 		if (has_save && save.player >= 0 && !end_screen_shown &&

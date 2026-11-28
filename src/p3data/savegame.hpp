@@ -553,6 +553,21 @@ struct SaveGame {
 		taken.swap(sea_alarms);
 		return taken;
 	}
+	// Not saved: the ships 0x50D2B0 drops from a ship's sight (its [+0x50] or [+0x52]: one fleeing with a wait, or one
+	// past the distance kept) since the viewer last looked (take_sea_lost): the game tells the sea map there
+	// (0x452F60), which draws them fading out. At most 32 kept.
+	std::vector<uint16_t> sea_lost;
+	void sea_lost_from_sight(uint32_t ship) {
+		if (sea_lost.size() >= 32) {
+			sea_lost.erase(sea_lost.begin());
+		}
+		sea_lost.push_back(uint16_t(ship));
+	}
+	std::vector<uint16_t> take_sea_lost() {
+		std::vector<uint16_t> taken;
+		taken.swap(sea_lost);
+		return taken;
+	}
 	// Not saved: the points of the besieging army's tick (0x6281F0) where the game runs its town view's siege scene
 	// when the view shows that town (the army's [+0x77], set only by the view's 0x62B860), since the viewer last looked
 	// (take_siege_view_points): the town, the point (the game's address of the code: 0x628242 the scene's tick at the

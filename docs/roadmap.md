@@ -406,10 +406,11 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     ajuste: en el juego no salen nunca, «Corregidos con el ajuste»; estado `frozen`); los barcos en el mar como los del
     juego (0x44CBF0: solo los de la lista, los del jugador que navegan o la cabeza de su convoy y los que tienen a la
     vista; su marca por dueño con el número del convoy y la barra, la flecha que sube y baja sobre los elegidos y la que
-    destella sobre el objetivo tomado; su sonido desde esa lista). Quedan, por este orden:
-    - Los barcos atracados con los símbolos de ancla y su número en el punto `SchiffAufLand` de cada ciudad (0x44C3B0),
-      en vez de las marcas del visor sobre la ciudad; la segunda lista, la de los barcos que acaban de avistarse
-      (0x452F60 desde 0x50D2B0 del motor, dibujada por 0x4530B0).
+    destella sobre el objetivo tomado; su sonido desde esa lista); los barcos en puerto con el ancla del juego en el
+    punto `SchiffAufLand` de cada ciudad (su dibujo, el mayor tipo atracado, y el número de los tuyos y de los de tus
+    convoyes; debajo de los sucesos, los de otros comerciantes donde tienes barco u oficina) y los barcos que salen de la
+    vista de los tuyos, que se van desvaneciendo (0x452F60, avisado por 0x50D2B0 del motor; 0x4530B0). Quedan, por este
+    orden:
     - Los barcos del minimapa como los del juego (su clase, 0x46D000..0x46F200; el visor pinta todos con la leyenda del
       manual).
     - Las cruces numeradas de la ruta por puntos, con la última animada ([ANIM18]), en vez de los cuadrados del visor;
