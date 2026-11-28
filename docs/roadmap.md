@@ -55,9 +55,9 @@ Cómo leerla:
   después está probado en el PC sin pantalla, con capturas, y compila para la Vita, pero no consta probado en ella
   (apartado 6).
 
-## Cuánto falta (24-11-2026)
+## Cuánto falta (24-11-2026; al día el 28-11-2026)
 
-**El proyecto entero: alrededor del 70 %** (estimación del 24-11-2026, a petición del usuario). Se calcula por bloques:
+**El proyecto entero: alrededor del 75 %** (estimación del 24-11-2026, a petición del usuario; al día el 28-11-2026). Se calcula por bloques:
 cada uno con un peso, lo que se estima que es del trabajo total, y su avance; el total es la suma de peso × avance. Los
 pesos son una estimación (el más dudoso, la red: su protocolo está sin leer) y se pueden ajustar; los avances salen de
 la tabla de abajo.
@@ -65,20 +65,18 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); queda lo de la red (apartado 8), lo que el juego no usa y comprobar más de 60 días |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 90 % | 22,5 | hechas todas las ventanas menos la del final; la ciudad viva, 9 de 11 partes; quedan el coste en la Vita, el mapa del mar y detalles (apartados 1 y 4) |
-| Sonido, música y vídeos | 8 % | 60 % | 4,8 | 4 de 6 partes; las que quedan (el mar, las batallas, el asedio y los vídeos, con el descodificador de la introducción) son de las grandes |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 92 % | 23 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 9 de 11 partes; quedan el coste en la Vita, el mapa del mar y detalles (apartado 4) |
+| Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la tormenta y los icebergs del mapa del mar, con la parte 11 de la ciudad viva; la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
 | Jugar en red con el juego de PC | 15 % | 5 % | 0,75 | solo la base (el motor idéntico) y unas operaciones de la red |
-| **Total** | 100 % | | **≈ 71** | |
+| **Total** | 100 % | | **≈ 75** | |
 
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
-**Lo grande que falta**, en el orden del usuario: el final de la partida (la ventana de la clasificación al llegar a
-Gobernador y su vídeo, apartado 1); la ciudad viva (el coste en la Vita; el mapa del mar,
-apartado 4); el sonido (el mar, las batallas y el asedio; los vídeos; la voz del tutorial, apartado 5); probar todo en
-la Vita (apartado 6); los fallos del juego con su pantalla de ajustes (apartado 7); y la partida en red, entera
-(apartado 8).
+**Lo grande que falta**, en el orden del usuario (el final de la partida y el sonido, acabados el 28-11-2026): la
+ciudad viva (el coste en la Vita; el mapa del mar, apartado 4); probar todo en la Vita (apartado 6); los fallos del
+juego con su pantalla de ajustes (apartado 7, `ENCARGO_FALLOS.md`); y la partida en red, entera (apartado 8).
 
 Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operaciones en `run_operation`,
 `src/p3data/simulation.cpp`; las cartas en `MAIL_CALLS`, `tools/oracle/town_oracle.py`; los eventos en los `case` de
@@ -89,7 +87,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea) y operaciones que el juego no usa (apartado 2) |
 | Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor; los barcos a la vista y el objetivo en el mar, la ventana de depuración de los desarrolladores (28-11-2026) | nada |
 | El final de la partida (llegar a Gobernador) | entero | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación, las ventanas de los vídeos de sucesos con sus vídeos, sus líneas de noticias, el vídeo del Gobernador y la pantalla del final (28-11-2026) | probar los vídeos en la Vita |
-| Las misiones | enteras, salvo el sonido | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026) | la voz del tutorial y las ventanas con vídeo (apartado 5) |
+| Las misiones | enteras | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026), con la voz del tutorial y las ventanas con vídeo (28-11-2026) | nada |
 | Tipos de evento | 54 de 58 | todos los que se dan en una partida de un jugador | 4: el 0x14 (la sala de la partida en red) y 3 que nadie crea (0x0B, 0x28 y 0x29) |
 | Operaciones | 174 de 193 | las 37 de la simulación, las 106 del jugador, 12 de las 14 de las batallas, las 8 de la partida nueva que se usan, 9 de las 15 de la red (la 0xA8, con las campañas, 21-11-2026), la 0x8F (el impuesto extraordinario del asedio, sin quien la encole) y la 0xC0 (el arranque de las misiones) | 6 de la sala de la partida en red (0xA2..0xA6 y 0xA9; y la 0xA8 en la sala; apartado 8); la 0xBD (abre la ventana de la batalla: interfaz); sin uso, 6 que no hacen nada y 6 a las que no se les ha encontrado quien las encole |
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
@@ -97,7 +95,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
 | La ciudad en pantalla (la ciudad viva) | 9 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego y el asedio | el coste en la Vita y el mapa del mar (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
-| Sonido, música y vídeos | 4 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad | el mar, las batallas y el asedio; los vídeos; la voz del tutorial (apartado 5) |
+| Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la tormenta y los icebergs, la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
 | Los fallos del juego | el ajuste, con muchos ya corregidos | `fix_game_bugs()` y las correcciones de la lista «Corregidos con el ajuste» | decidir los reproducidos sin corregir; la pantalla para encender o apagar cada corrección (apartado 7) |
 | Jugar en red con el juego de PC | nada, salvo la base | el motor idéntico | todo lo demás: la red del juego, la sala, probarlo (apartado 8) |
@@ -470,7 +468,7 @@ abajo, en «Hecho»). Falta:
   en esa ventana por la sesión del final (abajo). Falta probarlo en la Vita (su velocidad). Con ellos, la casilla
   «Notificación de sucesos» de los ajustes de las cartas ([+0x3B] del jugador), que decide además la alarma del mapa
   del mar (0x50DC50 → 0x50D2B0, arriba).
-- [ ] La ventana de los vídeos de sucesos (*0x6CC7E8) es del apartado 1 (partes 2 a 4, hechas el 28-11-2026: el motor
+- [x] La ventana de los vídeos de sucesos (*0x6CC7E8) es del apartado 1 (partes 2 a 4, hechas el 28-11-2026: el motor
   manda sus 25 llamadas, el visor la enseña como el juego con los vídeos apagados, sus líneas de noticias, la ventana del
   final y la pantalla del final). Los vídeos de la parte 6 enganchados en ella (28-11-2026, sesión del final, a
   petición del usuario): con los vídeos encendidos ([+0x26] 1; la opción «Vídeos» lo escribe al aceptar o cancelar las
