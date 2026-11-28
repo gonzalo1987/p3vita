@@ -56,7 +56,9 @@ free list. Two bugs of p3vita's reader fixed (events 0x1B, names).
    statistics (0x54DE90) are rewritten (§7).
 5. **The optional world object of 0x533DA0** (none of the saves has it):
    p3vita refuses a save that has it. Recommendation: rewrite it only if a
-   save with it appears.
+   save with it appears. (2026-11-28: it is the list of the offers between
+   merchants, `SaveGame::offers`, saved when one is pending; read and written
+   since: docs/oracle.md, «The offers between merchants in the save».)
 6. **Two loaders of the town names**: `load_town_names` (font.cpp, UTF-8,
    Spanish first, for showing them) and `load_save_scripts` (Latin-1, the
    English file first, as the English exe, for the writer).

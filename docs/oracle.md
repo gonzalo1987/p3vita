@@ -3002,6 +3002,28 @@ handlers go through (states 0, 1, 2 leaving for the sea, 3 at 0x40 and at 0, 4 w
 - `convoy_raid`, `pirate_town_attack`, `town_end_branches` (0x506F33's raider, its own ship), the ships' scenarios of
   2026-11-27/28, `convoy_states`: as before; `world.sh 7`: 0.
 
+## The offers between merchants in the save (2026-11-28)
+
+The «optional world object» the loader reads after the 15 world objects (0x5301C4 → 0x533DA0, written by 0x52FB21 →
+0x533D10, its size 0x533CF0) is the world's [+0xE4] = *0x6DE584, the list of the offers between merchants
+(`SaveGame::offers`, the operation 0x5F): a byte, then each node's [+0x4], [+0x8], [+0xC..+0xF] and [+0x10], a u16
+(written 0; read, the length of bytes skipped after it) and a byte, 1 when another follows. p3vita refused a save with
+it and wrote none: now `savegame.cpp` and `savegame_write.cpp` read and write it.
+
+- `retouch_unchecked.py offer_saved` (three offers pending: money, beer, a ship, from the player to an AI merchant)
+  through `scripts/write-scenario.sh offer_saved 0` (FUNCS=535760), saves 1, 3, 5, 7: the calls equal, the game's
+  save and p3vita's written again 0 bytes different, the game's reload of p3vita's 0 different. `offer_ops` the same
+  (one offer left, saves 3 and 5). Broken on purpose (the nodes written backwards): caught (12 bytes).
+- `scripts/write-check.sh`, the 12 saves: 0 bytes different, as before.
+
+## The catches with no battle slot (2026-11-28)
+
+`retouch_unchecked.py chase_no_slot` (saves 1, 3, 5, 7): the 255 battle slots filled with town battles first
+(0x611D80 called until it gives 0xFF), then the chase 0x50B030 of an AI raider catching an AI merchant's ship (its sea
+battle 0x50B250 finds no slot: nothing more, 0x50B26E → 0x50BA77) and 0x50BA80 on a ship at a town the Hanse fleet
+guards (an event 0x24, an AI convoy in the state 9 there: no slot, the fleet back at the head of the convoys' list,
+0x50BB78): equal, 2 of 2 targets. Broken on purpose (the fleet not put back): caught.
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:

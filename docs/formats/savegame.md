@@ -68,7 +68,7 @@ Dentro del mundo, tras las ciudades **[código, 0x52fb60]**: `n·n` bytes (n = n
 ciudades; ¿distancias?), `u32` (v≥0x5A), n objetos de 0x1024 bytes en memoria
 (0x633730, guardados con formato propio), `[+6]` registros de 0x14 (0x4d32f0), `[+8]`
 oficinas/kontors (0x4feff0, tamaño variable: 6 bytes si están libres), `[+0xa]`
-comerciantes (0x4f4100), 0x5351d0, 15 × 0x52bbe0, un objeto opcional (0x533da0) y un byte.
+comerciantes (0x4f4100), 0x5351d0, 15 × 0x52bbe0, la lista de las ofertas entre comerciantes (0x533da0) y un byte.
 Formato en §11.
 
 ## 3. Cabecera del mundo (0x52fb60), desde 0x60 en 1.pat
@@ -398,7 +398,7 @@ Tras las ciudades, en v0x82 y en este orden **[código + oráculo]** (n = nº de
 | **comerciantes** ([+0xa]) | 1552 + variable | 0x4f4100 |
 | objeto del mundo + 0xe8 | 0xA00 + 8 + 40·k | 0x5351d0 |
 | 15 objetos de 0x2C | 30 + 16·c | 0x52bbe0 |
-| u8 ≠ 0 → objeto opcional | (no visto en ninguna partida) | 0x533da0 |
+| u8 ≠ 0 → las ofertas entre comerciantes ([+0xe4] = *0x6DE584, `SaveGame::offers`; 28-11-2026): cada nodo [+0x4], [+0x8], los bytes [+0xc..+0xf], [+0x10], u16 n y n bytes que se saltan, u8 ≠ 0 si sigue otro | 19·k (ninguna de las 12 partidas tiene) | 0x533da0 (escribe 0x533d10) |
 | u8 [+0x8f] | 1 | |
 
 - 0x633730: `u32, u8, u16, u8, u8, 4 × (u8, u8)`, `u8 n1` y n1 × 8 bytes,

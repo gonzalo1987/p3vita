@@ -441,9 +441,9 @@ void fn_51e8d0(SaveGame& save, int town, uint32_t map) {
 	t.u16(0x792) = 0;
 	const std::vector<uint8_t>* file = map < save.town_templates.size() ? &save.town_templates[map] : nullptr;
 	if (!file || file->size() < 0x6C) {
-		// Without the template file 0x4F9B40 makes a map with 0x4F99B0: never
-		// with the game's data (its 28 exist). For the new game (roadmap,
-		// «Partida nueva desde cero»).
+		// Without the template file 0x4F9B40 makes a map with 0x4F99B0 (@skip
+		// 0x4F99B0: a town's empty map, never with the game's data, whose 28
+		// templates and the nests' four exist).
 		return;
 	}
 	const uint8_t* data = file->data();

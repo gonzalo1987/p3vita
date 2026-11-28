@@ -384,6 +384,12 @@ def road_expired(o):
     set_task(o, tasks[1], merchant=player, started=1, deadline=0, f10=i, f11=j, f12=3, at=1)
 
 
+def new_town_found(o):
+    """A town founded with the game's code (retouch.found_town), nothing recorded: with --write, the save after it
+    (re/emu/sesion54/found.sh), for p3save simulate (does it reach its market in time?)."""
+    rt.found_town(o)
+
+
 def new_town_market(o):
     """A town founded with the game's code (retouch.found_town) gets its
     market (bit 0x100 of [0x76C]) and its task is looked at in the next
@@ -7579,6 +7585,29 @@ def offer_list(o):
     return out
 
 
+def offer_saved(o):
+    """Offers between merchants left pending for the save (SaveGame::offers, saved with the world: 0x52FB21 →
+    0x533D10, read by 0x5301C4 → 0x533DA0): from the player to an AI merchant with an office in the town of the
+    player's first docked ship (an office made there for the player if he has none), money, beer from his office and
+    that ship (the operation 0x5F), nothing after (scripts/write-scenario.sh offer_saved 0)."""
+    s, t = player_docked_ship(o)
+    p = o.u32(to.PLAYER)
+    pa = o.merchant(p)
+    b = next(x for x in rt.ai_with_office(o) if facilities_office(o, x, t) is not None)
+
+    def during(o):
+        w32(o, pa, 5000000)
+        if facilities_office(o, p, t) is None:
+            store(o, t)
+            operation(o, 0x5D, p, t)
+        office = o.office(facilities_office(o, p, t))
+        w32(o, office + 4 + 4 * BEER, 200 * 10)
+        for number, price, kind, what in ((800, 0, 2, 20000), (801, 900, 0, BEER | 4 << 16), (802, 1500, 1, s)):
+            operation(o, 0x5F, number, price, p | b << 8 | t << 16 | kind << 24, what)
+        print(f'offers {offer_list(o)}')
+    return during
+
+
 def offer_ops(o):
     """The offers between merchants (town_tick/offers.cpp), run with the executor in the town of the player's first
     docked ship (an office made there if he has none), the queue called once for the events 0x13: 0x5F (0x5338A0) money
@@ -7963,7 +7992,7 @@ def chase_battle(o):
             set_fields(o, [(c + 0x3A, 2, target), (c + 0x1C, 4, o.u32(t + 0x1C) + (12 << 16)),
                            (c + 0x20, 4, o.u32(t + 0x20) + (8 << 16))] + list(fields))
             r = direct(o, 0x50B030, [chaser], ecx=to.SHIPS) & 0xFF
-            print(f'{what}: {r}, the chaser\'s state {o.u16(c + 0x134):#x}, convoy {o.u16(c + 8)}, the target\'s '
+            print(f'{what}: {r}, the chaser state {o.u16(c + 0x134):#x}, convoy {o.u16(c + 8)}, the target\'s '
                   f'state {o.u16(t + 0x134):#x}, convoy {o.u16(t + 8)}, queued {[op.hex() for op in o.queued[-1:]]}')
         p = o.ship(mine[0])
         set_fields(o, [(p + 0x50, 2, at_sea[0])])
@@ -7981,6 +8010,45 @@ def chase_battle(o):
             (r + 0x52, 2, at_sea[3]), (o.ship(at_sea[3]) + 0x1C, 4, o.u32(o.ship(at_sea[2]) + 0x1C) + (3000 << 16))])
         pirate = listed if listed is not None else pirate_into_x_list(o)  # save 1: no pirate sails
         caught('the Hanse\'s hunt catches a pirate', at_sea[4], pirate, [(o.ship(at_sea[4]) + 0x134, 2, 0x16)])
+    return during
+
+
+def chase_no_slot(o):
+    """The two catches with no battle slot free (all 255 taken first by town battles, 0x611D80 called until it gives
+    0xFF): the chase 0x50B030 (called directly) of an AI raider ([+0x15C]) catching an AI merchant's ship under 0x190
+    away, whose sea battle 0x50B250 finds no slot (0x611CD0: nothing more); and 0x50BA80 (called directly) on an AI
+    ship at a town guarded by the Hanse fleet (an event 0x24 for the town, an AI convoy of the list in the state 9
+    there, as hanse_fleet), which finds no slot (the fleet back at the head of the convoys' list, false)."""
+    towns, _, merchants, ships = o.counts()
+    convoys = o.u16(CONVOY_COUNT)
+    player = o.u32(to.PLAYER)
+    at_sea = [s for s in range(ships) if o.u16(o.ship(s) + 0x134) == 0xF and o.u16(o.ship(s) + 8) >= convoys
+              and o.u8(o.ship(s)) < merchants and o.u8(o.ship(s)) != player and not o.u8(o.ship(s) + 0x15C)]
+    guides = [c for c in convoy_list(o, CONVOY_HEAD)
+              if o.u8(o.u32(CONVOYS) + 0x3C * c) < merchants and o.u16(o.u32(CONVOYS) + 0x3C * c + 0x10) < ships]
+    if len(at_sea) < 3 or not guides:
+        raise RuntimeError(f'at sea {len(at_sea)}, convoys {len(guides)}')
+    town = 2
+    print(f'ships {at_sea[:3]}, the fleet {guides[0]} at town {town}')
+
+    def during(o):
+        n = 0
+        while n < 300 and direct(o, 0x611D80, [], ecx=to.BATTLES) & 0xFF != 0xFF:
+            n += 1
+        print(f'{n} town battles made, the slots full ([+0x404] {o.u8(to.BATTLES + 0x404)})')
+        chaser, target = at_sea[0], at_sea[1]
+        c, t = o.ship(chaser), o.ship(target)
+        set_fields(o, [(c + 0x15C, 1, 1), (c + 0x3A, 2, target), (c + 0x1C, 4, o.u32(t + 0x1C) + (12 << 16)),
+                       (c + 0x20, 4, o.u32(t + 0x20) + (8 << 16))])
+        r = direct(o, 0x50B030, [chaser], ecx=to.SHIPS) & 0xFF
+        print(f'the catch: {r}, the chaser state {o.u16(c + 0x134):#x}, the target {o.u16(t + 0x134):#x}')
+        new_event(o, 0x100000, 0x24, b14=town)
+        a = o.u32(CONVOYS) + 0x3C * guides[0]
+        w16(o, a + 0x12, 9)
+        w16(o, a + 0x1C, town)
+        w8(o, o.ship(at_sea[2]) + 0x39, town)
+        r = direct(o, 0x50BA80, [at_sea[2]], ecx=to.SHIPS) & 0xFF
+        print(f'the fleet: {r}, the convoys head {o.u16(CONVOY_HEAD)} (the fleet {guides[0]})')
     return during
 
 
@@ -16063,6 +16131,7 @@ SCENARIOS = {
     'task_branches': Scenario(task_branches, EVENTS_FUNCTIONS, 1, [
         '4ec108', '4ebf9a>4ec30c', '4eb7aa', '4eb44a>4ebf0f', '4eb45d>4ebf0f']),
     'road_expired': Scenario(road_expired, EVENTS_FUNCTIONS, 1, ['4eb25f']),
+    'new_town_found': Scenario(new_town_found, [], 0, []),
     'new_town_market': Scenario(new_town_market, EVENTS_FUNCTIONS, 1, ['4eb41e', '4ec481']),
     'nest_branches': Scenario(nest_branches, EVENTS_FUNCTIONS, 1, ['4ebd06', '4eb972', '4eb99e', '4eb9d9']),
     'nest_reinforce': Scenario(nest_reinforce, EVENTS_FUNCTIONS + [0x5144A0, 0x516170, 0x51A4E0, 0x51A750], 1,
@@ -16446,6 +16515,7 @@ SCENARIOS = {
         '@538e40', '@538e73', '@538ec0', '@538ecb', '@538ef8>5391fc', '@538f4c', '@538fac', '@538f9c', '@539005',
         '@53909a', '@539114', '@539119', '@53913c', '@539148', '@44561e', '@4457c5', '@4457de', '@445934', '@445b8f',
         '@445bd4', '@445cab', '@445cbb', '@445c8f']),
+    'offer_saved': Scenario(offer_saved, [0x535760], 0, []),
     'offer_ops': Scenario(offer_ops, [0x535760, 0x4D85C0], 0, [
         '@533936', '@533947', '@5339d1', '@5339ea', '@5339de', '@533a6e', '@533a27', '@533a63', '@533aee', '@533af8',
         '@533bc7', '@533bd1', '@533c62', '@53411a', '@534154', '@5342ad', '@5342e1', '@534389>5345f0', '@5343b9',
@@ -16474,6 +16544,7 @@ SCENARIOS = {
         '@50b274', '@50b2f6', '@50b321', '@50b40c', '@50b500', '@50b59d', '@50b5bc', '@50b627', '@50b66f',
         '@50b6bc', '@50b79c', '@50b826', '@50b84b', '@50b893', '@50b8d5', '@50b9b8', '@50b9b2>50ba46', '@50b884',
         '@50ba5e']),
+    'chase_no_slot': Scenario(chase_no_slot, [0x50B030, 0x50BA80], 0, ['@50b26e>50ba77', '@50bb78']),
     'hanse_fleet': Scenario(hanse_fleet, [0x50BA80], 0, [
         '@50bb2f', '@50bace', '@50bb09', '@50bb56', '@50bbba', '@50bbb8>50bc08', '@50bc08']),
     'raid_fleet': Scenario(raid_fleet, [0x506720], 0, ['@506e19', '@506e4d>506e7c']),

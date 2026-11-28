@@ -118,7 +118,7 @@ retocados); lo que se sabe que queda es el apartado 2.
 | Cola de eventos (0x4D85C0) | 415 | 193 | **99 %** | 3 manejadores: 0x4E7BB4 (el 0x14, la red), 0x4DDF40 y 0x4DDE70 (el 0x28 y el 0x29, que nadie crea) (la venta de un barco, entera el 28-11-2026) |
 | Operaciones que encola la simulación | 172 | 72 | **100 %** | nada conocido |
 | Camino a Gobernador | 223 | 93 | **100 %** | nada conocido |
-| Cargar partida (0x549F40) | 103 | 42 | **100 %** (idéntica en las 12 partidas; reescrita por estructuras, `savegame.cpp`) | el objeto opcional del mundo, que ninguna partida tiene (apartado 2) |
+| Cargar partida (0x549F40) | 103 | 42 | **100 %** (idéntica en las 12 partidas; reescrita por estructuras, `savegame.cpp`) | nada (el objeto opcional del mundo, las ofertas entre comerciantes, leído desde el 28-11-2026) |
 | Guardar partida (0x549CC0) | 38 | 11 | **100 %** (la partida escrita, igual byte a byte; por estructuras, `savegame_write.cpp`) | nada |
 | Tormentas (0x5053C0) | 4 | 5 | **100 %** | nada |
 | Batallas y encuentros | 58 | 32 | **100 %** (por sus tablas de métodos son 249 funciones, 148 KB, en el mar y 41, 50 KB, en las ciudades, sin la interfaz: [cloud/battles.md](cloud/battles.md)) | nada |
@@ -178,10 +178,8 @@ operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_windo
   ella aunque sea de otra ciudad y de otro dueño (un fallo del juego, corregido detrás del ajuste: abajo). Escenario
   `convoy_raid_join` (partida 5: igual; buscando con el guía, se nota).
 - [ ] **Las llamadas a los barcos a la vista (0x50DC50) fuera del tick** (pedido el 28-11-2026 por la sesión de las
-  acciones del jugador, que reescribió 0x50DC50 → 0x50D2B0 en `ships_in_sight.{hpp,cpp}`, rama `player-actions3`; se
-  empieza cuando esté en `main`, sin tocar antes esos ficheros ni sus llamadas en `simulation.cpp` y
-  `town_oracle.py`). `advance_game_tick` ya las hace dos veces tras el tick (0xC4: 0x546A43 y 0x546A87); faltan: (1) el
-  0xC4 con [+0x928] del objeto de tiempo real 0x6DF2F0 (esperando una carga): la segunda llamada va por 0x549040
+  acciones del jugador, que reescribió 0x50DC50 → 0x50D2B0 en `ships_in_sight.{hpp,cpp}`; en `main` desde 07e68cd).
+  `advance_game_tick` ya las hace dos veces tras el tick (0xC4: 0x546A43 y 0x546A87); faltan: (1) el 0xC4 con [+0x928] del objeto de tiempo real 0x6DF2F0 (esperando una carga): la segunda llamada va por 0x549040
   (0x546A60), que reenvía antes los avisos guardados ([+0x948], 8 de 10 bytes) con 0x548860 (cada uno vuelve a llamar
   a 0x50DC50, 0x5488DA) y acaba con un salto a 0x50DC50 (0x5490DE), con [+0x92C] y [+0x914] a 1; (2) 0x548860 desde
   0x548CA0 (un aviso con a ≠ 0xFF mientras [+0x92C] es 1, que lo vuelve a 0): una llamada más en el primer aviso con
@@ -207,22 +205,32 @@ operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_windo
   sonido, su sonido (otro `rand()`, 0x5993FE): solo cambia la partida por esos `rand()`, como la ciudad viva (apartado
   8). **0x5C7810** (desde los objetos del mundo, si su ventana *0x6E5558 está abierta) rehace la lista de la ventana
   (0x5C7680) y pide que se redibuje: nada más.
-- [ ] **La partida nueva**: 0x545650, que la ventana llama al cambiar el año (21 ciudades en 1300 y una más cada 20
-  años: rehace los huecos y sortea las producciones; sin leer aún cuándo se usa: las partidas nuevas de otros años ya
-  salen iguales al juego). 0x4F99B0 (una ciudad sin plantilla de mapa) no se usa con los datos del juego.
-- [ ] **El encargo de fundar una ciudad**: se cumple cuando la ciudad tiene mercado, y eso solo lo da el evento 0x2F con
-  su primer edificio municipal y más de 1000 habitantes. En el emulador (`grow.sh`, partida 1) la ciudad se queda en
-  272 habitantes hasta el día 520, y el plazo es de unos dos años. Medir más allá de 550 días (`--desde`) y ver si en
-  el juego de verdad crece porque alguien le lleva mercancías. La ciudad nueva, sin probar en el visor de la Vita.
-- [ ] **Las llamadas de más a los barcos a la vista** (0x50DC50, `ships_in_sight.cpp`; pasado a la sesión del motor el
-  28-11-2026): p3vita la llama dos veces tras cada tick, como el código 0xC4; el juego, además, al arrancar la partida
-  (0xC1, 0x5469B9), al acabar la espera de una carga (0x549040, que reenvía con 0x548860 los avisos guardados y acaba
-  en 0x50DC50) y en el primer aviso con barco o ciudad tras la carga (0x548860, mientras [+0x92C] del objeto de tiempo
-  real es 1). Una llamada de más no cambia nada con las dos casillas guardadas, pero puede rehacer la búsqueda.
-- [ ] El objeto opcional del mundo (0x533DA0): ninguna partida lo tiene y p3vita lo rechaza al leer. Solo si aparece
-  una partida que lo tenga.
-- [ ] Sin comprobar porque no se pueden preparar: las dos persecuciones que alcanzan sin hueco para la batalla (harían
-  falta 255 batallas abiertas).
+- [x] **La partida nueva**: 0x545650 (28-11-2026, leído) es el mapa al azar (21 ciudades en 1300 y una más cada 20
+  años, 24 desde 1360; las marcas de cada hueco por una tabla y sus producciones con `rand()`), que la ventana solo
+  hace al cambiar el año si su mapa se llama «?Random?»; nada le da ese nombre (la elección del mapa solo tiene el
+  normal y los .gmf, y un fichero no puede llamarse así) y la otra función que la llama (0x49A5D0) no la llama nadie:
+  una función que el juego dejó sin usar. Tampoco se usa 0x4F99B0 (el mapa vacío de una ciudad sin plantilla: las 28
+  plantillas y las cuatro de las guaridas existen). Las dos, marcadas `@skip` en el código.
+- [x] **El encargo de fundar una ciudad** (28-11-2026, medido con p3vita solo; `re/emu/sesion54/README.md`, «Part
+  6»): se cumple cuando la ciudad tiene mercado, que solo da el evento 0x2F con su primer edificio municipal y más de
+  1000 habitantes. Fundada por un comerciante de la IA con el código del juego (escenario `new_town_found`, su
+  `--write`) y el mundo después con p3vita (`p3save simulate`, 0,6 s por día; la misma cuenta en una tirada seguida y
+  en dos con la partida escrita en medio): en la partida 1 pasa de 38 a 145 habitantes en 10 días y a 397 hacia el
+  día 380, y ahí se queda; el plazo (unos 750 días) vence sin mercado y el encargo pasa al tipo 5 (fallido). En las
+  partidas 3, 5 y 7, lo mismo hasta donde llegó la medida (145 habitantes en los días 250 a 350). Así que una ciudad
+  fundada por la IA no llega sin que alguien le lleve mercancías. (La cuenta de 272 habitantes del emulador era de un
+  oráculo que solo ejecuta algunas de las operaciones encoladas; p3vita, como el juego, todas. Más de 60 días, p3vita
+  no está comprobado contra el juego.) Queda probar la ciudad nueva en la Vita (apartado 6).
+- [x] **El objeto opcional del mundo (0x533DA0)** (28-11-2026): es la lista de las ofertas entre comerciantes (el
+  [+0xE4] del mundo, *0x6DE584, `SaveGame::offers`), que el juego guarda tras los 15 objetos del mundo cuando hay
+  alguna pendiente; ninguna de las 12 partidas tiene. Antes p3vita no leía una partida que la tuviera y escribía las
+  suyas sin ella (perdía las ofertas pendientes al guardar); ahora la lee y la escribe como el juego
+  (`savegame.cpp`, `savegame_write.cpp`). Escenario `offer_saved` con la escritura (`write-scenario.sh offer_saved 0`,
+  partidas 1, 3, 5, 7: tres ofertas pendientes, 0 bytes distintos, y el juego carga la de p3vita igual) y
+  `offer_ops` igual (una pendiente); las 12 partidas escritas byte a byte como antes.
+- [x] **Las dos persecuciones que alcanzan sin hueco para la batalla** (28-11-2026): preparadas llenando los 255
+  huecos con batallas en una ciudad (0x611D80 hasta que da 0xFF); escenario `chase_no_slot` (partidas 1, 3, 5, 7:
+  iguales; 0x50B250 no hace nada y 0x50BA80 devuelve la flota a la cabeza de los convoyes; un detalle roto, se nota).
 
 ### 3. Lo que queda de las acciones del jugador
 
