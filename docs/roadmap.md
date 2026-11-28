@@ -39,14 +39,14 @@ Cómo leerla:
 - **El visor** (lo que se juega en la Vita): la pantalla de inicio, la partida nueva, las campañas y el tutorial,
   guardar y cargar, las opciones; la ciudad con el panel lateral del juego entero; el mapa del mar; los 13 edificios con
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, partes 1
-  a 8 de 11 (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
+  a 9 de 11 (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva, parte 9, el asedio (apartado 4): casi hecha y **sin commit**, en
-    `re/emu/sesion50/wip/living_part9a.patch` (contra ec0d456); cómo seguir, en `ENCARGO_CIUDAD_VIVA.md`.
+  - La ciudad viva (apartado 4): siguen el coste en la Vita (parte 10) y el mapa del mar (parte 11), en
+    `ENCARGO_CIUDAD_VIVA.md`.
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
-  1 a 8 (de b54f737 a ec0d456).
+  1 a 8 (de b54f737 a ec0d456); el 28-11-2026, la parte 9 de la ciudad viva, el asedio.
 - **Siguiente**, en el orden que eligió el usuario el 17-11-2026 (abajo, «Decisiones del usuario»): hechos los restos de
   las pantallas y las misiones, toca **el final de la partida** (apartado 1); siguen en paralelo la ciudad viva y el
   sonido; luego los fallos del juego con su pantalla de ajustes (apartado 7) y la partida en red (apartado 8).
@@ -64,7 +64,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 99 % | 39,6 | solo queda el apartado 2 |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 90 % | 22,5 | hechas todas las ventanas menos la del final; la ciudad viva, 8 de 11 partes con la 9 casi hecha; quedan el coste en la Vita, el mapa del mar y detalles (apartados 1 y 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 90 % | 22,5 | hechas todas las ventanas menos la del final; la ciudad viva, 9 de 11 partes; quedan el coste en la Vita, el mapa del mar y detalles (apartados 1 y 4) |
 | Sonido, música y vídeos | 8 % | 60 % | 4,8 | 4 de 6 partes; las que quedan (el mar, las batallas, el asedio y los vídeos, con el descodificador de la introducción) son de las grandes |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -74,7 +74,7 @@ la tabla de abajo.
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
 **Lo grande que falta**, en el orden del usuario: el final de la partida (la ventana de la clasificación al llegar a
-Gobernador y su vídeo, apartado 1); la ciudad viva (el asedio, casi hecho; el coste en la Vita; el mapa del mar,
+Gobernador y su vídeo, apartado 1); la ciudad viva (el coste en la Vita; el mapa del mar,
 apartado 4); el sonido (el mar, las batallas y el asedio; los vídeos; la voz del tutorial, apartado 5); probar todo en
 la Vita (apartado 6); los fallos del juego con su pantalla de ajustes (apartado 7); y la partida en red, entera
 (apartado 8).
@@ -94,7 +94,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 149 de 154 | todas las que se dan jugando | 5: 3 de un evento que nadie crea y 2 de una ventana de pruebas |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 8 de 11 partes (la 9, casi hecha, sin commit) | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras y el fuego | el asedio, el coste en la Vita y el mapa del mar (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 9 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego y el asedio | el coste en la Vita y el mapa del mar (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 4 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad | el mar, las batallas y el asedio; los vídeos; la voz del tutorial (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -225,18 +225,24 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     derrumbe lo avisa el motor donde el juego llama a 0x599040 (`SaveGame::building_fallen`), sin cambiar lo que
     calcula; la vista llama a los métodos de la segunda tabla de cada clase de casilla, en [+0x3C] (la primera llevó a
     tomar una clase equivocada para los árboles).
-  - [ ] **Parte 9, el asedio** (0x62C730 y los objetos del ejército): **casi hecha y sin commit**, en
-    `re/emu/sesion50/wip/living_part9a.patch` (contra ec0d456; el README, «Part 9, ...»). En el parche: el motor da al
-    visor los puntos del tick del ejército (`SaveGame::siege_view_point`, sin cambiar lo que calcula: `world_tree.sh 7`
+  - [x] **Parte 9, el asedio** (0x62C730 y los objetos del ejército; 22..28-11-2026, el README, «Part 9, ...»): el
+    motor da al visor los puntos del tick del ejército (`SaveGame::siege_view_point`, sin cambiar lo que calcula: `world_tree.sh 7`
     y los escenarios del asedio iguales); la escena del ejército (el campo de distancias, la disposición, las tiendas,
     las filas, la marcha, los tiradores y sus disparos, las escaleras, los proyectiles, el fuego de las torres); los
     soldados de la ciudad (los espadachines, los tiradores en la muralla, la salida por las puertas); el impacto y las
     muertes; el espadachín en su casilla; lo alto de la escalera (con el fallo «La escalera que nadie sube», corregido
-    con el ajuste). Falta: el trebuchet, el ariete, la puerta y el humo y el fuego del objetivo; los paseantes en un
-    asedio (corren y huyen del ejército: 0x55A2C0), el príncipe y sus huellas, las huellas de los soldados en la
-    muralla, el cartel de aviso, el escudero, los guardias de la ciudad en paz ([0x998], la clase 8), las torres en la
-    vista de una batalla en el mar; y la ciudad viva en la vista de una batalla (0x58A310, 0x568C80: el humo de las
-    llamas y de los derrumbes, que allí el visor no mueve). Los sonidos del asedio, en el apartado 5.
+    con el ajuste); el trebuchet (su camino, su sitio, su puntería y sus piedras, su humo y su fuego, su destrucción con
+    las astillas, su retirada); el ariete (su camino, sus golpes a la puerta, su vuelta, su destrucción); las puertas de
+    la ciudad (cerradas, abiertas para los que entran, la atacada dañada y rota por su resistencia, abiertas al acabar).
+    el humo y el fuego del edificio atacado. Los despistes del juego en el asedio, corregidos con el ajuste («Los
+    despistes del asedio»); los paseantes en un asedio (corren hacia dentro y se apartan del ejército mientras
+    cobra), el príncipe y sus huellas, las huellas de los soldados en la muralla. Y con él: el cartel de aviso sobre las
+    empresas del jugador que producen menos que su parte (la clase 0x22; la ficha de una empresa, 0x4D3B40, comprobada
+    con el juego: `re/emu/sesion50/bizcmp.sh`, 0 diferencias); el escudero del príncipe, que el juego nunca crea
+    (`@skip`); los soldados de guardia en paz (la guardia por las calles, los tiradores sobre la muralla); la marca de
+    una torre en la batalla; la ciudad viva en la vista de una batalla (el humo de las llamas y de los derrumbes, los
+    banderines de las torres, los peces, las olas, las sombras). Comprobado: `world_tree.sh 7` y los escenarios del
+    asedio iguales. Quedan para el apartado 5 los sonidos del asedio y los de la ciudad en una batalla.
   - [ ] **Parte 10, el coste en la Vita**: cada redibujado rehace la ciudad entera (2 ms en el PC más la lista de
     sprites): si da tirones en avance rápido, redibujar solo las celdas que cambian. Las criaturas se buscan unas a
     otras recorriéndolas (n² con los soldados de un asedio) y preguntan al campo de distancias y a la rejilla en cada
@@ -551,7 +557,10 @@ usuario):
   nombres y el «ir al barco»; el agua (las olas, los destellos, el oleaje de la costa, los témpanos); el tiempo (la
   lluvia y la nieve, el tinte y la niebla, las huellas en la nieve; las nubes, que son de las batallas en el mar); los
   banderines de las torres; la competencia sombreada con la casa de la barra de arriba; las obras y las calles
-  empedradas; el fuego, el humo de las llamas y de los barcos dañados, la ruina y el derrumbe;
+  empedradas; el fuego, el humo de las llamas y de los barcos dañados, la ruina y el derrumbe; y la parte 9, el asedio
+  (22..28-11-2026): el ejército con su campo, sus filas, sus tiradores, sus escaleras, sus trebuchets y su ariete, los
+  soldados de la ciudad, las puertas, el fuego del objetivo, los paseantes que huyen; el cartel de aviso de las
+  empresas, los soldados de guardia en paz, la marca de una torre y la ciudad viva en la vista de una batalla;
 - el sonido, partes 1 a 4 (20..22-11-2026; `re/emu/sesion51/README.md`, [formats/sound.md](formats/sound.md)): la base
   (el objeto de sonido del juego, *0x6CBDB8, sobre el audio de SDL, `src/app/audio.hpp`: la música y la atmósfera con
   sus fundidos, los 20 canales de efectos y los 4 de la interfaz; los MP3 con dr_mp3, los WAV IMA ADPCM y el
@@ -872,6 +881,67 @@ camino (`TownLife::remove_creature`).
 el punto de un barco va en su celda · 2 de ancho, y en las filas impares el juego suma 1 a la fila en vez de medio
 punto a la derecha, donde el minimapa pone esas filas: el punto queda una fila por debajo y medio punto a la izquierda.
 Solo es la vista. Corregido detrás de `fix_game_bugs()` (medio punto a la derecha; `TownView::draw_port_dots`).
+
+**La marca de una torre en la batalla** (la ciudad viva, la vista de una batalla en una ciudad, 0x5955C7 y 0x580BD0;
+28-11-2026, seguro, leído en el código): al mandar los barcos contra una torre, sobre ella parpadea la marca de barco
+elegido; su sitio sale del punto de la casilla (0x58DAC0) que lleva el sitio de la vista en la pantalla (bajo la barra
+de arriba del juego, 42 píxeles), y el dibujo lo vuelve a sumar: la marca sale 42 píxeles más abajo de lo que quería,
+sobre el tejado de la torre. Solo es la vista. Corregido detrás de `fix_game_bugs()` (`TownView::tower_marked`).
+
+**La escalera que nadie sube** (la ciudad viva, el asedio, 0x570FEC y 0x571474; 23-11-2026, parece, leído en el código y
+visto en el visor): el soldado de la escalera que llega andando a su lado de la puerta marca su casilla en la rejilla del
+ejército con 1 (0x5719A0), y al levantar la escalera (0x96) quita ese 1: la casilla queda libre y el espadachín llamado
+puede llegar hasta él y subir (0x579380 necesita estar a menos de 10 píxeles). Pero el que nace ya en su lado (la
+escena construida con el ejército llegado: al abrir la ciudad después de su llegada, o cuando la escena se rehace a los
+0x100 ticks) nace con la escalera arriba (0x18), nunca pasa por 0x96 y su casilla queda con el 4 que le puso 0x55E620
+(0x570F70): ningún espadachín puede entrar en ella y nadie sube nunca por esa escalera (los llamados se quedan
+esperando a su lado). Solo es la vista. Reproducido; corregido detrás de `fix_game_bugs()` (su casilla libre al nacer,
+como la del que llegó andando; `TownLife::siege_make`).
+
+**Los despistes del asedio** (la ciudad viva, la vista del asedio; 22-11-2026 a 27-11-2026, seguros, leídos en el
+código; solo es la vista, `town_life_siege.cpp`). Reproducidos; corregidos detrás de `fix_game_bugs()` a petición del
+usuario (27-11-2026):
+- El campo de distancias rehecho (0x62C0A0): el primer bucle pasa del anillo de los vecinos en diagonal al de los
+  rectos sin el paso al norte (lee otras casillas) y luego fija la casilla del suroeste en vez de la suya. Con el
+  ajuste, el paso al norte: sus vecinos y su propia casilla.
+- El sitio de un soldado del ejército (0x62F290): compara la mitad de su distancia en el campo con 0xFFFF, que nunca lo
+  es. Con el ajuste, una casilla vetada (0xFFFF, la de una tienda) no es sitio.
+- Los virotes encendidos (0x5626E0): el ballestero tiene la regla del arquero con los bandos cambiados (los del
+  ejército solo encienden los suyos cuando el ejército ya no tiene tropas). Con el ajuste, la del arquero.
+- La cola de los tiradores en la muralla (0x560D9C): el primero de su puerta, sin nadie delante, se compara con el
+  primero de la otra puerta. Con el ajuste, sin nadie delante se acerca.
+- Un espadachín de la ciudad que pasea tras el asedio (0x55EEF9) quita de la rejilla del ejército la casilla de su
+  paso con su x dos veces ([+0x6C], [+0x6C]). Con el ajuste, ([+0x6C], [+0x6E]).
+- Un tirador que pasea por la muralla más allá de su puerta (0x55FB87): sus pasos desde la puerta, un byte, bajan de 0
+  a 255, y como «a más de 40» desaparece en cuanto sale de la vista. Con el ajuste no bajan de 0.
+- El fuego de un trebuchet (0x565BDF) y el del ariete (0x5753E3) nacen en (x, x), con la x por la y, y se mueven a su
+  sitio al fotograma siguiente. Con el ajuste nacen en su sitio.
+- El fuego de un trebuchet o del ariete que la escena quita (sus destructores, 0x564590 y 0x573F80) se queda
+  ardiendo. Con el ajuste se apaga.
+- Una puerta que se rompe (0x57DE32) divide por 4 el tiempo de los fotogramas de su aspecto, que comparten todas:
+  desde entonces todas las puertas se abren y se cierran 4 veces más deprisa, y otra vez con cada puerta rota, hasta
+  cerrar el juego. Con el ajuste, solo la que se rompe.
+- El humo del edificio atacado (0x6323E4): su sitio al azar quería ser hasta 10 píxeles a cada lado y 6,5 arriba o
+  abajo, pero toma rand() % 0x140000 y % 0xCF0F0 de un rand() de 15 bits: todas las bocanadas salen casi del mismo
+  punto, 10 a la izquierda y 6,5 arriba. Con el ajuste, repartidas como quería (un rand() de 30 bits).
+- Los paseantes y los animales mientras el ejército cobra el rescate (0x55A2C0, la tabla 0x55ACB4): no dan un paso
+  hacia un soldado del ejército a menos de 500 píxeles, pero el caso del noroeste está en 0xD0 y no en 0xE0: el que va
+  al noroeste nunca se aparta. Con el ajuste, en 0xE0.
+- Una astilla (0x57BA76) compara la parte baja de su x en 16.16 con su píxel. No se nota: sigue avanzando. Con el
+  ajuste compara su píxel y guarda su sitio.
+- Los tiradores de guardia en paz sobre la muralla (0x59A6A0, 28-11-2026): se reparten por los tramos enteros (los del
+  nivel de la muralla), pero el primero lo busca sin mirar el nivel: si el primer tramo terminado de la lista es de la
+  muralla de antes, los del primer sitio salen sobre él y el último tramo entero nunca tiene ninguno. Con el ajuste, el
+  primero entero.
+- No se puede reproducir: la dirección por la muralla ([+0x79]) del tirador de la ciudad que empieza en la casilla de
+  una puerta (0x630DC0 deja lo que hubiera en la pila); el visor deja la suya, con el ajuste y sin él.
+
+**La productividad de una empresa que pasa del 255 %** (la ficha de una empresa, 0x4D3B40, en 0x4D426A; 28-11-2026,
+seguro, leído en el código; la usan la ventana de la empresa y los carteles de aviso de la vista, 0x59BAF0): lo que
+hace la oficina contra lo que deberían hacer sus edificios, en %, se queda en 100 como mucho, pero mirando solo el
+byte bajo del cociente: un 300 % sale 44 %, y con menos que su parte de los puestos lleva un cartel de aviso. Casi
+imposible con las cifras del juego (cada mercancía la hace un solo tipo de empresa). Reproducido; corregido detrás de
+`fix_game_bugs()` (el cociente entero, 100 como mucho; `business_info`).
 
 **Una ciudad por su nombre** (instrucción 0x65 del intérprete, 0x4F26C0 → 0x5136A0; 21-11-2026, seguro, leído en el
 código y visto en el oráculo con la campaña 3 en marcha): busca el nombre k del fichero de ciudades en la tabla 0x6DDA00

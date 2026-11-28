@@ -44,6 +44,7 @@ add_library(p3data STATIC
 	image.cpp
 	lcr.cpp
 	town_life.cpp
+	town_life_siege.cpp
 	battle_clouds.cpp
 	building_site.cpp
 	letter_picture.cpp

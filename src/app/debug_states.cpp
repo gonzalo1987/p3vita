@@ -13,6 +13,7 @@
 #include "p3data/mail.hpp"
 #include "p3data/mission_script.hpp"
 #include "p3data/missions.hpp"
+#include "p3data/office_window.hpp"
 #include "p3data/player_actions.hpp"
 #include "p3data/sailing.hpp"
 #include "p3data/ship_list_window.hpp"
@@ -1131,6 +1132,40 @@ bool demolish_first(SaveGame& save) {
 	return false;
 }
 
+// The debug state `business-short`: the player's businesses in his home town (his office's world records, [+0x2CC])
+// short of what they use: every other one's wares used gone from the office (its productivity 0: a red sign), the
+// others' share of the jobs at 100 % (a sign coloured by what they make, if under it). Each one's figures on stdout.
+bool businesses_short(SaveGame& save) {
+	if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+		return false;
+	}
+	const uint8_t home = save.merchants[size_t(save.player)].memory.u8(0x19);
+	const int office = home < save.towns.size() ? tick::facilities_detail::fn_5308a0(save, uint32_t(save.player), home) : -1;
+	if (office < 0) {
+		return false;
+	}
+	auto& om = save.offices[size_t(office)].memory;
+	const uint32_t count = std::min<uint32_t>(save.globals.u16(0x6DE4A6), uint32_t(save.world_records.size()));
+	int k = 0;
+	for (uint32_t r = om.u16(0x2CC); r < count; r = save.world_records[r].u16(8), ++k) {
+		const BusinessInfo before = business_info(save, r, uint32_t(office));
+		if (k % 2 == 0) {
+			for (const uint8_t w : before.uses) {
+				if (w < 0x18) {
+					om.s32(4 + 4 * uint32_t(w)) = 0;
+				}
+			}
+		} else {
+			save.world_records[r].f32(0x10) = 1.0f;
+		}
+		const BusinessInfo after = business_info(save, r, uint32_t(office));
+		std::printf("business-short: town %u record %u type 0x%02X buildings %u share %u%% productivity %u%% -> %u%% %u%%\n",
+			unsigned(home), unsigned(r), unsigned(save.world_records[r].u8(6)), unsigned(after.buildings),
+			unsigned(before.share), unsigned(before.productivity), unsigned(after.share), unsigned(after.productivity));
+	}
+	return k > 0;
+}
+
 // The debug state `fire`: a town fire in the player's home town (the event 0x1D the operation 0x7D makes, 0x5366A0,
 // a tick on) at the cell of its first house (types 0x15..0x1D) of the town's buildings [0x764] or its offices' lists,
 // to burn 4 buildings (it spreads to the nearest flammable one each 64 ticks, 0x4E9564).
@@ -1184,6 +1219,11 @@ const char kDebugStatesHelp[] =
 	"              candidate: 0x4EC694 needs the merchant's [+0x37])\n"
 	"  siege       a siege of the player's home town now (mercenaries; the town gate's pages)\n"
 	"  siege-prince  the same by the prince's army\n"
+	"  siege-camp  the same arrived at its camp before the gate (its scene in the town view)\n"
+	"  siege-guards  the same with the town's soldiers on duty (the defenders on its walls)\n"
+	"  siege-ransom  siege-camp collecting the ransom, 40 ticks before the town pays\n"
+	"  siege-engines  siege-camp with 3 trebuchets, their troops' fraction at 0x4000 (smoke and fire)\n"
+	"  siege-target  siege-camp with its target's life at 0x3000 (its smoke and fire; a town with towers: 5.pat)\n"
 	"  prince-loan  goods the prince of his home asked him for, accepted, in his office\n"
 	"              there (the town gate's «Loan»)\n"
 	"  order-client  a town hall order the player took in his first docked ship's town (10\n"
@@ -1230,6 +1270,8 @@ const char kDebugStatesHelp[] =
 	"              its mayor, 0x5244F0): the cells 0x81 the town view draws as roads' edges\n"
 	"  fire        a town fire in the player's home town (the event 0x1D, 0x4E9564, a tick on)\n"
 	"              from its first house, to burn 4 buildings: the cell on stdout\n"
+	"  business-short  the player's businesses in his home town short: every other one's wares used\n"
+	"              gone, the others' share of jobs at 100 % (the town view's warning signs)\n"
 	"  demolish    the player's first building in his home town demolished (the operation 0x26\n"
 	"              queued, 0x53CF50, run at the next tick: the view's 0x599040): its cell on stdout\n"
 	"  tavern-captain  a free captain in the tavern of the player's first ship's town\n"
@@ -1567,7 +1609,8 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			if (m.u8(0x37) == 0) {
 				m.u8(0x37) = 1;  // (0x4EC694 needs it.)
 			}
-		} else if (state == "siege" || state == "siege-prince") {
+		} else if (state == "siege" || state == "siege-prince" || state == "siege-camp" || state == "siege-guards" ||
+			state == "siege-ransom" || state == "siege-engines" || state == "siege-target") {
 			// A siege of the player's home town now (the operation 0x8E: 0x633AF0 with the kind 0, r 0x40, no request
 			// letters): its army made and set up; siege-prince the prince's army (its [+0x61C]). The town gate's pages.
 			const uint32_t home = m.u8(0x19);
@@ -1581,6 +1624,41 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			}
 			if (state == "siege-prince") {
 				save.siege_extras[home].army->u8(0x61C) = 1;
+			}
+			if (state == "siege-camp" || state == "siege-guards" || state == "siege-ransom" ||
+				state == "siege-engines" || state == "siege-target") {
+				// Arrived at its camp before the gate (its arrival's countdown [+0x42] at 0, no groups to come [+0x6F]):
+				// the scene built attacking (the living town's siege, part 9).
+				save.siege_extras[home].army->u16(0x42) = 0;
+				save.siege_extras[home].army->u8(0x6F) = 0xFF;
+			}
+			if (state == "siege-guards") {
+				// And the town's soldiers on duty (its [0x998..0x99B]: the watch, the bowmen, the crossbowmen, the
+				// musketeers; the army's copies [+0x232 + 4·k] too, as its tick makes them): the defenders in the view.
+				static const uint8_t kGuards[4] = {6, 8, 6, 4};
+				for (uint32_t k = 0; k < 4; ++k) {
+					save.towns[home].memory.u8(0x998 + k) = kGuards[k];
+					save.siege_extras[home].army->u16(0x232 + 4 * k) = kGuards[k];
+				}
+			}
+			if (state == "siege-engines") {
+				// And 3 trebuchets (the army's troops of the kind 4, [+0x22C] in 16.16: their count the high word), the
+				// fraction 0x4000: the view's nearest the gate at that life (0x6297BE), smoking and burning.
+				save.siege_extras[home].army->u32(0x22C) = 0x00034000;
+			}
+			if (state == "siege-target") {
+				// And its target (the tower [+0x6C] of its list [+0x250]) at that life ([+0x240]): its smoke and fire in
+				// the view (0x6322FB..).
+				save.siege_extras[home].army->u16(0x240) = 0x3000;
+			}
+			if (state == "siege-ransom") {
+				// And collecting the ransom ([+0x79]; only ever with [+0x78], 0x629939 / 0x629BE0: the gate open to it),
+				// its countdown [+0x3C] 40 ticks before its half (the town pays there, 0x62898E; then its soldiers come
+				// back by the retreat's point, 0x628AAF, and it leaves).
+				auto& a = *save.siege_extras[home].army;
+				a.u8(0x78) = 1;
+				a.u8(0x79) = 1;
+				a.u16(0x3C) = uint16_t((a.u16(0x68) >> 1) + 40);
 			}
 		} else if (state == "prince-loan") {
 			// The prince of the player's home town asked him for goods (timber 2, grain 3, tools 4, pitch 1, beer 5) and he
@@ -1686,6 +1764,11 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 		} else if (state == "demolish") {
 			if (!demolish_first(save)) {
 				error = "the player has no building in his home town";
+				return false;
+			}
+		} else if (state == "business-short") {
+			if (!businesses_short(save)) {
+				error = "the player has no business in his home town";
 				return false;
 			}
 		} else if (state == "fire") {
