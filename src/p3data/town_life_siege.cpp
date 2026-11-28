@@ -3312,6 +3312,7 @@ uint8_t TownLife::sword_choice(Creature& c) {
 		c.aim_target = aimed;
 		c.aim_code = town_side ? code : uint8_t(code + 0x80);
 		c.target = dir;
+		sound(0xEE8E, c.px(), c.py());  // 0x578C1F: its blow's.
 		if (a.u8(0x6F) != 0xFF) {
 			static const int kDust[8][2] = {{0, -0x16}, {0x11, -0xB}, {0x22, 0}, {0x11, 0xB}, {0, 0x16}, {-0x11, 0xB},
 				{-0x22, 0}, {-0x11, -0xB}};
@@ -3964,7 +3965,12 @@ bool TownLife::projectile_step(Creature& c) {
 		const uint8_t ground = map_.in(cell[0], cell[1]) ? map_.ground_at(cell[0], cell[1]) : 0;
 		const uint32_t type = c.look->params.empty() ? 0 : c.look->params[0];
 		if (type == 3) {
-			if (ground == 0x0E || ground == 0x13) {
+			// 0x577099, 0x577114: on the map, its sound (on land 0xEE98, on the water 0xEA92) first.
+			const bool water = ground == 0x0E || ground == 0x13;
+			if (map_.in(cell[0], cell[1])) {
+				sound(water ? 0xEA92 : 0xEE98, nx >> 16, ny >> 16);
+			}
+			if (water) {
 				siege_effect(0, nx, ny, 0x20);
 			} else {
 				siege_effect((uint32_t(c.height_to) << 16) + 0x20, nx, ny, 0x20);
@@ -4062,6 +4068,8 @@ uint8_t TownLife::shooter_fire(Creature& c, uint8_t f) {
 		const int32_t my = c.y - 22 * cy;
 		siege_effect(((number & 0xFF00) << 8) + 0x80022, mx, my, c.dir);
 	}
+	// 0x5678F5, 0x56289E, 0x572FC4: the shot's sound (the bow's 0xEE70, the crossbow's 0xEE52, the musket's 0xEE84).
+	sound(c.cls == 9 ? 0xEE70 : c.cls == 0xA ? 0xEE52 : 0xEE84, c.px(), c.py());
 	return f;
 }
 
@@ -4169,6 +4177,7 @@ void TownLife::tower_shot(size_t i, int px, int py0, int tx, int ty) {
 	if (Creature* pr = creature(id)) {
 		pr->number = number;
 	}
+	sound(0xEE5C, mx, my);  // 0x62F0F0: its cannon's, at its muzzle.
 	tower_due_[i] = now_ + 0x1388;
 }
 
@@ -4555,8 +4564,7 @@ bool TownLife::soldier_walk(Creature& c, uint8_t mark, uint16_t lag, uint16_t ne
 	}
 	// 0x55EC5E: lying dead (0xB1), its time from 0xFFFF down by 16 a millisecond of its pace, then gone (its step's
 	// cell taken off the army's grid, and its own with a step begun); falling (hit, [+0x58]): the fall (0x91, then lying
-	// on its last frame) facing south-west at once (the ladder soldier its own way), with its scream (0xEE48: the
-	// sound's, not offered yet).
+	// on its last frame) facing south-west at once (the ladder soldier its own way), with its scream (0xEE48).
 	if (c.seq == 0xB1) {
 		const uint32_t gone = walked << 4;
 		if (c.dead_time == 0) {
@@ -4584,6 +4592,7 @@ bool TownLife::soldier_walk(Creature& c, uint8_t mark, uint16_t lag, uint16_t ne
 			if (nf == 0xFF) {
 				nf = c.frame;  // (No fall in its look: the game would show the frame 0xFF.)
 			}
+			sound(0xEE48, c.px(), c.py());  // 0x55ED6B: its scream.
 		}
 		c.dir = c.target;
 		c.frame = nf;
@@ -5129,10 +5138,12 @@ bool TownLife::ram_step(Creature& c) {
 		for (int k = 0; k < 5; ++k) {
 			splinter_make(c.x, c.y, uint8_t(rand()));
 		}
+		sound(0xEA7E, c.px(), c.py());  // 0x57451B: its wreck's.
 		engine_marks(c.cell_x, c.cell_y, 0x10, false);
 		return false;
 	}
 	if (f == 6 && c.frame != 6) {
+		sound(0xEE7A, c.px(), c.py());  // 0x57460B: its blow's.
 		// 0x5745F7: its blow's dust at its head.
 		const int32_t hx = c.dir < 0x80 ? c.x + 0x1A0000 : c.x - 0x1A0000;
 		const int32_t hy = c.dir == 0x60 || c.dir == 0xA0 ? c.y + 0x50000 : c.y - 0x1B0000;
@@ -5662,6 +5673,7 @@ uint8_t TownLife::trebuchet_frame(Creature& c, uint8_t f) {
 		if (c.hold != 0) {
 			return uint8_t(f - 1);
 		}
+		sound(0xEE66, c.px(), c.py());  // 0x566E88: its creak.
 	}
 	if (f == 0x11) {
 		const TownCell2 aim = life_pixel_cell(c.aim_x, c.aim_y);
@@ -5792,6 +5804,7 @@ bool TownLife::trebuchet_step(Creature& c) {
 			for (int k = 0; k < 5; ++k) {
 				splinter_make(c.x, c.y, uint8_t(rand()));
 			}
+			sound(0xEA7E, c.px(), c.py());  // 0x564C10: its wreck's.
 			if (c.fire != 0) {
 				doomed_.push_back(c.fire);
 				c.fire = 0;
@@ -6180,6 +6193,7 @@ uint8_t TownLife::gate_breaking(Creature& c) {
 	if (siege_on() && a.u16(0x3A) == 0 && a.u32(0x0) == 0) {
 		if (!c.gate_broke) {
 			c.gate_broke = true;
+			sound(0xEA7E, c.px(), c.py());  // 0x57DDF3: its break's.
 			if (fix_game_bugs()) {
 				c.frame_shift = 2;
 			} else {
@@ -6373,7 +6387,9 @@ bool TownLife::splinter_step(Creature& c) {
 		const TownCell2 cell = life_pixel_cell(int(uint32_t(x16) >> 16), int(uint32_t(y16) >> 16));
 		if (map_.in(cell[0], cell[1])) {
 			const uint8_t ground = map_.ground_at(cell[0], cell[1]);
-			siege_effect(ground == 0x0E || ground == 0x13 ? 2 : 0x80020, x16, y16, kNE);
+			const bool water = ground == 0x0E || ground == 0x13;
+			sound(water ? 0xEA92 : 0xEE98, x16 >> 16, y16 >> 16);  // 0x57BB4x, 0x57BB9x: first.
+			siege_effect(water ? 2 : 0x80020, x16, y16, kNE);
 		}
 		return false;
 	}

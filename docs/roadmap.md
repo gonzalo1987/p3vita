@@ -314,10 +314,10 @@ abajo, en «Hecho»). Falta:
   `TownSounds::battle_sound`, 0x595B00 y sus 4 huecos especiales 0x594AA0): el motor pregunta a la vista en el momento
   (`BattleSoundPlayer`: las variantes de cada lista, la lista de una bala según la casilla y la respuesta, que el
   abordaje guarda en [+0x14A]), con los 12 sitios de las batallas que tocan un sonido; los escenarios con sonido del
-  oráculo, iguales; el clic al elegir un barco en la batalla (0x595948). Falta la rendición (0xEAC4, de la vista del
-  barco en la batalla, 0x620B5E) y los asedios (61000..61070: los gritos 0xEE48, las ballestas 0xEE52, el trabuquete
-  0xEE66, los arcos 0xEE70, el ariete 0xEE7A, los mosquetes 0xEE84, las espadas 0xEE8E, y los impactos 0xEE98 y
-  0xEA92 de la vista del asedio), que la parte 9 de la ciudad viva no ofrece aún.
+  oráculo, iguales; el clic al elegir un barco en la batalla (0x595948). Y los asedios (28-11-2026): los 15 sitios de
+  la vista del asedio que tocan un sonido (gritos, ballestas, arcos, mosquetes, espadas, el crujido del trabuquete, el
+  ariete, las destrucciones, las piedras y astillas que caen, el cañón de las torres), con el azar de la vista en el
+  orden del juego (`TownLife::sound`). Falta la rendición (0xEAC4, de la vista del barco en la batalla, 0x620B5E).
 - [ ] **Parte 6, los vídeos**: los de los sucesos (`Videos/*.sks`: imágenes JPEG en pase con su música de
   `Musik/Rendering`, [Videos]) y los Bink, con un mismo descodificador (FFmpeg u otro): la introducción
   (`Intro_2.bik`) y el final de Gobernador, que no es `Eldermann.sks` sino `sound.cp0` (un Bink disfrazado, 14,7 MB):

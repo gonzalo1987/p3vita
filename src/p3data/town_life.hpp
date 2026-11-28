@@ -16,7 +16,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "p3data/lcr.hpp"
@@ -490,6 +492,17 @@ public:
 	// The weather's tint (0x58F4E0) and the fog banks ([view+0xC334]: 20 rows of 5 columns, their numbers; 0 none).
 	const WeatherTint& tint() const { return tint_; }
 	const std::array<uint16_t, 100>& fog_banks() const { return fog_banks_; }
+	// The siege view's sounds (the game's 0x595B00 on the town view, from its soldiers, engines, gate, projectiles,
+	// splinters and towers): each list's variants (the sound's, 0x443690: 0 without sound; unset, none), and the sounds
+	// asked since the last take_sounds(), a sample at a pixel of the town. The variant takes this view's rand() where
+	// the game takes the world's, in the game's order.
+	struct SoundRequest {
+		int x = 0;
+		int y = 0;
+		int sample = 0;
+	};
+	std::function<int(int list)> sound_variants;
+	std::vector<SoundRequest> take_sounds() { return std::exchange(sounds_, {}); }
 	// A fisherman's hut at work asks for its fisherman (0x59A420, from its step 0x555B00 with its cell's point, the
 	// town's pixels): if a path of the tag 4 still free starts within 304 pixels of it, one made on the nearest free
 	// path (0x569C20) and its number given; else 0.
@@ -583,6 +596,9 @@ private:
 	int weather_kind_ = 0;
 	WeatherTint tint_;
 	std::array<uint16_t, 100> fog_banks_{};
+	std::vector<SoundRequest> sounds_;
+	// A sound of the list at the town's pixel (x, y) when it has variants (0x443690), its variant by rand() (sounds_).
+	void sound(int list, int x, int y);
 	int precip_count_ = 0;
 	int precip_max_ = 0;
 	int precip_last_ = 0;

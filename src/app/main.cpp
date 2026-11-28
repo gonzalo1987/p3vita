@@ -2031,6 +2031,10 @@ public:
 		}
 		return -1;
 	}
+	// The siege view's sounds: each list's variants (the sound's), and those asked since the last frame (0x595B00:
+	// TownSounds::battle_sound).
+	void set_sound_variants(std::function<int(int)> variants) { life_.sound_variants = std::move(variants); }
+	std::vector<p3::data::TownLife::SoundRequest> take_siege_sounds() { return life_.take_sounds(); }
 	// The port's ships' sounds asked since the last frame (0x59A090: TownSounds::ship_in_out).
 	std::vector<p3::data::PortSound> take_port_sounds() {
 		std::vector<p3::data::PortSound> out;
@@ -22386,6 +22390,7 @@ int main(int argc, char** argv) {
 	} battle_sounds;
 	battle_sounds.sound = &sound;
 	battle_sounds.town = &town_sounds;
+	view->set_sound_variants([&sound](int list) { return sound.list_variants(list); });  // The siege view's.
 	int prayer_channel = -1;  // The church's prayer's channel (its window's [+0x4D8]), or -1.
 	bool bath_heard = false;  // The bath taken's sound played (place.bathed).
 	bool in_bath_house = false;
@@ -30117,6 +30122,10 @@ int main(int argc, char** argv) {
 				// quay (0x6135C0), 1 its sails taken in coming in (0x615295, 0x61689C).
 				for (const p3::data::PortSound& s : view->take_port_sounds()) {
 					town_sounds.ship_in_out(s.x, s.y, s.kind != 0, now);
+				}
+				// The siege's (its soldiers, engines, gate, stones, splinters and towers: 0x595B00 at their pixel).
+				for (const p3::data::TownLife::SoundRequest& r : view->take_siege_sounds()) {
+					town_sounds.battle_sound(r.x, r.y, r.sample, now);
 				}
 				town_sounds.set_burning(TownView::town_burning(save, size_t(town_index)));
 				for (const SoundOffer& o : view->sound_offers()) {

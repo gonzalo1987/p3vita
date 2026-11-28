@@ -272,6 +272,17 @@ int TownLife::rand() {
 	return int((rand_state >> 16) & 0x7FFF);
 }
 
+// The game's 0x443690 on the list (its variants), then the list + rand() % them for 0x595B00 at (x, y): the sound's
+// (take_sounds).
+void TownLife::sound(int list, int x, int y) {
+	const int variants = sound_variants ? sound_variants(list) : 0;
+	if (variants <= 0) {
+		return;
+	}
+	const int r = rand();
+	sounds_.push_back({x, y, int(uint16_t(list + r % variants))});
+}
+
 // 0x568A70: a creature's number (never 0).
 uint16_t TownLife::new_id() {
 	const uint16_t id = next_id_++;

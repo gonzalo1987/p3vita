@@ -206,7 +206,13 @@ then 0x595B00 (x, y · 11 / 17, L + rand() % variants) on the town view. The lis
 view's cell under it, the classes 0xE or 0x13 the water's), 60060 the ramming (0x60911F), 60070 a reef (0x608C98),
 60080 a sand bank (0x608D71, 0x6010C7), 60090 the boarding (0x61F1ED), 60100 the surrender (0x620B5E, the view's
 own: a ship of another flagged 0x20, kept in its [+0x14B]); at a town 61020 the towers' cannon (0x5FE768), 61090 a
-tower hit (0x5FFAE0), 61100 a tower falling (0x60154F). The sieges' (61000..61070) are the siege view's.
+tower hit (0x5FFAE0), 61100 a tower falling (0x60154F). The sieges' are the siege view's (the town view's creatures,
+p3vita's `TownLife`, `town_life_siege.cpp`), each at its creature's pixel ([+0xE], [+0x12]) with the same rand() and
+0x595B00: 61000 a soldier's scream as he falls (0x55ED6B), 61010 / 61040 / 61060 the crossbow's / bow's / musket's
+shot after its projectile (0x56289E, 0x5678F5, 0x572FC4), 61070 a swordsman's blow (0x578C1F), 61030 a trebuchet's
+creak at its hold's end (0x566E88), 61050 the ram's blow at its frame 6 (0x57460B), 60030 a trebuchet's, the ram's
+and the gate's wreck (0x564C10, 0x57451B, 0x57DDF3), 61080 / 60050 a stone (kind 3) or a splinter fallen on land /
+on the water, on the map (0x577099, 0x577114, 0x57BB4x), 61020 a tower's cannon at its muzzle (0x62F0F0).
 
 **0x595B00** (x, y, sample; al its answer), with the town view shown: 60060..60999 to **0x594AA0**, the 4 special
 slots ([+0xCB30], after the 17): none again while one holds the same, none with the 4 taken (0); else at 127 in the
