@@ -104,6 +104,16 @@ To try it on the console (with HENkaku or Enso):
 5. For the event videos, copy the game's `Videos` folder (142 MB, the same in
    every version) to `ux0:data/p3vita/Videos/`. Without it the events show no
    video. (`--video N` plays the event video N at the start, to check it.)
+6. For the introduction, copy the game's `Intro_1.bik`, `Intro_2.bik` and
+   `Intro_3.bik` (beside its exe) to `ux0:data/p3vita/`: the Spanish
+   version's (31.6 MB; its Intro_1 and Intro_3 are empty) as they are, the
+   English version's (100 MB) as `Intro_1_eng.bik`, `Intro_2_eng.bik` and
+   `Intro_3_eng.bik` (or as they are, with only that language); the viewer
+   plays those of its language before the main menu, as the game does. A tap
+   or X goes on to the next one, Circle or Start ends it. For the Alderman's
+   end, copy `sound.cp0` (14.7 MB, the same in every version). Without them it
+   goes on without the videos. (On the PC `--no-intro` leaves the introduction
+   out, as the game's `/nointro`; `--bink FILE` plays a Bink at the start.)
 
 ## The viewer
 

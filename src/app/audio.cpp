@@ -262,9 +262,73 @@ void GameSound::mix(int16_t* out, int frames) {
 	for (Voice& v : interface_) {
 		add_voice(v, frames);
 	}
+	if (bink_) {
+		// The game's sound went on unheard: only the Bink's (silence where its samples haven't come yet).
+		const size_t have = (bink_queue_.size() - bink_at_) / 2;
+		const size_t n = std::min(have, size_t(frames));
+		std::fill(sum_.begin(), sum_.begin() + 2 * frames, 0);
+		for (size_t i = 0; i < 2 * n; ++i) {
+			sum_[i] = bink_queue_[bink_at_ + i];
+		}
+		bink_at_ += 2 * n;
+		if (bink_at_ == bink_queue_.size()) {
+			bink_queue_.clear();
+			bink_at_ = 0;
+		}
+	}
 	for (int i = 0; i < 2 * frames; ++i) {
 		out[i] = int16_t(std::clamp(sum_[size_t(i)], -32768, 32767));
 	}
+}
+
+void GameSound::bink_begin() {
+	if (device_ == 0) {
+		return;
+	}
+	SDL_LockAudioDevice(device_);
+	bink_ = true;
+	bink_queue_.clear();
+	bink_at_ = 0;
+	SDL_UnlockAudioDevice(device_);
+}
+
+void GameSound::bink_push(const float* samples, size_t count, int channels) {
+	if (device_ == 0 || channels < 1 || channels > 2) {
+		return;
+	}
+	auto to16 = [](float v) { return int16_t(std::clamp(int(std::lrint(v * 32768.f)), -32768, 32767)); };
+	SDL_LockAudioDevice(device_);
+	if (bink_at_ > 0 && bink_at_ >= bink_queue_.size() / 2) {
+		bink_queue_.erase(bink_queue_.begin(), bink_queue_.begin() + std::ptrdiff_t(bink_at_));
+		bink_at_ = 0;
+	}
+	for (size_t i = 0; i + size_t(channels) <= count; i += size_t(channels)) {
+		bink_queue_.push_back(to16(samples[i]));
+		bink_queue_.push_back(to16(samples[i + size_t(channels) - 1]));
+	}
+	SDL_UnlockAudioDevice(device_);
+}
+
+void GameSound::bink_clear() {
+	if (device_ == 0) {
+		return;
+	}
+	SDL_LockAudioDevice(device_);
+	bink_queue_.clear();
+	bink_at_ = 0;
+	SDL_UnlockAudioDevice(device_);
+}
+
+void GameSound::bink_end() {
+	if (device_ == 0) {
+		return;
+	}
+	SDL_LockAudioDevice(device_);
+	bink_ = false;
+	bink_queue_.clear();
+	bink_queue_.shrink_to_fit();
+	bink_at_ = 0;
+	SDL_UnlockAudioDevice(device_);
 }
 
 std::unique_ptr<GameSound::Stream> GameSound::open_stream(const std::string& path, uint32_t start_ms) const {
