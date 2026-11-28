@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "p3data/battle_clouds.hpp"
+#include "p3data/office_window.hpp"
 #include "p3data/port_scene.hpp"
 #include "p3data/town_life.hpp"
 
@@ -151,7 +153,69 @@ int compare_clouds(int count) {
 
 }  // namespace
 
+// `compare_port --business SAVE.raw`: a business's figures (business_info, 0x4D3B40) as re/emu/sesion50/bizcmp.py
+// prints the game's: each office's businesses' records, each type 4..0x14 in the record and four variants of the town
+// (its flags [+0x2C8] without 2, 0x2000, 0x4000, then with none, 2, 0x2000 or 0x4000; its whales [+0x2CC] as they are,
+// 0, 0, 1500), the 0x20 bytes in the game's order.
+int compare_business(const char* path) {
+	std::ifstream in(path, std::ios::binary);
+	const std::vector<uint8_t> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	SaveGame save;
+	std::string error;
+	if (data.empty() || !parse_savegame(data.data(), data.size(), save, &error)) {
+		std::fprintf(stderr, "%s: %s\n", path, error.c_str());
+		return 1;
+	}
+	static constexpr uint32_t kFlags[4] = {0, 2, 0x2000, 0x4000};
+	const size_t count = std::min<size_t>(save.globals.u16(0x6DE4A6), save.world_records.size());
+	for (size_t i = 0; i < save.offices.size(); ++i) {
+		size_t walked = 0;
+		for (size_t r = save.offices[i].memory.u16(0x2CC); r < count && walked < count;
+			r = save.world_records[r].u16(8), ++walked) {
+			GameMemory<0x14>& rec = save.world_records[r];
+			TownMemory& town = save.towns[rec.u8(7)].memory;
+			const uint8_t type = rec.u8(6);
+			const uint32_t flags = town.u32(0x2C8);
+			const uint32_t whales = town.u32(0x2CC);
+			for (uint8_t t = 4; t <= 0x14; ++t) {
+				for (int v = 0; v < 4; ++v) {
+					rec.u8(6) = t;
+					town.u32(0x2C8) = (flags & ~0x6002u) | kFlags[v];
+					town.u32(0x2CC) = v == 0 ? whales : v == 3 ? 1500 : 0;
+					const BusinessInfo b = business_info(save, uint32_t(r), uint32_t(i));
+					uint8_t bytes[0x20];
+					std::memcpy(bytes + 0x0, &b.workers, 2);
+					std::memcpy(bytes + 0x2, &b.buildings, 2);
+					bytes[4] = b.share;
+					bytes[5] = b.productivity;
+					bytes[6] = b.makes[0];
+					bytes[7] = b.makes[1];
+					std::memcpy(bytes + 0x8, b.made.data(), 8);
+					std::memcpy(bytes + 0x10, b.needed.data(), 8);
+					bytes[0x18] = b.uses[0];
+					bytes[0x19] = b.uses[1];
+					bytes[0x1A] = b.short_of[0];
+					bytes[0x1B] = b.short_of[1];
+					std::memcpy(bytes + 0x1C, &b.cost, 4);
+					std::printf("office %zu record %zu type %02x variant %d: ", i, r, unsigned(t), v);
+					for (uint8_t c : bytes) {
+						std::printf("%02x", unsigned(c));
+					}
+					std::printf("\n");
+				}
+			}
+			rec.u8(6) = type;
+			town.u32(0x2C8) = flags;
+			town.u32(0x2CC) = whales;
+		}
+	}
+	return 0;
+}
+
 int main(int argc, char** argv) {
+	if (argc >= 3 && std::string(argv[1]) == "--business") {
+		return compare_business(argv[2]);
+	}
 	if (argc >= 2 && std::string(argv[1]) == "--clouds") {
 		return compare_clouds(argc > 2 ? std::atoi(argv[2]) : 200);
 	}
@@ -162,7 +226,8 @@ int main(int argc, char** argv) {
 		return compare_tint(argc > 2 ? std::atoi(argv[2]) : 1000);
 	}
 	if (argc < 2) {
-		std::fprintf(stderr, "usage: compare_port TOWNS_DIR [STEPS] | --wind [STEPS] | --tint [COUNT] | --clouds [COUNT]\n");
+		std::fprintf(stderr, "usage: compare_port TOWNS_DIR [STEPS] | --wind [STEPS] | --tint [COUNT] | --clouds [COUNT] | --business "
+			"SAVE.raw\n");
 		return 2;
 	}
 	const int steps = argc > 2 ? std::atoi(argv[2]) : 33;

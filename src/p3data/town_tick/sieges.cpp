@@ -689,7 +689,9 @@ void fn_6281f0(SaveGame& save, int siege) {
 	SavedTown& st = save.towns[size_t(town)];
 	TownMemory& t = st.memory;
 	GlobalMemory& g = save.globals;
-	// (0x6E51AC, [+0x618]: gráficos.)
+	// 0x628242: the view's scene's tick ([+0x618]) kept with the world's while the view shows this town (told to the
+	// viewer, SaveGame::siege_view_point).
+	save.siege_view_point(uint32_t(town), 0x628242, a);
 	for (size_t k = 0; k < 4; ++k) {
 		a.u16(0x232 + 4 * k) = t.u8(0x998 + k);
 	}
@@ -717,11 +719,12 @@ void fn_6281f0(SaveGame& save, int siege) {
 		t.u32(0x2C8) &= ~0x10u;
 		return;
 	}
-	// [+0x77]: gráficos (0x6283BF).
+	// [+0x77]: the view's siege scene (0x6283BF), here and below told to the viewer (SaveGame::siege_view_point).
+	save.siege_view_point(uint32_t(town), 0x6283BF, a);
 	if (a.u16(0x42) > 0) {
 		// Con estados retocados: en las partidas no llega ningún grupo.
 		a.u16(0x42) = uint16_t(a.u16(0x42) - 1);
-		// [+0x77]: gráficos (0x6284E5).
+		save.siege_view_point(uint32_t(town), 0x6284E5, a);
 		const uint8_t group = a.u8(0x6F);
 		if (group == 0xFF || a.u16(0x42) != a.u16(0x254 + 8 * size_t(group))) {
 			return;
@@ -734,14 +737,18 @@ void fn_6281f0(SaveGame& save, int siege) {
 		a.u8(0x6F) = uint8_t(a.u8(0x6F) + 1);
 		if (a.u8(0x6F) == a.u8(0x6E)) {
 			a.u8(0x6F) = 0xFF;
+			save.siege_view_point(uint32_t(town), 0x6287A4, a);
+		} else {
+			save.siege_view_point(uint32_t(town), 0x62888A, a);
 		}
-		return;  // ([+0x77]: gráficos.)
+		return;
 	}
 	if (a.u16(0x3C) > 0) {
 		const uint16_t half = uint16_t(a.u16(0x68) >> 1);
 		a.u16(0x3C) = uint16_t(a.u16(0x3C) - 1);
 		if (a.u16(0x3C) == half) {
-			// [+0x77]: gráficos. La ciudad deja de estar sitiada y paga.
+			save.siege_view_point(uint32_t(town), 0x62898E, a);
+			// La ciudad deja de estar sitiada y paga.
 			t.u32(0x2C8) &= ~0x10u;
 			uint32_t amount = 0;
 			uint16_t offices = 0;
@@ -762,7 +769,9 @@ void fn_6281f0(SaveGame& save, int siege) {
 				fn_634c50(save, a.u8(0x5D3), true);
 			}
 		}
-		// [+0x3C] < [+0x68] / 2 y [+0x77]: gráficos (0x628AAF).
+		if (a.u16(0x3C) < half) {
+			save.siege_view_point(uint32_t(town), 0x628AAF, a);
+		}
 		if (a.u16(0x3C) == 0) {
 			a.u16(0x3A) = uint16_t(a.u16(0x6A) * 2);
 		}
@@ -770,9 +779,11 @@ void fn_6281f0(SaveGame& save, int siege) {
 	}
 	if (a.u16(0x3A) > 0) {
 		a.u16(0x3A) = uint16_t(a.u16(0x3A) - 1);
-		// == [+0x6A] y [+0x77]: gráficos (0x628D10).
+		if (a.u16(0x3A) == a.u16(0x6A)) {
+			save.siege_view_point(uint32_t(town), 0x628D10, a);
+		}
 	}
-	// [+0x77]: gráficos (0x628D35).
+	save.siege_view_point(uint32_t(town), 0x628D35, a);
 
 	// La batalla: bajas de los sitiadores (lost_att, de [+0x21C + 4·k]) y de
 	// los defensores (lost_def, de [+0x230 + 4·k]).
@@ -912,7 +923,8 @@ void fn_6281f0(SaveGame& save, int siege) {
 						a.u32(0x0) -= food;
 					} else {
 						a.u32(0x0) = 0;
-						a.u8(0x78) = 1;  // ([+0x77]: gráficos.)
+						a.u8(0x78) = 1;
+						save.siege_view_point(uint32_t(town), 0x6293D7, a);
 					}
 				}
 			}
@@ -929,7 +941,8 @@ void fn_6281f0(SaveGame& save, int siege) {
 					a.u32(0x0) -= food;
 				} else {
 					a.u32(0x0) = 0;
-					a.u8(0x78) = 1;  // ([+0x77]: gráficos.)
+					a.u8(0x78) = 1;
+					save.siege_view_point(uint32_t(town), 0x6294EB, a);
 				}
 			}
 			if (a.u32(0x4) > 0 && a.u8(0x78) == 0) {
@@ -937,7 +950,8 @@ void fn_6281f0(SaveGame& save, int siege) {
 					a.u32(0x0) -= 0x17;
 				} else {
 					a.u32(0x0) = 0;
-					a.u8(0x78) = 1;  // ([+0x77]: gráficos.)
+					a.u8(0x78) = 1;
+					save.siege_view_point(uint32_t(town), 0x629534, a);
 				}
 			}
 		}
@@ -990,14 +1004,16 @@ void fn_6281f0(SaveGame& save, int siege) {
 		fn_62e810(save, siege);
 		a.u32(0x620) = 0xFFFFFFFF;
 		a.u32(0x624) = 0;
-		a.u32(0x628) = 0;  // (Gráficos.)
+		a.u32(0x628) = 0;  // (The view's fire over the target taken away: the viewer's.)
+		save.siege_view_point(uint32_t(town), 0x62974E, a);
 	}
 	if (a.u16(0x232) == 0 && a.u16(0x21E) == 0) {
 		a.u16(0x232) = 1;
 		fn_51d680(save, town, 0);
 	}
 	// [+0x578] < [+0x20] y [+0x574]: objetos de los gráficos (sin la vista
-	// de la ciudad [+0x20] y [+0x574] valen 0).
+	// de la ciudad [+0x20] y [+0x574] valen 0): the viewer's.
+	save.siege_view_point(uint32_t(town), 0x6297BE, a);
 	const uint32_t attack = 72u * a.u16(0x21E) + 24u * a.u16(0x226) + 280u * a.u16(0x22E) + 27u * a.u16(0x22A) +
 		18u * a.u16(0x222);
 	uint32_t defense = 72u * a.u16(0x232) + 24u * a.u16(0x23A) + 27u * a.u16(0x23E) + 18u * a.u16(0x236);
@@ -1012,7 +1028,8 @@ void fn_6281f0(SaveGame& save, int siege) {
 		if (a.u8(0x78) != 0 && (a.u16(0x232) == 0 || (a.u8(0x79) != 0 && a.u16(0x3C) == 0))) {
 			// Pasa a cobrar el rescate.
 			a.u16(0x3C) = a.u16(0x68);
-			a.u8(0x79) = 1;  // ([+0x77]: gráficos.)
+			a.u8(0x79) = 1;
+			save.siege_view_point(uint32_t(town), 0x62996D, a);
 			a.u16(0x242) = 0;
 			return;
 		}
@@ -1036,22 +1053,25 @@ void fn_6281f0(SaveGame& save, int siege) {
 			if (a.u8(0x61C) != 0) {
 				fn_634c50(save, a.u8(0x5D3), false);
 			}
-			a.u16(0x242) = 0;  // ([+0x77]: gráficos.)
+			save.siege_view_point(uint32_t(town), 0x629A95, a);
+			a.u16(0x242) = 0;
 			return;
 		}
 	}
 	const uint8_t beaten = a.u8(0x78);
 	if (beaten == 0 && uint32_t(a.u16(0x232)) * 72 == defense && defense > attack) {
-		a.u8(0x78) = 1;  // ([+0x77]: gráficos.)
+		a.u8(0x78) = 1;
+		save.siege_view_point(uint32_t(town), 0x629B0A, a);
 		return;
 	}
-	// [+0x77]: gráficos (0x629B43).
+	save.siege_view_point(uint32_t(town), 0x629B43, a);
 	if (a.u8(0x79) != 0) {
 		return;
 	}
 	if (attack > defense * 2 && retreat == 0 && a.u16(0x3C) == 0 && beaten != 0) {
 		a.u16(0x3C) = a.u16(0x68);
-		a.u8(0x79) = 1;  // ([+0x77]: gráficos.)
+		a.u8(0x79) = 1;
+		save.siege_view_point(uint32_t(town), 0x629BF4, a);
 		a.u16(0x242) = 0;
 	}
 }
