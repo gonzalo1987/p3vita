@@ -52,6 +52,7 @@ public:
 	// @fn 0x442E90: the options' volumes, 0..127 (P2.CFG LSMUSIK and LSSOUND: [+0x1B8] and [+0x1BC]); the streams
 	// playing take theirs at once (the interface's, 0x4C4540, at play_interface).
 	void set_volumes(int music, int sound);
+	int sound_volume() const { return sound_volume_; }  // [*0x6CC3E8 + 0x23], as the options keep it.
 	// @fn 0x441CD0: sound.ini's [Gebaeude] titles ([+0xCC]) and m_BMusicVolumeInBuildings, the level the music goes
 	// down to in a building ([+0x1C4]; 2 when 0), read (by p3::data::parse_sound_ini) and kept.
 	void set_building_music(std::vector<std::string> titles, int low);

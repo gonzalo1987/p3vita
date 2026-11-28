@@ -196,6 +196,42 @@ taken) are the buildings' (0..3) and the ships' (14..16); 0x59C010 forgets them 
   building's cells stopped and cleared, `TownSounds::stop_fire`); the 4 special slots
   [+0xCB30] (0x594AA0, by an id; 0x594A20 stops it) only for the battles' (0x595B31).
 
+## The sea map's sounds
+
+The sea map (*0x6CBDD8; p3vita `src/app/sea_sounds.hpp`) reads scrollmaps.ini's [Navmap0] PanDist (500, [+0x2B30]) and
+VolDist (750, [+0x2B34]) and loads the lists 1000 (schiffklick), 2000 (Shipalarm), 3000 (Sturm1..4), 4000 (Schiff1..3)
+and 5000 (hawk, moew1..8) when it is made (0x44A9D6..0x44AAC6). **Nothing loads 3200** (Eisberg1..2: no call of
+0x4439B0 asks for it), so the icebergs are never heard (a bug; loaded with the fixes on); 3100 (the calms) has no files.
+Its sounds are 0x459790 (kind, id, x, y, sub), which takes **one rand() of the world first**, whatever it does next,
+its `f = rand() / 32768.0` choosing the variant (`_ftol(count · f)`):
+
+- 1, a ship chosen by a click on the sea map (0x44FB40 at 0x45101B, the click hitting one ship; more open a choice):
+  with no alarm sounding ([+0x2D14]), every sample stopped (0x443940), a variant of 1000 at the sound's volume as its
+  volume ([*0x6CC3E8 + 0x23]: the effects' volume twice), in the middle.
+- 2, the alarm of a ship in sight (0x50D2B0 ×5, from 0x50DC50 after each advance of the time, with its last argument:
+  the local player's merchant with his [+0x3B] on, the letters' «Event notification»): with one sounding, kept in a
+  list of 4 ([+0x2CD8], [+0x2B50]) that nothing reads; else, unless the same ship's still lasts, those past their end
+  released, 2000 at 127 in the middle, its end its length + 10 s, the mark [+0x2D14] set.
+- 3, a weather's object in view (0x459380 at 0x459527, from the sea map's frame: the world's 16 weather slots at
+  0x6DD7C0, their kind 0 a storm, 1 a calm, 2 an iceberg; when its box meets the window and its time [+0x2A28 + 4 · n]
+  is past): not while an alarm sounds; the list (30 + kind) · 100 at its point's volume and side (0x45A5F0; not played
+  with the volume 0), reserved, its end its length + 6 s. The point passed is its box's left top in the map's pixels
+  (32 left and up of the object, and the window's top twice).
+- 4, a ship in view (0x4516B0 at 0x451DD4, each frame, each ship drawn: its picture 5 pixels wider all round meeting
+  the window): 4000 by its distance (its own volume, `0.8 · sound volume + 0.5`, is overwritten), its end its length +
+  4 s + `f · 2 s` (16 bits). **The point it passes is on the screen**, its box's left top, while 0x45A5F0 takes the
+  map's: the ships are only heard when the view is by the map's left top (a bug; fixed in the map's pixels).
+- 5, the birds (5000 at `0.8 · sound volume + 0.5`): nothing calls it (it would count its entry before writing its end).
+
+Each kind keeps 4 entries of 0x10 bytes ([+0x2B54] + 0x40 · (kind − 1): the channel, the point, a squared sum of the
+point and the view's middle that nothing reads, the id, the end; the click's count [+0x2B44] never grows), the same id
+not asked again while its end is ahead. **0x45A5F0**: from the view's middle (the window's [+0x2C], [+0x30] halves and
+the map's scroll [+0x29E4], [+0x29E6]; the y less the window's top [+0x18]; the point read as unsigned 16 bits) the
+volume `127 − d² · 127 / VolDist²` (0 past it) and the side `dx · 64 / PanDist + 64` (0..127). **0x45A470**, the first
+thing of the sea map's frame (0x44DCE0 → 0x44DCFC): the mark [+0x2D14] cleared when none of the alarms plays (Miles'
+status 4); with the view moved in the frame before ([+0x2B28], set when it scrolls, 0x44E7D6, and cleared right after
+0x45A470), the weather's and the ships' entries' volume and side again.
+
 ## The music director (0x42C080)
 
 Called each frame (0x401ABA: the screen *0x6CBA64, of 0x278 bytes, the game mode 1's — [0x6DFC1C] = [0x673CA8]: shown

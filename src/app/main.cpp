@@ -76,6 +76,7 @@
 #include "audio.hpp"
 #include "battle_view.hpp"
 #include "music_director.hpp"
+#include "sea_sounds.hpp"
 #include "town_sounds.hpp"
 #include "debug_states.hpp"
 #include "game_window.hpp"
@@ -3612,6 +3613,27 @@ public:
 	// Whether the map point (x, y) is on a ship's picture, as draw puts it (centred on its position).
 	static bool on_ship(const SavedShip& ship, int x, int y) {
 		return std::abs(x - (ship.x() >> 16)) <= kShipSpriteWidth / 2 && std::abs(y - (ship.y() >> 16)) <= kShipSpriteHeight / 2;
+	}
+
+	// 0x4516B0 → 0x451DD4 (each frame, each ship drawn, as draw puts them): a ship whose picture, 5 pixels wider all
+	// round, meets the view (`width` by `height` from the screen's left top) asks for its sound (SeaSounds, the kind 4)
+	// at that box's left top: on the screen, as the game passes it (a bug: 0x45A5F0 takes the map's points, so the
+	// ships are only heard by the map's left top); in the map's pixels with the fixes on.
+	static void ship_sounds(const SaveGame& save, p3::app::SeaSounds& sounds, int camera_x, int camera_y, int width,
+		int height, uint32_t now) {
+		const SDL_Rect view = {0, 0, width, height};
+		const bool fix = p3::data::fix_game_bugs();
+		for (size_t i = 0; i < save.ships.size(); ++i) {
+			const SavedShip& ship = save.ships[i];
+			if (!ship.in_use() || (ship.status() != 0x0F && ship.status() != 0x12)) {
+				continue;
+			}
+			const SDL_Rect box = {(ship.x() >> 16) - kShipSpriteWidth / 2 - camera_x - 5,
+				(ship.y() >> 16) - kShipSpriteHeight / 2 - camera_y - 5, kShipSpriteWidth + 10, kShipSpriteHeight + 10};
+			if (SDL_HasIntersection(&box, &view)) {
+				sounds.play(4, uint16_t(i), fix ? box.x + camera_x : box.x, fix ? box.y + camera_y : box.y, 0, now);
+			}
+		}
 	}
 
 	int town_at(const SaveGame& save, int x, int y) const {
@@ -22050,6 +22072,16 @@ int main(int argc, char** argv) {
 		town_sounds.load_lists();
 		sound.on_stop_samples([&town_sounds]() { town_sounds.reset(); });
 	}
+	// The sea map's sounds (sea_sounds.hpp): scrollmaps.ini's [Navmap0] keys and its lists (the sea map made with the
+	// game's main screen, 0x44A9D6..0x44AAC6).
+	p3::app::SeaSounds sea_sounds(sound);
+	{
+		std::vector<uint8_t> ini;
+		if (const CprEntry* entry = archive->find("scripts/scrollmaps.ini"); entry && archive->read(*entry, ini)) {
+			sea_sounds.configure(std::string(reinterpret_cast<const char*>(ini.data()), ini.size()));
+		}
+		sea_sounds.load_lists();
+	}
 	int prayer_channel = -1;  // The church's prayer's channel (its window's [+0x4D8]), or -1.
 	bool bath_heard = false;  // The bath taken's sound played (place.bathed).
 	bool in_bath_house = false;
@@ -22584,6 +22616,7 @@ int main(int argc, char** argv) {
 		music_building = -1;
 		music_weather = 0;
 		music_weather_rain = false;
+		sea_sounds.reset();  // (The sea map made again with the main screen: 0x449994..0x4499AA.)
 		sound.stop_samples();
 		prayer_channel = -1;
 		bath_heard = false;
@@ -29155,6 +29188,7 @@ int main(int argc, char** argv) {
 						if (under.size() == 1) {
 							choose_ship(under[0]);
 							chose = true;
+							sea_sounds.play(1, under[0], 0, 0, 0, app_ticks());  // Its click (0x45101B).
 						} else if (under.size() > 1) {
 							open_ship_list(1, 0, true, under);
 							const ShipListFrame f = ship_list_frame(save, ship_list, town_width);
@@ -29689,6 +29723,15 @@ int main(int argc, char** argv) {
 		} else if (at_sea) {
 			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index,
 				course_ship >= 0 ? &save.ships[size_t(course_ship)] : nullptr);
+			if (music_view == 1) {
+				// The sea map's sounds, once it is shown (its Show stops every sample first: 0x44F6B9): its frame updates
+				// them first (0x45A470, with the view moved in the frame before), then its ships drawn in view each ask
+				// for theirs (SeaMapView::ship_sounds).
+				const uint32_t now = app_ticks();
+				sea_sounds.update(now);
+				sea_sounds.set_view(camera_x, camera_y, town_width, kScreenHeight, 0);
+				SeaMapView::ship_sounds(save, sea_sounds, camera_x, camera_y, town_width, kScreenHeight, now);
+			}
 			if (course_ship >= 0 && !sea_route.empty()) {
 				sea->draw_route_points(save, save.ships[size_t(course_ship)], sea_route, camera_x, camera_y);
 			}

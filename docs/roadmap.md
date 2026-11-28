@@ -298,9 +298,13 @@ abajo, en «Hecho»). Falta:
   de juego 1 ([0x6DFC1C] = [0x673CA8]: la enseña la pantalla principal, 0x423840, y sigue en su propio bucle; su
   marco 0x401A90 lee tres teclas y lleva ella misma el mundo y el mapa del mar). No sale en la partida de un jugador:
   con la red (apartado 8).
-- [ ] **Parte 5, el mar y las batallas**: el mapa del mar (sus listas cargadas por él, 0x44AA42, y tocadas con el
-  `rand()` del mundo para su variante: elegir un barco 1000, la alarma 2000, la tormenta 3000, los icebergs 3200, los
-  barcos 4000, las aves 5000), las batallas en el mar (60000..60100, en la vista por 0x595B00 y los 4 huecos especiales
+- [ ] **Parte 5, el mar y las batallas**. Hecho el mapa del mar (28-11-2026, `sea_sounds.hpp`, 0x459790, 0x45A470,
+  0x45A5F0): el clic al elegir un barco tocándolo (1000) y los barcos a la vista (4000). Falta llamarlo desde lo que no
+  está en `main`: la alarma (2000) desde 0x50D2B0, que tiene a medias la sesión de las acciones (`fn_50d2b0`): solo con
+  la casilla [+0x3B] del jugador local, y 0x459790 gasta un `rand()` del mundo nada más empezar, antes de mirar el
+  sonido, así que con la casilla puesta la alarma cambia el azar de la partida; y la tormenta y los icebergs (3000,
+  3200) desde el dibujo del tiempo del mapa del mar (0x459380), que es de la ciudad viva (apartado 4, parte 11). Las
+  aves (5000) no las pide nadie. Luego las batallas en el mar (60000..60100, en la vista por 0x595B00 y los 4 huecos especiales
   0x594AA0) y los asedios (61000..61100: los gritos 0xEE48, los golpes 0xEE8E, los disparos 0xEE70, 0xEE52 y 0xEE84,
   el cañón de las torres 0xEE5C, los impactos 0xEE98 y 0xEA92, que la parte 9 de la ciudad viva no ofrece aún). Y el
   clic al elegir un barco en la vista de una batalla (0x595948: ShipSelSoundID, como en el puerto).
@@ -309,9 +313,11 @@ abajo, en «Hecho»). Falta:
   juego. Y el sonido del abordaje (0x61F1BF) tendrá que guardar en [+0x14A] lo que devuelve la vista de la ciudad del
   PC con la vista abierta (1, suponiendo un hueco de sonido libre); hoy guarda 0, como el emulador.
 - [ ] **Parte 6, los vídeos**: los de los sucesos (`Videos/*.sks`: imágenes JPEG en pase con su música de
-  `Musik/Rendering`, [Videos]), el final de Gobernador (`Eldermann.sks`) y la introducción (Bink, `Intro_2.bik`: con
-  FFmpeg u otro descodificador). Con ellos, la casilla «Notificación de sucesos» de los ajustes de las cartas ([+0x3B]
-  del jugador), que no usa ningún efecto.
+  `Musik/Rendering`, [Videos]) y los Bink, con un mismo descodificador (FFmpeg u otro): la introducción
+  (`Intro_2.bik`) y el final de Gobernador, que no es `Eldermann.sks` sino `sound.cp0` (un Bink disfrazado, 14,7 MB):
+  el código 0x25 de la ventana (0x46A5C6..0x46A7DA) lanza `binkplay.exe sound.cp0 /k /r /c /u1 /d508` y lo espera a
+  pantalla entera; `Eldermann.sks` es solo del código 6 (gana otro humano, en red). Con ellos, la casilla «Notificación de sucesos» de los ajustes de las cartas ([+0x3B]
+  del jugador), que decide además la alarma del mapa del mar (0x50DC50 → 0x50D2B0, arriba).
 - [ ] La ventana de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0 por códigos 0..0x25; 0x25 lanza el programa
   del vídeo `eldermann`): hoy el visor hace lo del juego con la opción «VIDEOS» apagada (una línea de noticias), y la
   opción sale como «No». El intérprete de misiones ya la manda al visor (`SaveGame::event_windows`: 0x16, 0x1D y los
@@ -388,7 +394,9 @@ Lo que ya se sabe que puede separar las partidas:
   sonidos de los edificios de la ciudad (0x594770: su variante y sus esperas) con el sonido encendido.
 - **El azar de los sonidos**: con la batalla en pantalla y el sonido encendido, los sonidos gastan el `rand()` del
   mundo (apartado 5); el dibujo de una batalla también gasta `rand()` por fotogramas (0x62018B, 0x62F0E2), fuera del
-  motor: con una batalla a la vista y sonido, no podrá ir exacto.
+  motor: con una batalla a la vista y sonido, no podrá ir exacto. Y los del mapa del mar (0x459790) gastan uno cada
+  vez que se piden, con sonido o sin él: la alarma de un barco a la vista la pide el motor (0x50D2B0, con la casilla
+  [+0x3B] del jugador local), los demás el dibujo del mapa.
 - **La vista del asedio**: con la ciudad sitiada a la vista, el juego cambia la partida en tres sitios (las tropas, la
   cuenta del rescate y la munición del ejército) que el visor no toca, y **el convoy asaltante que busca su batalla
   con otro barco** (los dos, en el apartado 2).
@@ -809,7 +817,11 @@ verano con el hielo y la de invierno sin él (la duración que calcula antes es 
 su número (0x6DE4B8), y elige la música de otra región; el tema de Rügenwald es `Ruegenwald.mp3` en StadtDaten.ini y el
 fichero se llama `Rügenwald.mp3`, así que no suena (`music_director.cpp`, `main.cpp`); la lista 7000 (el baño, la
 oración, el escupitajo) solo se carga al abrir el baño (0x5B1D41), así que hasta entonces ni la oración de la iglesia
-ni el marinero de la taberna suenan (`main.cpp`: con el ajuste se carga antes de tocarlos).
+ni el marinero de la taberna suenan (`main.cpp`: con el ajuste se carga antes de tocarlos). En el mapa del mar
+(28-11-2026, `sea_sounds.cpp`): los barcos a la vista (0x4516B0 → 0x459790 con 4) pasan su punto en la pantalla y el
+volumen se calcula como si fuera del mapa (0x45A5F0), así que solo se oyen con la vista junto a la esquina de arriba a
+la izquierda del mapa (con el ajuste, en el mapa); y nadie carga la lista 3200, así que los icebergs no suenan nunca
+(con el ajuste, cargada).
 
 **Las cartas de misión de la trastienda al salir de la taberna** (operación 0x52 de tipo 10, 0x53C2C0; 20-11-2026,
 seguro, comprobado con el oráculo, escenario `tavern_side_room`): al irse, el juego quiere soltar las cartas 0x71 de
