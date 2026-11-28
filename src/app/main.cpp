@@ -25708,6 +25708,13 @@ int main(int argc, char** argv) {
 				sound.play_sample(7200, false, false, -1, 0x40, false, true);
 			}
 		}
+		if (has_save) {
+			// The sea map's alarms the engine sounded (0x50D2B0 → 0x459790 with 2: a ship or a storm in sight of one of
+			// the player's, with his letters' «Event notification»), whatever the screen shows, as the game's.
+			for (const SaveGame::SeaAlarm& a : save.take_sea_alarms()) {
+				sea_sounds.play(2, a.ship, a.x, a.y, 0, app_ticks(), a.rand);
+			}
+		}
 		if (has_save && save.player >= 0 && (menu.screen == MenuScreen::Closed || menu.screen == MenuScreen::Options)) {
 			// The music of the game's main screen and of its options screen (not of the saved games' one).
 			const uint32_t now = app_ticks();

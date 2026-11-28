@@ -17,7 +17,7 @@ namespace p3::data {
 // network game, [0x6DF2F0] & 2), each of his ships: alone and sailing (0xF), or the guide of its convoy sailing,
 // 0x50D2B0 on it; in another merchant's convoy (the convoy's [+0x0] not the ship's owner), 0x50D2B0 on the guide
 // (whatever its state) and the guide's two ships copied; otherwise its two ships forgotten (0xFFFF). The flag 0x50D2B0
-// gets (the local player's [+0x3B]) only tells the sea map.
+// gets (the local player's [+0x3B], the letters' «Event notification») sounds the sea map's alarm.
 void fn_50dc50(SaveGame& save);
 
 // 0x50D2B0 (thiscall on the ships object; the ship, the flag): the two ships the ship `index` keeps. One is kept while
@@ -29,8 +29,9 @@ void fn_50dc50(SaveGame& save);
 // second) unless both are kept already, else the second if it isn't; one that sails (0xF) is scored by how its
 // distance² changes when both move a step on their headings (0x50D2B0's tables), and the best ones, above the second
 // one's score, go to the second place (the scores move as a list of two, the places not: the game's way). At the end
-// a storm in a place is forgotten. The sea map's notices (0x452F60, 0x46F340 on *0x6CC940, 0x459790 with the flag)
-// are the interface's.
+// a storm in a place is forgotten. The sea map's notices (0x452F60, 0x46F340 on *0x6CC940) are the interface's; the
+// alarm with the flag (0x459790 with 2: a storm or a fleeing ship taken, a pirate's two ships) takes the world's rand()
+// and goes to the viewer (SaveGame::sea_alarm).
 void fn_50d2b0(SaveGame& save, uint16_t index, bool tell);
 
 }  // namespace p3::data

@@ -44,7 +44,9 @@ public:
 	// part of 2 s for a ship; those past their end released first.
 	// @skip 0x45A1D7..0x45A445 (its kind 5): nothing calls it; it would write its end and distance into the next
 	// entry (0x45A394 counts it first), a bug with no effect.
-	void play(int kind, uint16_t id, int x, int y, int sub, uint32_t now);
+	// `world_rand`: the world's rand() the engine already took for it (the alarm: SaveGame::sea_alarm), else −1 (the
+	// viewer's own).
+	void play(int kind, uint16_t id, int x, int y, int sub, uint32_t now, int world_rand = -1);
 
 	// @fn 0x45A470 (the sea map's frame first, 0x44DCFC): the alarm's mark cleared once none of its sounds plays;
 	// with the view moved since the last frame, the weather's and the ships' sounds' volume and side again.

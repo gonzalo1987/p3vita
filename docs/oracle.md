@@ -2908,7 +2908,9 @@ map's targets for the operation 0x0E, and what makes the ship menu's «Pirate» 
 countdown. Not part of advance_time: the real-time loop's code 0xC4 runs it twice after its advance_time, which
 `advance_game_tick` does now before the queue. The oracle does the same by default (town_oracle.py `SIGHT`,
 `--no-sight`): during the call its sea map's pointers (*0x6CBDD8, *0x6CC940) point at a stand-in and the sea map's
-notices (0x452F60, 0x46F340, 0x459790) are silenced; `main` records 0x50DC50 as it does the statistics, so
+notices (0x452F60, 0x46F340, 0x459790) are silenced, but 0x459790's first rand() of the world is taken (`SEA_SOUND`,
+28-11-2026: the alarm the local player's [+0x3B] asks for, which p3vita's `fn_50d2b0` takes too; checked by taking it
+out, 10 calls of `ships_in_sight` different); `main` records 0x50DC50 as it does the statistics, so
 `tick_probe --continuo` repeats it. Probes 0x50DC50 and 0x50D2B0 (`probes_unchecked.cpp`).
 
 - Each call from the game's state, 2 days in the 12 saves: 1024 calls each, equal (trivial: no human ship sails in

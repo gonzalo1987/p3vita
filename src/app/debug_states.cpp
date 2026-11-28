@@ -1345,6 +1345,8 @@ const char kDebugStatesHelp[] =
 	"  snow        every town's weather [0x9C4] snowing (4) and its season 3: its snow\n"
 	"  fog         every town's weather [0x9C4] foggy (1): the living town's fog\n"
 	"  plague      every town with the plague ([0x2C8] | 8): its dark tint, its rats\n"
+	"  event-notice  the player's letters' «Event notification: play» on ([+0x3B]): the sea\n"
+	"              map's alarm when a ship or a storm comes in sight of one of his ships\n"
 	"  frozen-port  every town's port frozen ([0x2C8] | 0x4000000) and its season 5: the\n"
 	"              living town's ice floes (only to look at them, until it changes)\n"
 	"  streets     every town paves 16 of its planned streets (0x4FB580, as a street built by\n"
@@ -1847,6 +1849,12 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			for (auto& town : save.towns) {
 				town.memory.u32(0x2C8) |= 8u;
 			}
+		} else if (state == "event-notice") {
+			if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+				error = "no player";
+				return false;
+			}
+			save.merchants[size_t(save.player)].memory.u8(0x3B) = 1;
 		} else if (state == "demolish") {
 			if (!demolish_first(save)) {
 				error = "the player has no building in his home town";

@@ -5,6 +5,8 @@
 #include <climits>
 #include <cstring>
 
+#include "p3data/town_tick/internal.hpp"
+
 namespace p3::data {
 
 namespace {
@@ -29,8 +31,15 @@ int32_t square_sum(int32_t dx, int32_t dy) {
 }  // namespace
 
 void fn_50d2b0(SaveGame& save, uint16_t index, bool tell) {
-	(void)tell;  // Only for the sea map's notices (0x459790), the interface's.
 	GlobalMemory& g = save.globals;
+	// With the flag, after 0x46F340 (the interface's): 0x459790 with 2 on the sea map, the alarm of the ship `i` at
+	// its point; it takes one rand() of the world first, whatever it does next (SaveGame::sea_alarm, for the viewer's
+	// sound).
+	auto alarm = [&](uint32_t i, const ShipMemory& b) {
+		if (tell) {
+			save.sea_alarm(i, b.s16(0x1E), b.s16(0x22), int(tick::game_rand(save)));
+		}
+	};
 	const uint32_t count = g.u16(global::kShipCount);
 	if (index >= save.ships.size()) {
 		return;
@@ -94,6 +103,7 @@ void fn_50d2b0(SaveGame& save, uint16_t index, bool tell) {
 			const uint8_t slot = b.u8(0x39);
 			if (slot < 0x10) {
 				g.u16(kStormSlots + 0xA + 12 * uint32_t(slot)) = 0xFF;
+				alarm(i, b);  // 0x50D5F9, 0x50D82F (by the slot's: not past the 16).
 			}
 			return;
 		}
@@ -110,11 +120,13 @@ void fn_50d2b0(SaveGame& save, uint16_t index, bool tell) {
 				score[0] = kKept;
 				a.u16(0x52) = a.u16(0x50);
 				a.u16(0x50) = uint16_t(i);
+				alarm(i, b);  // 0x50D5F9, 0x50D82F.
 			} else if (score[1] < kKept) {
 				a.u16(0x52) = uint16_t(i);
 				score[1] = kKept;
+				alarm(i, b);  // 0x50D652, 0x50D888.
 			}
-			return;  // (0x46F340 with its x and y, 0x459790 with the flag.)
+			return;
 		}
 		if (state != 0xF) {
 			return;
@@ -150,8 +162,16 @@ void fn_50d2b0(SaveGame& save, uint16_t index, bool tell) {
 		}
 		look(i, b, false);
 	}
-	// (A pirate's, [+0x15C]: 0x46F340 and 0x459790 for its two ships, the interface's.) A storm in a place is
+	// A pirate's ([+0x15C]): 0x46F340 for its two ships and with the flag their alarm (0x50D991). A storm in a place is
 	// forgotten (0x50D99C).
+	if (a.u8(0x15C) != 0) {
+		for (size_t o : {size_t(0x50), size_t(0x52)}) {
+			const uint16_t place = a.u16(o);
+			if (place < count && place < save.ships.size()) {
+				alarm(place, ship(place));
+			}
+		}
+	}
 	for (size_t o : {size_t(0x50), size_t(0x52)}) {
 		const uint16_t place = a.u16(o);
 		if (place < count && place < save.ships.size() && ship(place).u16(0x134) == 0x15) {

@@ -207,6 +207,9 @@ SIGHT = 0x50DC50
 SIGHT_TRAMPOLINE = SENTINEL + 0x178  # 8 bytes, before retouch_pirates.py's trampolines
 SIGHT_POINTERS = (0x6CBDD8, 0x6CC940)
 SIGHT_QUIET = {0x452F60: 4, 0x46F340: 8, 0x459790: 0x14}
+# 0x459790 (the sea map's sounds: the alarm the local player's [+0x3B] asks for) takes one rand() of the world first,
+# whatever follows: silenced, but the rand() taken (_quiet).
+SEA_SOUND = 0x459790
 # Actualización de barcos (ver sail_oracle.py): saltos por estado y convoyes.
 DOCKED_DISPATCH = 0x5067C0
 DOCKED_SKIP = 0x5068C6
@@ -897,6 +900,8 @@ class TownOracle(SaveOracle):
             op = bytes(uc.mem_read(self._arg(0), OPERATION_SIZE))
             self.queued.append(op)
             self.tick_operations.append(op)
+        if address == SEA_SOUND:
+            self.rand_state = (self.rand_state * 0x343FD + 0x269EC3) & 0xFFFFFFFF
         self._stub(uc, address, size, user_data)
 
     def alloc(self, n):

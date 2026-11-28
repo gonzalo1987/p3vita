@@ -531,6 +531,27 @@ struct SaveGame {
 		taken.swap(fallen_buildings);
 		return taken;
 	}
+	// Not saved: the sea map's alarms (0x459790 with 2, which 0x50D2B0 calls with the local player's [+0x3B]: a ship
+	// or a storm in sight of one of his ships, or a pirate's two), since the viewer last looked (take_sea_alarms): the
+	// ship's index, its point and the world's rand() 0x459790 took first (the alarm's variant). At most 16 kept.
+	struct SeaAlarm {
+		uint16_t ship = 0;
+		int16_t x = 0;
+		int16_t y = 0;
+		int rand = 0;
+	};
+	std::vector<SeaAlarm> sea_alarms;
+	void sea_alarm(uint32_t ship, int x, int y, int rand) {
+		if (sea_alarms.size() >= 16) {
+			sea_alarms.erase(sea_alarms.begin());
+		}
+		sea_alarms.push_back({uint16_t(ship), int16_t(x), int16_t(y), rand});
+	}
+	std::vector<SeaAlarm> take_sea_alarms() {
+		std::vector<SeaAlarm> taken;
+		taken.swap(sea_alarms);
+		return taken;
+	}
 	// Not saved: the points of the besieging army's tick (0x6281F0) where the game runs its town view's siege scene
 	// when the view shows that town (the army's [+0x77], set only by the view's 0x62B860), since the viewer last looked
 	// (take_siege_view_points): the town, the point (the game's address of the code: 0x628242 the scene's tick at the

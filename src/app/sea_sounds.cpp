@@ -91,8 +91,9 @@ bool SeaSounds::make_room(Kind& k, uint16_t id, uint32_t now) {
 	return k.count != 4;
 }
 
-void SeaSounds::play(int kind, uint16_t id, int x, int y, int sub, uint32_t now) {
-	const float f = chance();  // (The game's rand() comes first, whatever follows.)
+void SeaSounds::play(int kind, uint16_t id, int x, int y, int sub, uint32_t now, int world_rand) {
+	// (The game's rand() comes first, whatever follows: the engine's when it took it.)
+	const float f = world_rand >= 0 ? float(world_rand) / 32768.0f : chance();
 	if (kind < 1 || kind > 4) {
 		return;  // (5: no caller; see the header.)
 	}

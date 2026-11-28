@@ -238,7 +238,9 @@ its `f = rand() / 32768.0` choosing the variant (`_ftol(count · f)`):
   with no alarm sounding ([+0x2D14]), every sample stopped (0x443940), a variant of 1000 at the sound's volume as its
   volume ([*0x6CC3E8 + 0x23]: the effects' volume twice), in the middle.
 - 2, the alarm of a ship in sight (0x50D2B0 ×5, from 0x50DC50 after each advance of the time, with its last argument:
-  the local player's merchant with his [+0x3B] on, the letters' «Event notification»): with one sounding, kept in a
+  the local player's merchant with his [+0x3B] on, the letters' «Event notification»: a storm in sight of a slot, a
+  fleeing ship taken into a place, either way along the list by x, or a pirate's two ships; p3vita's `fn_50d2b0`
+  takes the world's rand() there and leaves the alarm to the viewer, `SaveGame::sea_alarm`): with one sounding, kept in a
   list of 4 ([+0x2CD8], [+0x2B50]) that nothing reads; else, unless the same ship's still lasts, those past their end
   released, 2000 at 127 in the middle, its end its length + 10 s, the mark [+0x2D14] set.
 - 3, a weather's object in view (0x459380 at 0x459527, from the sea map's frame: the world's 16 weather slots at

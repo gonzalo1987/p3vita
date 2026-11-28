@@ -307,11 +307,11 @@ abajo, en «Hecho»). Falta:
   marco 0x401A90 lee tres teclas y lleva ella misma el mundo y el mapa del mar). No sale en la partida de un jugador:
   con la red (apartado 8).
 - [ ] **Parte 5, el mar y las batallas**. Hecho el mapa del mar (28-11-2026, `sea_sounds.hpp`, 0x459790, 0x45A470,
-  0x45A5F0): el clic al elegir un barco tocándolo (1000) y los barcos a la vista (4000). Falta llamarlo desde lo que no
-  está en `main`: la alarma (2000) desde 0x50D2B0, que tiene a medias la sesión de las acciones (`fn_50d2b0`): solo con
-  la casilla [+0x3B] del jugador local, y 0x459790 gasta un `rand()` del mundo nada más empezar, antes de mirar el
-  sonido, así que con la casilla puesta la alarma cambia el azar de la partida; y la tormenta y los icebergs (3000,
-  3200) desde el dibujo del tiempo del mapa del mar (0x459380), que es de la ciudad viva (apartado 4, parte 11). Las
+  0x45A5F0): el clic al elegir un barco tocándolo (1000), los barcos a la vista (4000) y la alarma (2000) de 0x50D2B0
+  (`fn_50d2b0`, con la casilla [+0x3B] del jugador local: una tormenta o un barco que huye a la vista, o los dos de un
+  pirata), que gasta el `rand()` del mundo como el juego, en el motor y en el oráculo (`SaveGame::sea_alarm`; el
+  estado `event-notice` enciende la casilla). Falta la tormenta y los icebergs (3000, 3200) desde el dibujo del tiempo
+  del mapa del mar (0x459380), que es de la ciudad viva (apartado 4, parte 11). Las
   aves (5000) no las pide nadie. Hechas también las batallas en el mar y en las ciudades (28-11-2026,
   `TownSounds::battle_sound`, 0x595B00 y sus 4 huecos especiales 0x594AA0): el motor pregunta a la vista en el momento
   (`BattleSoundPlayer`: las variantes de cada lista, la lista de una bala según la casilla y la respuesta, que el
@@ -404,7 +404,7 @@ Lo que ya se sabe que puede separar las partidas:
   mundo (apartado 5); el dibujo de una batalla también gasta `rand()` por fotogramas (0x62018B, 0x62F0E2), fuera del
   motor: con una batalla a la vista y sonido, no podrá ir exacto. Y los del mapa del mar (0x459790) gastan uno cada
   vez que se piden, con sonido o sin él: la alarma de un barco a la vista la pide el motor (0x50D2B0, con la casilla
-  [+0x3B] del jugador local), los demás el dibujo del mapa.
+  [+0x3B] del jugador local; reproducido, 28-11-2026), los demás el dibujo del mapa (el visor, con su azar).
 - **La vista del asedio**: con la ciudad sitiada a la vista, el juego cambia la partida en tres sitios (las tropas, la
   cuenta del rescate y la munición del ejército) que el visor no toca, y **el convoy asaltante que busca su batalla
   con otro barco** (los dos, en el apartado 2).
