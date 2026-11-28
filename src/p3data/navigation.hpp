@@ -24,6 +24,11 @@ struct MapPoint {
 	bool operator!=(const MapPoint& o) const { return !(*this == o); }
 };
 
+// @fn 0x448D80 (the sea map's, for a ship's route drawn by 0x44B330): the route with its corners cut again by 0x446F20
+// with its fifth argument 0 (a straight corner adds its first point too, so points come twice): the first point, each
+// corner of three points in a row, the last point; a route of two points as it is. The caller asks for two or more.
+std::vector<MapPoint> smooth_route(const std::vector<MapPoint>& route);
+
 class NavData {
 public:
 	// Lee navdata/nav_matrix.dat (tierra y agua), nav_vec.dat (puntos de

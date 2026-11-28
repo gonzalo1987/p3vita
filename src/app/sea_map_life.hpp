@@ -16,12 +16,14 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "p3data/navigation.hpp"
+
 namespace p3::data {
 class CprArchive;
-class NavData;
 struct SaveGame;
 }  // namespace p3::data
 
@@ -51,6 +53,8 @@ public:
 	// The paint's first animations, right over the map (0x44AB70: the 10 glints and the 3 waves), at the last frame's
 	// time (as the draws below).
 	void draw_under(int camera_x, int camera_y);
+	// The paint's routes of the ships chosen (0x44B330, after the waves; `chosen` 0x4885A0's selection).
+	void draw_routes(const p3::data::SaveGame& save, const std::vector<uint16_t>& chosen, int camera_x, int camera_y);
 	// The paint's icebergs (0x44B630's drawing: under the ships).
 	void draw_icebergs(int camera_x, int camera_y, int width, int height) const;
 	// The paint's animals over the ships (0x44AB70: the 2 whales, the 4 fish, the gull, the 2 roebucks).
@@ -202,6 +206,14 @@ private:
 	uint32_t now_ = 0;  // The last frame's time: the paint's (0x6DCCF0).
 	std::vector<uint16_t> ships_;  // [+0x28A4] ([+0x2908] of them)
 	std::vector<Fading> fading_;  // [+0x2924] of them
+	// The routes' copies by ship ([+0xA4], [+0x2D18] of them: made by the paint, freed by 0x44F940), each with the
+	// route it was made from.
+	struct RouteCopy {
+		std::shared_ptr<const std::vector<p3::data::MapPoint>> from;
+		std::vector<p3::data::MapPoint> points;
+	};
+	std::vector<RouteCopy> route_copies_;
+	int32_t route_budget_ = 0;  // 0x6CBDDC
 	std::vector<MinimapFlash> minimap_towns_;  // [+0xC0]: each town's point (its symbol's, 0x46D076) and flash
 	std::vector<MinimapFlash> minimap_alarms_;  // [+0xC4] ([+0xC8] of them)
 	std::vector<uint8_t> minimap_docked_;  // [+0xD4]

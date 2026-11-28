@@ -812,6 +812,78 @@ void SeaMapLife::draw_under(int camera_x, int camera_y) {
 	}
 }
 
+// @fn 0x44B330 (the paint at 0x44AE38, after the waves): the chosen ships' routes. For each ship of the selection
+// (0x4885A0) or its convoy's guide, the local player's and not sunk (the state 0x11): [+0x2B27] = 1 (once nothing is
+// chosen the frame, 0x44DE56, has the window drawn again to take the routes away: the viewer draws each frame whole) and,
+// with a route ([+0x24]) of more than one point, that ship's copy of it ([+0xA4][ship]): made when missing, by 0x448D80
+// (its corners cut again) while the budget 0x6CBDDC is under 200, else copied as it is. The budget then 0, and each
+// segment of the copy drawn (0x4BD680, its ends in) in the routes' colour [+0x2920] and then, a pixel to each side in
+// 0x80315A8C (below and above, or right and left for a steep segment: |dy| ≥ |dx|, 0x63B1F5 = fabs), the budget 3 more
+// each. So it counts the last route drawn, in this paint or an earlier one, and a long one leaves the next copy made
+// with its corners as they are. Every ship chosen counts, a convoy's guide once for each of its ships chosen.
+// The game frees a ship's copy when the engine tells it (0x44F940, called by 20 places, each after that ship's route
+// or its convoy changed; most of them notes in the engine); here a copy keeps the route it was made from and is made
+// again when the ship's route is another object (the engine makes a new one each change): the same moments, but for a
+// tell with nothing changed, after which the game makes it again with the budget of then.
+// The colour is 0xFF687888 (0x449959; the frame puts it back, 0x44DF0E, 0x455C57); 0xFFA6B9C7 while the mouse is over
+// the route of the one ship chosen (0x44DF04..0x44E1B5, with 0x446A00) for dragging it through a point (0x452370: its
+// route to be, [+0xA8], is drawn then in place of every copy; [+0x2B23], the drag's point [+0x28F8] with its picture
+// [+0xC0] at 0x44ACE5): the PC's mouse, which the viewer doesn't have.
+void SeaMapLife::draw_routes(const p3::data::SaveGame& save, const std::vector<uint16_t>& chosen, int camera_x,
+	int camera_y) {
+	constexpr uint32_t kRoute = 0xFF687888;  // [+0x2920]
+	constexpr uint32_t kSide = 0x80315A8C;
+	auto colour = [&](uint32_t c) {
+		SDL_SetRenderDrawColor(renderer_, uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c), uint8_t(c >> 24));
+	};
+	SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+	const uint32_t convoys = save.convoy_count();
+	for (const uint16_t c : chosen) {
+		if (c >= save.ships.size()) {
+			continue;
+		}
+		uint32_t s = c;
+		if (const uint16_t convoy = save.ships[c].memory.u16(0x8); convoy < convoys && convoy < save.convoys.size()) {
+			s = save.convoys[convoy].u16(0x10);
+		}
+		if (s >= save.ships.size()) {
+			continue;
+		}
+		const p3::data::SavedShip& ship = save.ships[s];
+		if (int(ship.owner()) != save.player || ship.status() == p3::data::kShipSunk || !ship.route ||
+			ship.route->size() <= 1) {
+			continue;
+		}
+		if (route_copies_.size() < save.ships.size()) {
+			route_copies_.resize(save.ships.size());
+		}
+		RouteCopy& copy = route_copies_[s];
+		if (copy.from != ship.route) {
+			copy.from = ship.route;
+			copy.points = route_budget_ < 200 ? p3::data::smooth_route(*ship.route) : *ship.route;
+		}
+		route_budget_ = 0;
+		const std::vector<p3::data::MapPoint>& p = copy.points;
+		for (size_t k = 0; k + 1 < p.size(); ++k) {
+			const int x1 = p[k].x - camera_x;
+			const int y1 = p[k].y - camera_y;
+			const int x2 = p[k + 1].x - camera_x;
+			const int y2 = p[k + 1].y - camera_y;
+			colour(kRoute);
+			SDL_RenderDrawLine(renderer_, x1, y1, x2, y2);
+			colour(kSide);
+			if (std::abs(y2 - y1) >= std::abs(x2 - x1)) {
+				SDL_RenderDrawLine(renderer_, x1 + 1, y1, x2 + 1, y2);
+				SDL_RenderDrawLine(renderer_, x1 - 1, y1, x2 - 1, y2);
+			} else {
+				SDL_RenderDrawLine(renderer_, x1, y1 + 1, x2, y2 + 1);
+				SDL_RenderDrawLine(renderer_, x1, y1 - 1, x2, y2 - 1);
+			}
+			route_budget_ += 3;
+		}
+	}
+}
+
 // The paint (0x44AB70) after the ships: the 2 whales, the 3 ice floes, the 4 fish, the first running way of the gull,
 // the 2 roebucks, those running.
 void SeaMapLife::draw_animals(int camera_x, int camera_y) {

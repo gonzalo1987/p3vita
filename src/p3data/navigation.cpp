@@ -392,4 +392,21 @@ bool NavData::route_through(const MapPoint* points, size_t count, std::vector<Ma
 	return true;
 }
 
+std::vector<MapPoint> smooth_route(const std::vector<MapPoint>& route) {
+	std::vector<MapPoint> out;
+	if (route.size() < 2) {
+		return route;
+	}
+	out.push_back(route[0]);
+	if (route.size() < 3) {
+		out.push_back(route[1]);
+		return out;
+	}
+	for (size_t k = 2; k < route.size(); ++k) {
+		corner(out, route[k - 2], route[k - 1], route[k], true);
+	}
+	out.push_back(route.back());
+	return out;
+}
+
 }  // namespace p3::data

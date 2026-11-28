@@ -4300,16 +4300,16 @@ public:
 		return -1;
 	}
 
-	// `course`: barco del que se dibuja lo que le queda de ruta.
-	// `chosen`: the ships chosen (the panel's selection: their arrows).
+	// `chosen`: the ships chosen (the panel's selection: their routes and arrows).
 	void draw(const SaveGame& save, TextRenderer* names_text, const std::vector<std::string>& names, int camera_x,
-		int camera_y, size_t selected, const SavedShip* course, const std::vector<uint16_t>& chosen) {
+		int camera_y, size_t selected, const std::vector<uint16_t>& chosen) {
 		const SDL_Rect src = {camera_x, camera_y, std::min(kScreenWidth, width_ - camera_x),
 			std::min(kScreenHeight, height_ - camera_y)};
 		const SDL_Rect dst = {0, 0, src.w, src.h};
 		SDL_RenderCopy(renderer_, map_, &src, &dst);
-		// The glints and the waves, right over the map (0x44AD89..0x44AE2F).
+		// The glints and the waves, right over the map (0x44AD89..0x44AE2F), then the chosen ships' routes (0x44B330).
 		life_->draw_under(camera_x, camera_y);
+		life_->draw_routes(save, chosen, camera_x, camera_y);
 
 		// Ciudades: azules las que tienen oficina del jugador; la elegida, resaltada.
 		for (size_t i = 0; i < save.towns.size(); ++i) {
@@ -4349,21 +4349,6 @@ public:
 		}
 		// The ships in port (0x44C3B0 at 0x44AF29).
 		draw_ports(save, names_text, camera_x, camera_y);
-
-		if (course && course->route && (course->status() == kShipSailing || course->status() == kShipLeaving)) {
-			std::vector<SDL_Point> line = {{(course->x() >> 16) - camera_x, (course->y() >> 16) - camera_y}};
-			for (size_t i = course->route_index(); i < course->route->size(); ++i) {
-				const MapPoint p = (*course->route)[i];
-				line.push_back({p.x - camera_x, p.y - camera_y});
-			}
-			// Dos líneas de un píxel, una al lado de la otra.
-			SDL_SetRenderDrawColor(renderer_, 120, 30, 15, 255);
-			SDL_RenderDrawLines(renderer_, line.data(), int(line.size()));
-			for (SDL_Point& p : line) {
-				++p.y;
-			}
-			SDL_RenderDrawLines(renderer_, line.data(), int(line.size()));
-		}
 
 		// The icebergs, under the ships (0x44B630 at 0x44B0E6).
 		life_->draw_icebergs(camera_x, camera_y, kScreenWidth, kScreenHeight);
@@ -32314,8 +32299,7 @@ int main(int argc, char** argv) {
 				std::vector<uint16_t>{};
 			sea->life_frame(save, nav.get(), music_view == 1 ? &sea_sounds : nullptr, camera_x, camera_y, town_width,
 				kScreenHeight, chosen.size(), now);
-			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index,
-				course_ship >= 0 ? &save.ships[size_t(course_ship)] : nullptr, chosen);
+			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index, chosen);
 			if (course_ship >= 0 && !sea_route.empty()) {
 				sea->draw_route_points(save, save.ships[size_t(course_ship)], sea_route, camera_x, camera_y);
 			}
