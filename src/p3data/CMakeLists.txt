@@ -9,6 +9,8 @@ add_library(p3data STATIC
 	ship_list_window.cpp
 	ship_menu_window.cpp
 	ship_pair_window.cpp
+	ships_in_sight.cpp
+	debug_cheats.cpp
 	smithy_window.cpp
 	tavern_window.cpp
 	town_gate_window.cpp
@@ -45,6 +47,7 @@ add_library(p3data STATIC
 	image.cpp
 	lcr.cpp
 	town_life.cpp
+	town_life_siege.cpp
 	battle_clouds.cpp
 	building_site.cpp
 	letter_picture.cpp
@@ -68,6 +71,7 @@ add_library(p3data STATIC
 	lz_compress.cpp
 	seamap.cpp
 	simulation.cpp
+	sks_video.cpp
 	sound.cpp
 	tile_anims.cpp
 	port_scene.cpp

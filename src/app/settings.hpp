@@ -26,6 +26,10 @@ struct AppSettings {
 	int music_volume = 48;
 	int sound_volume = 80;
 	bool swap_stereo = false;
+	// «Videos» volume and «Event videos» (P2.CFG LSVIDEO, 80 without it, and VIDEOS, on without it: 0x45CFF2..0x45D04C):
+	// the event videos' music's level, and whether the event videos' window plays its videos.
+	int video_volume = 80;
+	bool event_videos = true;
 	// The new game window's last choices (the game keeps them in P2.CFG
 	// [SPIELEINST], new_game.hpp), with the game's defaults; read back with
 	// P2.CFG's limits (clamp_new_game_choices).

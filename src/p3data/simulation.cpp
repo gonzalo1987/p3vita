@@ -7,6 +7,7 @@
 #include "p3data/mail.hpp"
 #include "p3data/mission_script.hpp"
 #include "p3data/new_game.hpp"
+#include "p3data/ships_in_sight.hpp"
 #include "p3data/trade.hpp"
 #include "p3data/trade_routes.hpp"
 #include "p3data/town_tick/internal.hpp"
@@ -80,6 +81,9 @@ void advance_game_tick(SaveGame& save, Sailing& sailing, bool run_queue) {
 		return;
 	}
 	cap_merchant_money(save);
+	// The code 0xC4 after its advance_time (0x546A43, 0x546A87): the ships in sight, twice (ships_in_sight.hpp).
+	fn_50dc50(save);
+	fn_50dc50(save);
 	run_queued_operations(save, sailing);
 	sailing.step_battles();  // The battles' clock (battle/battles.cpp).
 }

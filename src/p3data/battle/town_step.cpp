@@ -253,7 +253,7 @@ void Sailing::fn_600770(size_t b, uint16_t place) {
 	}
 	const int32_t speed = g.get<int32_t>(e, 0x1C);
 	g.set<int32_t>(e, 0x1C, speed - (speed >> (automatic ? 4 : 6)));
-	battle_sound(b);  // 0x6010D2: 0xEAB0 on the screen
+	battle_sound(b, 0xEAB0, g.get<int16_t>(e, 0xA), g.get<int16_t>(e, 0xE));  // 0x6010D2: on the screen
 }
 
 // 0x60130B (on a town battle; tower k, a damage): the tower is hit. Above
@@ -329,7 +329,7 @@ void Sailing::fn_60130b(size_t b, uint8_t k, int32_t damage) {
 	fall.x = int16_t(g.get<uint16_t>(b, 0x1E9E + 2 * size_t(k)));
 	fall.y = int16_t(g.get<uint16_t>(b, 0x1EA6 + 2 * size_t(k)));
 	battle_effect(b, fall);
-	battle_sound(b);  // 0x601546: 0xEEAC
+	battle_sound(b, 0xEEAC, fall.x, fall.y);  // 0x601546: at the tower
 	const uint16_t item = g.get<uint16_t>(b, 0x1EB6 + 2 * size_t(k));
 	g.set<uint16_t>(b, 0x1E9E + 2 * size_t(k), 0xFFFF);
 	g.set<int32_t>(b, 0x1EC4 + 4 * size_t(k), 0);
@@ -462,7 +462,7 @@ void Sailing::fn_5fe080(size_t b, uint8_t k) {
 	const size_t ball = g.blocks.size() - 1;
 	fn_602a90(ball, slot, aim_x, aim_y, sx, sy, damage, 1, b, 0xFFFF, 0x1C);
 	g.set_ptr(size_t(g.ptr(b, 0x668)), 4 * size_t(slot), int(ball));
-	battle_sound(b);  // 0x5FE75F: 0xEE5C
+	battle_sound(b, 0xEE5C, tx, ty);  // 0x5FE75F: at the tower
 }
 
 // 0x60117B (on a town battle; tower k, a ball's slot, both bytes): whether
@@ -565,7 +565,7 @@ void Sailing::fn_5ff8e0(size_t b, uint16_t a, uint16_t other) {
 			hit.kind = BattleEffect::TowerHit;
 			hit.x = int16_t(g.get<uint16_t>(b, 0x1E9E + 2 * size_t(tower)));
 			hit.y = int16_t(g.get<uint16_t>(b, 0x1EA6 + 2 * size_t(tower)));
-			battle_sound(b);  // 0x5FFACC: 0xEEA2
+			battle_sound(b, 0xEEA2, hit.x, hit.y);  // 0x5FFACC: at the tower
 			uint8_t puffs = uint8_t(damage / 0xAF0);
 			if (puffs == 0) {
 				puffs = 1;

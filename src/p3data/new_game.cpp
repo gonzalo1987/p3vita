@@ -1333,6 +1333,13 @@ void press_new_game_ball(NewGameWindowState& state, NewGameBall ball) {
 		if (int32_t(c.year) >= 1400) {
 			c.year = 1400;
 		}
+		// After either ball changes the year the game's window (0x49A6A0) puts the home town on a Hanse town again
+		// (0x544E00, 0x544E30: the same with the map unchanged) and, only when its map's name is «?Random?»
+		// (0x6BAA34) and the year's twenty went over, remakes the map: @skip 0x545650 (the random map: 21 towns in
+		// 1300 and one more each 20 years, 24 from 1360; the slots' flags by a table, their productions by rand()).
+		// Nothing gives the map that name (the map choice's rows are the standard map and the .gmf files, 0x435F97,
+		// and its «Load» writes "" or a file's title, 0x43579D; a file can't be called so), and 0x49A5D0, the other
+		// caller, has none: a feature left out, unreachable.
 		break;
 	case NewGameBall::LevelMinus:
 		c.level -= 1;

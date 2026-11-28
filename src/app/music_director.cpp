@@ -44,7 +44,12 @@ uint32_t MusicDirector::atmo_start(uint32_t length, uint32_t now) {
 }
 
 void MusicDirector::frame(GameSound& sound, const MusicScene& s, uint32_t now) {
-	// ([+0x1DF]: an event video's music, part 6.) The fades.
+	if (sound.video_music()) {
+		// An event video's music ([+0x1DF]): nothing but its end (0x42C098).
+		sound.video_music_check();
+		return;
+	}
+	// The fades.
 	sound.fade();
 	const std::array<uint8_t, 7>& counts = ini_.region_titles;
 	if (s.music_on && next_music_ < now) {

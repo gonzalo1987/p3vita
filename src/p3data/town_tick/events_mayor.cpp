@@ -63,6 +63,7 @@
 
 #include "p3data/game_fixes.hpp"
 #include "p3data/mail.hpp"
+#include "p3data/sailing.hpp"
 #include "p3data/town_tick/internal.hpp"
 #include "p3data/trade.hpp"
 #include "p3data/trade_routes.hpp"
@@ -1584,13 +1585,36 @@ void fn_509250(SaveGame& save, Sailing* sailing, uint32_t ship, uint32_t winner,
 	}
 	w.s32(0x0) = int32_t(uint32_t(w.s32(0x0)) - uint32_t(price));
 	w.s32(0x4BC) = int32_t(uint32_t(w.s32(0x4BC)) + uint32_t(price));
+	// The order to sail to the new home, {0x00, ship, home, 0, 0}, run at once with the executor (0x535760 →
+	// 0x537670, Sailing::set_sail; nothing without `sailing`).
+	auto sail_home = [&]() {
+		if (sailing) {
+			sailing->set_sail(int(ship), int(home & 0xFF), 0, 0);
+		}
+	};
 	if (s.u16(0x8) < g.u16(kConvoyCount)) {
-		// En un convoy: el juego cambia el dueño del convoy y, en el mar, lo
-		// manda a la ciudad natal ejecutando en el acto una orden de zarpar
-		// (0x535760). Sin traducir: en las partidas no pasa.
+		GameMemory<0x3C>& c = save.convoys[s.u16(0x8)];
+		if (c.u16(0x10) == ship) {
+			// Its guide (0x50946D): the convoy is the winner's; with no town to go to ([+0x1F]), the home, when the
+			// convoy's [+0x14] has 4, again the first town from it without [0x2C8] & 1, and the order to sail there;
+			// then the convoy's [+0x14] loses 2.
+			c.u8(0x0) = uint8_t(winner);
+			if (c.u8(0x1F) >= town_count(save)) {
+				if (c.u8(0x14) & 4) {
+					while (save.towns[home & 0xFF].memory.u8(0x2C8) & 1) {
+						home = (home & 0xFFFFFF00) | (((home & 0xFF) + 1) % town_count(save) & 0xFF);
+					}
+				}
+				sail_home();
+			}
+			if (s.u16(0x8) < save.convoys.size()) {
+				save.convoys[s.u16(0x8)].u8(0x14) &= 0xFD;
+			}
+		} else if (c.u8(0x0) != uint8_t(winner)) {
+			sail_home();  // Another ship of a convoy that isn't the winner's (0x50954B): it leaves it.
+		}
 	} else if (s.u8(0x39) >= town_count(save) && s.u8(0x38) >= town_count(save)) {
-		// En el mar sin ciudad: la orden de zarpar hacia la natal (0x535760).
-		// Sin traducir: en las partidas no pasa.
+		sail_home();  // Alone at sea with no town (0x509534).
 	}
 	s.u8(0x136) &= 0xFC;
 	if (s.u16(0x132) < g.u16(kTradeRouteCount)) {

@@ -46,7 +46,9 @@ void town_tick(SaveGame& save, int town);
 
 // Un tick completo. Without `run_queue` the operations the tick queues stay in
 // save.queued_operations and the battles' clock doesn't run: one tick of a
-// long advance_time, whose operations run after it (a new game's 0xC4).
+// long advance_time, whose operations run after it (a new game's 0xC4). With
+// it, before the queue, the ships in sight twice (0x50DC50, as the code 0xC4
+// after its advance_time: ships_in_sight.hpp).
 void advance_game_tick(SaveGame& save, Sailing& sailing, bool run_queue = true);
 
 // The end of advance_time (0x53106F): no merchant has more than 999 999 999

@@ -49,14 +49,15 @@ public:
 	void close();
 	bool on() const { return device_ != 0; }
 
-	// The options' volumes, 0..127 (P2.CFG LSMUSIK and LSSOUND: [+0x1B8] and
-	// [+0x1BC]); the streams playing take theirs at once.
+	// @fn 0x442E90: the options' volumes, 0..127 (P2.CFG LSMUSIK and LSSOUND: [+0x1B8] and [+0x1BC]); the streams
+	// playing take theirs at once (the interface's, 0x4C4540, at play_interface).
 	void set_volumes(int music, int sound);
-	// sound.ini's [Gebaeude] titles ([+0xCC]) and m_BMusicVolumeInBuildings, the level the music goes down to in a
-	// building ([+0x1C4]; 2 when 0), as 0x441CD0 reads them.
+	int sound_volume() const { return sound_volume_; }  // [*0x6CC3E8 + 0x23], as the options keep it.
+	// @fn 0x441CD0: sound.ini's [Gebaeude] titles ([+0xCC]) and m_BMusicVolumeInBuildings, the level the music goes
+	// down to in a building ([+0x1C4]; 2 when 0), read (by p3::data::parse_sound_ini) and kept.
 	void set_building_music(std::vector<std::string> titles, int low);
 
-	// 0x4426C0: a piece of music, the game's path, `loudness` 0..100. Not
+	// @fn 0x4426C0: a piece of music, the game's path, `loudness` 0..100. Not
 	// played (0) with the music's volume at 0 unless `force`, nor in a
 	// building. With `crossfade` the sound effects stop (part 3), the music
 	// playing fades out and the new one starts at its volume, and the
@@ -65,23 +66,36 @@ public:
 	// on to its end as the game's, which forgets it). `loop`: again and again.
 	// Its length in ms, or 0.
 	uint32_t play_music(const std::string& path, int loudness, bool crossfade, bool loop, bool force);
-	// 0x442A10: an atmosphere from `start_ms` on, again and again: the one
+	// @fn 0x442A10: an atmosphere from `start_ms` on, again and again: the one
 	// playing fades out, the music too (closed), and it fades in from 0. Not
 	// played with the sound's volume at 0 or in a building. What is left of it
 	// from there (its length − `start_ms`), or 0.
 	uint32_t play_atmo(const std::string& path, uint32_t start_ms, int loudness);
-	// 0x442D10: every music and atmosphere stopped at once.
+	// The videos' volume, 0..127 (P2.CFG LSVIDEO, [+0x1C0]; 80 without it).
+	void set_video_volume(int volume) { video_volume_ = volume < 0 ? 0 : volume > 127 ? 127 : volume; }
+	// @fn 0x442460: an event video's music (sound.ini [Videos]: its file, and its Volume as `loudness`): with the
+	// videos' volume not 0, every sample stopped (and the town view's sounds forgotten), the music and the atmosphere
+	// paused (those fading out closed), and it played once at loudness · the videos' volume / 100.
+	void play_video_music(const std::string& path, int loudness);
+	// @fn 0x4425D0: the video's music stopped and closed; the music paused comes back from 0 with its fade, the
+	// atmosphere paused goes on.
+	void stop_video_music();
+	// @fn 0x442690 (the music director's frame, instead of all else while it plays: 0x42C098): the video's music
+	// ended, stopped as above.
+	void video_music_check();
+	bool video_music() const { return video_music_; }  // [+0x1DF]
+	// @fn 0x442D10: every music and atmosphere stopped at once.
 	void stop_music();
-	// 0x442230: whether a piece of music plays (the ended streams closed first).
+	// @fn 0x442230: whether a piece of music plays (the ended streams closed first).
 	bool music_playing();
-	// 0x442C20: what is left of the music playing, in ms (0 without it; 0xFFFFFFFF without sound).
+	// @fn 0x442C20: what is left of the music playing, in ms (0 without it; 0xFFFFFFFF without sound).
 	uint32_t music_left_ms() const;
-	// 0x442C60: the length of one of the game's files in ms (0 if it can't be opened or without sound).
+	// @fn 0x442C60: the length of one of the game's files in ms (0 if it can't be opened or without sound).
 	uint32_t file_length_ms(const std::string& path) const;
 
-	// 0x4436E0: into a building (its [Gebaeude] title, 0..11): the atmospheres
-	// low-passed at 400 Hz (Miles' «LowPass Filter», [+0x1C5]), its music
-	// again and again at the sound's volume, the music playing let down to the
+	// @fn 0x4436E0 (with 1; leave_building, with 0): into a building (its [Gebaeude] title, 0..11): the atmospheres
+	// low-passed at 400 Hz (Miles' «LowPass Filter», [+0x1C5]), the effects stopped, its music again and again at the
+	// sound's volume (@fn 0x442280: a building's music started, unless one plays), the music playing let down to the
 	// building's level, and no new music or atmosphere until out of it.
 	void enter_building(int index);
 	// Out of it: no filter, the music let down back up to its volume, the building's music stopped.
@@ -90,45 +104,47 @@ public:
 	// The sound effects: sound.ini's lists and a reader of the archive's files (the effects' WAVs).
 	using FileReader = std::function<bool(const std::string& path, std::vector<uint8_t>& out)>;
 	void set_effects(const p3::data::SoundIni& ini, FileReader read);
-	// 0x4439B0: a list of sound.ini loaded (its samples can play), as each screen asks for its own when it is made.
+	// @fn 0x4439B0: a list of sound.ini loaded (its samples can play), as each screen asks for its own when it is made.
 	void load_list(int id);
-	// 0x443690: its variants' count; 0 without sound or with the list not loaded.
+	// @fn 0x443690: its variants' count; 0 without sound or with the list not loaded.
 	int list_variants(int id) const;
-	// 0x443150: the sample `sample` ([SAMPLEn], of a list loaded) on a free one of the 20 channels, at
+	// @fn 0x443150: the sample `sample` ([SAMPLEn], of a list loaded) on a free one of the 20 channels, at
 	// min(loudness × (sound volume × `volume` / 127) / 100, 127) (`volume` −1: 127; 0: not played) and at `pan`
 	// (0..127, 64 the middle; 127 − pan with «Invert stereo»). `world`: a sound of the town (low-passed in a building);
 	// `reserve`: its channel kept for it until released; `no_start`: only made ready. Not played without `force` in a
 	// building, nor the letters' (6000) while one plays, nor with the 20 channels playing. Its channel, or −1.
 	int play_sample(int sample, bool world, bool reserve, int volume, int pan, bool no_start, bool force);
-	// 0x4430D0: a channel no longer reserved. stop_sample: stopped (the church's prayer when it closes).
+	// @fn 0x4430D0: a channel no longer reserved. stop_sample: stopped (Miles' AIL_stop_sample on its handle, as the
+	// church's prayer when it closes).
 	void release_sample(int channel);
 	void stop_sample(int channel);
-	// 0x442130: how many channels play. 0x443110: whether the prayer (7100) plays.
+	// @fn 0x442130: how many of the 20 channels play. @fn 0x443110: whether the prayer (7100) plays.
 	int samples_playing() const;
 	bool prayer_playing() const;
-	// 0x443940: every channel stopped and released (and the town view's sounds forgotten: `on_stop_samples`, 0x59C010).
+	// @fn 0x443940: every channel stopped and released (and the town view's sounds forgotten: `on_stop_samples`, 0x59C010).
 	void stop_samples();
 	void on_stop_samples(std::function<void()> f) { on_stop_samples_ = std::move(f); }
-	// A channel's sample ended (Miles' status 2), its length in ms (0x66A628's total); 0x443000: its volume again
-	// (as play_sample's); 0x4438D0: its side again (127 − pan with «Invert stereo»).
+	// A channel's sample ended (Miles' status 2), its length in ms (0x66A628's total); @fn 0x443000: its volume again
+	// (as play_sample's); @fn 0x4438D0: its side again (127 − pan with «Invert stereo»).
 	bool sample_done(int channel) const;
 	uint32_t sample_ms(int channel) const;
 	void set_sample_volume(int channel, int volume);
 	void set_sample_pan(int channel, int pan);
 	// SWAPSPEAKER ([+0x1DD]): the samples' left and right swapped.
 	void set_swap_stereo(bool swap) { swap_stereo_ = swap; }
-	// The interface's sounds (*0x6DCCDC, 0x4C45A0): its file `index` (the table 0x6BF118: 0 okbottun_menu.WAV,
-	// 1 alleButtons.WAV...) on one of its 4 channels, at the sound's volume (0x4C4540).
+	// @fn 0x4C45A0: the interface's sounds (*0x6DCCDC): its file `index` (the table 0x6BF118: 0 okbottun_menu.WAV,
+	// 1 alleButtons.WAV...) on one of its 4 channels, at the sound's volume (@fn 0x4C4540: its volume, a percentage
+	// of 127, set by 0x442E90).
 	void play_interface(int index);
 
-	// The music director's each frame (0x42C080 → 0x444030): the fades moved on.
+	// @fn 0x444030: the music director's each frame (0x42C080 → 0x444030): the fades moved on.
 	void fade();
 	// Each frame, with the game's clock in ms (*0x6DCCF0): the streams that ended closed.
 	void update(uint32_t now_ms);
 
 private:
 	struct Stream;
-	enum Slot { kAtmo, kAtmoFading, kMusic, kMusicFading, kBuilding, kSlots };
+	enum Slot { kAtmo, kAtmoFading, kMusic, kMusicFading, kBuilding, kVideo, kSlots };  // ([+0x14] the video's music.)
 	static constexpr int kChannels = 20;  // The sound object's sample handles ([+0x18]).
 	static constexpr int kInterfaceChannels = 4;  // The interface's ([*0x6DCCDC + 0x4]).
 	// A channel of samples: what plays (the audio thread moves `at` and clears `playing`).
@@ -164,7 +180,7 @@ private:
 	void close_slot(Slot slot);
 	// The stream of `from` moved to `to` (closing what `to` had).
 	void move_slot(Slot from, Slot to);
-	// 0x442180: the music, the atmosphere and a building's music that ended closed (and the forgotten music).
+	// @fn 0x442180: the music, the atmosphere and a building's music that ended closed (and the forgotten music).
 	void reap();
 	// With P3VITA_SOUND_LOG in the environment (on the PC, to check the music director): what plays, on stderr.
 	void log(const std::string& what, const std::string& path, int loudness, uint32_t ms) const;
@@ -173,6 +189,8 @@ private:
 	std::vector<std::string> roots_;
 	int music_volume_ = 0;  // [+0x1B8]
 	int sound_volume_ = 0;  // [+0x1BC]
+	int video_volume_ = 80;  // [+0x1C0]
+	bool video_music_ = false;  // [+0x1DF]
 	std::vector<std::string> building_titles_;  // [+0xCC]
 	mutable std::map<std::string, uint32_t> lengths_;  // file_length_ms's, by the game's path.
 	std::unique_ptr<Stream> streams_[kSlots];

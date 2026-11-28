@@ -480,20 +480,22 @@ void Sailing::fn_50a580(uint16_t convoy) {
 	fn_50a3d0(convoy);
 }
 
-// 0x50A3D0 (objeto de los barcos): borra el convoy: lo saca de la lista de
-// los que existen y lo pone el primero de la de libres (si no estaba ya),
+// 0x50A3D0 (objeto de los barcos): borra el convoy: los barcos que quedan en
+// él se borran (0x507FB0, leyendo antes el siguiente), y lo saca de la lista
+// de los que existen y lo pone el primero de la de libres (si no estaba ya),
 // con el estado 0xFF.
 void Sailing::fn_50a3d0(uint16_t convoy) {
 	GlobalMemory& g = save_.globals;
-	GameMemory<0x3C>& c = save_.convoys[convoy];
 	// 0x494A80 (si existe el objeto de interfaz *0x6CE6D0) solo es interfaz.
-	uint16_t ship = c.u16(0xA);
-	c.u16(0xA) = 0xFFFF;
+	uint16_t ship = save_.convoys[convoy].u16(0xA);
+	save_.convoys[convoy].u16(0xA) = 0xFFFF;
 	while (ship < ship_count(save_)) {
-		// Los barcos que quedan en el convoy se borran (0x507FB0), lo que no
-		// se reproduce: en las 12 partidas el convoy llega siempre vacío.
-		ship = save_.ships[ship].memory.u16(0x6);
+		// En las 12 partidas el convoy llega siempre vacío.
+		const uint16_t next = save_.ships[ship].memory.u16(0x6);
+		fn_507fb0(ship);
+		ship = next;
 	}
+	GameMemory<0x3C>& c = save_.convoys[convoy];
 	for (uint16_t* link = &g.u16(kConvoyHead); *link < convoy_count(save_); link = &save_.convoys[*link].u16(0x8)) {
 		if (*link == convoy) {
 			*link = c.u16(0x8);

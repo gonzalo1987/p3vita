@@ -35,18 +35,19 @@ Cómo leerla:
   intérprete entero), las campañas y el tutorial; y todas las acciones del jugador. Comprobado: el mundo entero 60 días
   en las 12 partidas de prueba sin un byte distinto (con las misiones, 30 días llamada a llamada y 60 la cola de
   eventos y las operaciones), y más de cien escenarios con estados retocados para las ramas a las que las partidas no
-  llegan. Queda lo del apartado 2 (casi todo cuenta para jugar en red) y la sala de la partida en red (apartado 8).
+  llegan. El apartado 2 está hecho (28-11-2026): lo que queda del motor es de la partida en red (apartado 8), lo que
+  el juego no usa nunca y comprobar el mundo más de 60 días (apartados 2 y 9; `ENCARGO_MOTOR.md`).
 - **El visor** (lo que se juega en la Vita): la pantalla de inicio, la partida nueva, las campañas y el tutorial,
   guardar y cargar, las opciones; la ciudad con el panel lateral del juego entero; el mapa del mar; los 13 edificios con
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, partes 1
-  a 8 de 11 (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
+  a 9 de 11 (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva, parte 9, el asedio (apartado 4): casi hecha y **sin commit**, en
-    `re/emu/sesion50/wip/living_part9a.patch` (contra ec0d456); cómo seguir, en `ENCARGO_CIUDAD_VIVA.md`.
+  - La ciudad viva (apartado 4): siguen el coste en la Vita (parte 10) y el mapa del mar (parte 11), en
+    `ENCARGO_CIUDAD_VIVA.md`.
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
-  1 a 8 (de b54f737 a ec0d456).
+  1 a 8 (de b54f737 a ec0d456); el 28-11-2026, la parte 9 de la ciudad viva, el asedio.
 - **Siguiente**, en el orden que eligió el usuario el 17-11-2026 (abajo, «Decisiones del usuario»): hechos los restos de
   las pantallas y las misiones, toca **el final de la partida** (apartado 1); siguen en paralelo la ciudad viva y el
   sonido; luego los fallos del juego con su pantalla de ajustes (apartado 7) y la partida en red (apartado 8).
@@ -63,8 +64,8 @@ la tabla de abajo.
 
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
-| El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 99 % | 39,6 | solo queda el apartado 2 |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 90 % | 22,5 | hechas todas las ventanas menos la del final; la ciudad viva, 8 de 11 partes con la 9 casi hecha; quedan el coste en la Vita, el mapa del mar y detalles (apartados 1 y 4) |
+| El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); queda lo de la red (apartado 8), lo que el juego no usa y comprobar más de 60 días |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 90 % | 22,5 | hechas todas las ventanas menos la del final; la ciudad viva, 9 de 11 partes; quedan el coste en la Vita, el mapa del mar y detalles (apartados 1 y 4) |
 | Sonido, música y vídeos | 8 % | 60 % | 4,8 | 4 de 6 partes; las que quedan (el mar, las batallas, el asedio y los vídeos, con el descodificador de la introducción) son de las grandes |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -74,7 +75,7 @@ la tabla de abajo.
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
 **Lo grande que falta**, en el orden del usuario: el final de la partida (la ventana de la clasificación al llegar a
-Gobernador y su vídeo, apartado 1); la ciudad viva (el asedio, casi hecho; el coste en la Vita; el mapa del mar,
+Gobernador y su vídeo, apartado 1); la ciudad viva (el coste en la Vita; el mapa del mar,
 apartado 4); el sonido (el mar, las batallas y el asedio; los vídeos; la voz del tutorial, apartado 5); probar todo en
 la Vita (apartado 6); los fallos del juego con su pantalla de ajustes (apartado 7); y la partida en red, entera
 (apartado 8).
@@ -85,16 +86,16 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 
 | Parte | Avance | Hecho | Lo que falta |
 |-|-|-|-|
-| La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea); los estados raros del barco y unas ramas sueltas (apartado 2) |
-| Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor | tres detalles (apartado 3) |
-| El final de la partida (llegar a Gobernador) | 2 de 4 partes | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación del final y las ventanas de los vídeos de sucesos que manda el motor (28-11-2026) | la ventana de los vídeos y la pantalla del final (apartado 1); la proyección de los vídeos, con el sonido |
+| La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea) y operaciones que el juego no usa (apartado 2) |
+| Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor; los barcos a la vista y el objetivo en el mar, la ventana de depuración de los desarrolladores (28-11-2026) | nada |
+| El final de la partida (llegar a Gobernador) | entero salvo los vídeos | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación, las ventanas de los vídeos de sucesos, sus líneas de noticias y la pantalla del final (28-11-2026) | los vídeos en esa ventana (en curso) y el vídeo Bink de Gobernador, con el sonido (apartados 1 y 5) |
 | Las misiones | enteras, salvo el sonido | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026) | la voz del tutorial y las ventanas con vídeo (apartado 5) |
 | Tipos de evento | 54 de 58 | todos los que se dan en una partida de un jugador | 4: el 0x14 (la sala de la partida en red) y 3 que nadie crea (0x0B, 0x28 y 0x29) |
 | Operaciones | 174 de 193 | las 37 de la simulación, las 106 del jugador, 12 de las 14 de las batallas, las 8 de la partida nueva que se usan, 9 de las 15 de la red (la 0xA8, con las campañas, 21-11-2026), la 0x8F (el impuesto extraordinario del asedio, sin quien la encole) y la 0xC0 (el arranque de las misiones) | 6 de la sala de la partida en red (0xA2..0xA6 y 0xA9; y la 0xA8 en la sala; apartado 8); la 0xBD (abre la ventana de la batalla: interfaz); sin uso, 6 que no hacen nada y 6 a las que no se les ha encontrado quien las encole |
-| Cartas (las llamadas del juego que mandan una) | 149 de 154 | todas las que se dan jugando | 5: 3 de un evento que nadie crea y 2 de una ventana de pruebas |
+| Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 8 de 11 partes (la 9, casi hecha, sin commit) | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras y el fuego | el asedio, el coste en la Vita y el mapa del mar (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 9 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego y el asedio | el coste en la Vita y el mapa del mar (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 4 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad | el mar, las batallas y el asedio; los vídeos; la voz del tutorial (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -106,24 +107,25 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 Solo la simulación (lo que hace una partida por sí sola, sin el jugador ni lo que se ve o se oye): cada parte, con
 sus funciones de entrada en el juego y todo lo que cuelga de ellas sin la interfaz.
 Las 13 están hechas y comprobadas contra el juego (el mundo entero idéntico en las 12 partidas y los escenarios
-retocados); lo que se sabe que queda es el apartado 2.
+retocados); lo que queda son tres manejadores de eventos que no se dan en una partida de un jugador (apartado 2) y
+comprobar el mundo más de 60 días (apartado 9).
 
 | Parte | Funciones | KB | Hecho | Lo que falta |
 |-|-|-|-|-|
 | Tick de ciudad (0x51BA10) | 155 | 67 | **100 %** | nada |
 | Tick de cada comerciante (0x4F7BB0) | 25 | 10 | **100 %** | nada |
-| Barcos: navegación, IA y convoyes (0x506720) | 152 | 62 | **100 %** de las funciones (la navegación, reescrita por estructuras sin los nombres del juego) | ramas por dentro: los estados raros del barco y el convoy asaltante (apartado 2) |
+| Barcos: navegación, IA y convoyes (0x506720) | 152 | 62 | **100 %** de las funciones (la navegación, reescrita por estructuras sin los nombres del juego) | nada (los estados raros del barco y el convoy asaltante, hechos el 27/28-11-2026) |
 | Lo diario, tareas programadas y objetos del mundo | 12 | 2 | **100 %** | nada |
-| Asedios (0x6349F0, 0x633A90) | 28 | 15 | **100 %** | nada (la vista del asedio, que cambia la partida en tres sitios: apartado 2) |
-| Cola de eventos (0x4D85C0) | 415 | 193 | **99 %** | 3 manejadores: 0x4E7BB4 (el 0x14, la red), 0x4DDF40 y 0x4DDE70 (el 0x28 y el 0x29, que nadie crea); dos ramas de la venta de un barco (apartado 2) |
+| Asedios (0x6349F0, 0x633A90) | 28 | 15 | **100 %** | nada (la vista del asedio, que cambia la partida en tres sitios, hecha el 28-11-2026: apartado 2) |
+| Cola de eventos (0x4D85C0) | 415 | 193 | **99 %** | 3 manejadores: 0x4E7BB4 (el 0x14, la red), 0x4DDF40 y 0x4DDE70 (el 0x28 y el 0x29, que nadie crea) (la venta de un barco, entera el 28-11-2026) |
 | Operaciones que encola la simulación | 172 | 72 | **100 %** | nada conocido |
 | Camino a Gobernador | 223 | 93 | **100 %** | nada conocido |
-| Cargar partida (0x549F40) | 103 | 42 | **100 %** (idéntica en las 12 partidas; reescrita por estructuras, `savegame.cpp`) | el objeto opcional del mundo, que ninguna partida tiene (apartado 2) |
+| Cargar partida (0x549F40) | 103 | 42 | **100 %** (idéntica en las 12 partidas; reescrita por estructuras, `savegame.cpp`) | nada (el objeto opcional del mundo, las ofertas entre comerciantes, leído desde el 28-11-2026) |
 | Guardar partida (0x549CC0) | 38 | 11 | **100 %** (la partida escrita, igual byte a byte; por estructuras, `savegame_write.cpp`) | nada |
 | Tormentas (0x5053C0) | 4 | 5 | **100 %** | nada |
 | Batallas y encuentros | 58 | 32 | **100 %** (por sus tablas de métodos son 249 funciones, 148 KB, en el mar y 41, 50 KB, en las ciudades, sin la interfaz: [cloud/battles.md](cloud/battles.md)) | nada |
 | Guiones de misiones (0x4ECF64, 0x511270) | 73 | 23 | **100 %** | nada |
-| **Toda la simulación** (advance_time y sus operaciones; no el proyecto) | 597 | 287 | **99 %** | los 3 manejadores de eventos y las ramas del apartado 2 |
+| **Toda la simulación** (advance_time y sus operaciones; no el proyecto) | 597 | 287 | **99 %** | los 3 manejadores de eventos (apartado 2) |
 
 Cómo se mide: «Hecho» sale de repasar, función a función, lo que da `re/emu/sesion5/coverage_parts.py` (Python de
 Windows: `python coverage_parts.py RUTA/p3vita/src`; con un número de parte detrás, lista lo que no encuentra), que
@@ -238,55 +240,103 @@ Del camino queda también, en el apartado 2, el encargo de fundar una ciudad (si
 
 ### 2. Lo que queda del motor
 
-- [ ] **Los estados del barco que p3vita no reproduce** (tablas 0x507CB0 en puerto y 0x507D14 en el mar). En puerto:
-  los estados 8 y 9 (0x506B8E: un contador [+0x138] hasta 0x20) y el 10 (0x5067C7: pasa a 0 y sigue como atracado); el
-  12 (en subasta, 0x5069E2) no hace nada, como en p3vita; los 6, 7, 11 y 13 a 16 van al caso por omisión (0x506BE5), que
-  borra el barco (0x507FB0). En el mar: con manejador propio, 9 (0x507852), 0xA (0x507865), 0xF y 0x16 (0x50787F); por
-  omisión (0x507C7F), 5 a 8, 0xC a 0xE, 0x10, 0x11, 0x14 y 0x15. Mirar qué pone cada estado y reescribir sus
-  manejadores, y con ellos el borrado de los barcos de la IA hundidos (`Sailing::sink`), el de los barcos de un convoy
-  que se deshace (`fn_50a3d0`) y el de los estados sin manejador (`update_docked`).
-- [ ] **La venta de un barco** (0x509250, `events_mayor.cpp`): dos ramas sin reescribir, el barco en un convoy (cambia
-  el dueño del convoy y, en el mar, lo manda a la ciudad natal con una orden de zarpar en el acto) y el barco en el mar
-  sin ciudad (la misma orden). Se llega subastando un barco y con la instrucción 0x5D de las campañas.
-- [ ] **El convoy asaltante busca su batalla con otro barco** (0x50797E, 0x507995): 0x6130B0 recibe la ciudad y el
-  dueño del último barco que tocó el bucle de convoyes (esi no se pone en ese camino), no los del guía. p3vita usa el
-  guía: habría que seguir esi por todo el bucle de 0x506720. Solo cambia algo si ese barco tiene una batalla en marcha
-  en su ciudad, pero para jugar en red hace falta.
-- [ ] **El asedio con la vista de la ciudad abierta**: con la vista abierta ([+0x77] del ejército, que pone 0x62B860),
-  su tick llama además a 0x62BE90, 0x62DD70, 0x62E970, 0x58CFB0 y 0x62B860 (y 0x632780 a 0x62DD70). Leído con la parte
-  9 de la ciudad viva (22..23-11-2026, `re/emu/sesion50/README.md`, «Part 9, the reading so far» y «batch 5»): esas
-  ramas son de la vista y, al menos en la llegada, siguen por la misma simulación que sin ella; pero **la vista del
-  juego cambia la partida en tres sitios**, que el visor deja como sin vista: un soldado que sale del mapa al principio
-  de la carretera en una retirada quita uno de las tropas del ejército ([+0x21E + 4 · tipo], 0x55F5C4); la escena
-  construida mientras llega el ejército pone a 0 su [+0x3C] (0x62C927, la cuenta del rescate, que entonces ya es 0); y
-  un espadachín de la ciudad que destroza el ariete pone a 0 la munición [+0x4] del ejército (0x577E77). Y la vista
-  gasta el `rand()` del mundo, como todas las criaturas. Para jugar en red cuenta que el jugador del PC tenga abierta la
-  ciudad sitiada (apartado 8).
-- [ ] **Las operaciones a las que se llega desde advance_time por partes sin reescribir**: los gráficos de la ciudad
-  (0x599040, el derrumbe de un edificio en la vista, desde el evento 0x25 y la muralla: 0x08, 0x09, 0x0A, 0x2F, 0x39,
-  0x52, 0x56–0x59, 0x61 y 0x93) y 0x5C7810, desde los objetos del mundo (0x33, 0x34, 0x36, 0x37 y 0x98). Mirar si
-  alguna de esas ramas es simulación. (Las del intérprete de misiones, 0x28, 0x7C, 0x7D, 0x82 y 0x8E, hechas.)
-- [ ] **La partida nueva**: 0x545650, que la ventana llama al cambiar el año (21 ciudades en 1300 y una más cada 20
-  años: rehace los huecos y sortea las producciones; sin leer aún cuándo se usa: las partidas nuevas de otros años ya
-  salen iguales al juego). 0x4F99B0 (una ciudad sin plantilla de mapa) no se usa con los datos del juego.
-- [ ] **El encargo de fundar una ciudad**: se cumple cuando la ciudad tiene mercado, y eso solo lo da el evento 0x2F con
-  su primer edificio municipal y más de 1000 habitantes. En el emulador (`grow.sh`, partida 1) la ciudad se queda en
-  272 habitantes hasta el día 520, y el plazo es de unos dos años. Medir más allá de 550 días (`--desde`) y ver si en
-  el juego de verdad crece porque alguien le lleva mercancías. La ciudad nueva, sin probar en el visor de la Vita.
-- [ ] El objeto opcional del mundo (0x533DA0): ninguna partida lo tiene y p3vita lo rechaza al leer. Solo si aparece
-  una partida que lo tenga.
-- [ ] Sin comprobar porque no se pueden preparar: las dos persecuciones que alcanzan sin hueco para la batalla (harían
-  falta 255 batallas abiertas).
+Hecho el 27..28-11-2026 todo lo que se puede dar en una partida de un jugador (abajo, los puntos `[x]`). Lo que queda
+del motor: lo de la partida en red (el evento 0x14, las operaciones de la sala, el arranque 0xC1 del bucle de tiempo
+real: apartado 8), lo que el juego no usa nunca (el primer punto de abajo) y dos comprobaciones del apartado 9 (el mundo
+más de 60 días, el inventario de funciones). El encargo para seguir, `ENCARGO_MOTOR.md` (en la carpeta del proyecto).
+
+- [ ] **Lo que el juego no usa nunca** (solo por completar; ninguna partida normal llega): los eventos que ningún código
+  crea, 0x0B, 0x28 (0x4DDF40, con las 3 cartas que faltan de `MAIL_CALLS`) y 0x29 (0x4DDE70); las operaciones sin quien
+  las encole, 0x3C (un edificio en venta, 0x4DAB00), 0x5C (algo de una oficina, 0x53D6D0) y las de la partida nueva que
+  no se usan, 0xAE (los nodos de una ciudad), 0xB2 (0x542980) y 0xB6 (el nombre de un comerciante); las seis que no hacen
+  nada (0x14, 0x73, 0x9C..0x9E, 0xA1) ya van como en el juego. Se probarían con estados retocados que los creen.
+- [x] **Los estados del barco** (27-11-2026, `sailing.cpp`; [oracle.md](oracle.md), «The ships' states without a
+  handler»): en puerto (tabla 0x507CB0), el 8 (el barco de guardia de una ciudad, la operación 0x44: el jugador lo
+  pone desde el ayuntamiento) y el 9 (0x506B8E: [+0x138] hasta 0x20, la velocidad a la mitad y luego a 0), el 0xA
+  (0x5067C7: pasa al 0 y sigue como él), el 0xC (en subasta: nada) y los que no tienen manejador (0x506BE5: el barco se
+  borra); en el mar (0x507CF0), el 0xA, el 0xB y el 0x16 (0x5070CF: hundido) y los que no tienen manejador (0x5070E5:
+  se borra); el borrado de los barcos de la IA hundidos en el mar (0x506D82; el casco de los barcos de los
+  comerciantes se gasta navegando) y el de los barcos que quedan en un convoy que se borra (0x50A3D0); y la operación
+  0x00 con el barco en el astillero (estado 6: sale de la cola de su ciudad, o su convoy de la lista del astillero,
+  0x50AB50) o de guardia (estado 8: deja la guardia; hacia su ciudad, vuelve a entrar). El oráculo deja pasar ya esos
+  estados (antes, solo 0 a 5 y 0x0F). Escenarios `ship_states` y `ship_order_states` (partidas 1, 3, 5, 7: iguales);
+  `world.sh 7`: 0. Los convoyes (tabla 0x507D14) ya estaban todos. Los de los piratas solo se mueven en el estado 0x12
+  (en p3vita, como en el juego, no tienen otro en la lista: los demás manejadores leerían un comerciante que no
+  existe).
+- [x] **La venta de un barco** (28-11-2026, 0x509250, `events_mayor.cpp`): sus dos ramas que faltaban, el barco en
+  un convoy (si es el guía, el convoy pasa al comprador y, sin ciudad a la que ir, va a la ciudad natal con una orden
+  de zarpar ejecutada en el acto; otro barco del convoy vendido a quien no es su dueño sale de él con esa orden) y el
+  barco en el mar sin ciudad (la misma orden). Escenario `ship_sale_branches` (partidas 1, 3, 5, 7: iguales).
+- [x] **El convoy asaltante busca su batalla con otro barco** (28-11-2026, 0x50797E, 0x507995; `convoys.cpp`): el
+  juego le da a 0x6130B0 la ciudad y el dueño del barco al que apuntaba esi, el último por el que pasó 0x506720 (en
+  esa rama no se pone): p3vita lo sigue por todo el recorrido (`Sailing::last_ship_`: cada barco de las listas de
+  puerto y del mar, y en los convoyes el guía o sus barcos según el estado). Casi siempre es un barco en el mar, sin
+  ciudad, y entonces no encuentra ninguna batalla; si tiene ciudad y su dueño una batalla allí, el asaltante se une a
+  ella aunque sea de otra ciudad y de otro dueño (un fallo del juego, corregido detrás del ajuste: abajo). Escenario
+  `convoy_raid_join` (partida 5: igual; buscando con el guía, se nota).
+- [x] **Las llamadas a los barcos a la vista (0x50DC50) fuera del tick** (pedido el 28-11-2026 por la sesión de las
+  acciones del jugador; leído el 28-11-2026, `re/emu/sesion54/README.md`, «Part 9»): en una partida de un jugador el
+  juego hace las mismas que p3vita, dos tras cada avance del tiempo (0xC4: 0x546A43 y 0x546A87). Las demás (0x5469B9
+  en el 0xC1, 0x5488DA en 0x548860 y 0x5490DE en 0x549040) solo van con [+0x928] del objeto de tiempo real 0x6DF2F0,
+  que solo pone a 1 el 0xC1, y el 0xC1 solo lo encola la sala de la partida en red al empezar (0x43D030 → 0x43E040;
+  la partida nueva de un jugador encola 0xC0, 0xC6 y 0xC8, y cargar lo vuelve a 0, 0x54772C). Pasan a la partida en
+  red (apartado 8).
+- [x] **El asedio con la vista de la ciudad abierta** (28-11-2026, a elección del usuario: como el juego): los tres
+  sitios donde la vista del juego cambia el ejército que sitia, que la ciudad viva ya dibujaba, se los pasa ahora al
+  motor tras cada fotograma con la ciudad sitiada en pantalla (`TownLife::take_siege_writes`, `apply_siege_writes`):
+  un soldado que sale del mapa al principio de la carretera quita uno de las tropas de su tipo, mientras quede alguno
+  (0x55F5C4; también el que llega a la casilla del principio, que el juego mira contra la x del principio tres veces:
+  un despiste que se reproduce); el espadachín de la ciudad que destroza el ariete pone a 0 la munición (0x577E77: el
+  ejército deja de atacar); y la escena montada mientras llega el ejército pone a 0 la cuenta del rescate (0x62C927).
+  Los momentos son los de la ciudad viva, con su azar propio, no el del juego (para la red, apartado 8). Probado: la
+  aplicación con una prueba (`town_life_test`); en el visor, con el estado de prueba nuevo `siege-retreat` (el
+  ejército se rinde con sus tropas, sin defensores, a 0x40 ticks de la mitad de su retirada), los arqueros y
+  ballesteros que salen del mapa por la carretera bajan uno a uno las tropas del motor (de 5 a 2 y de 4 a 1), y con
+  `siege` (llegando, partida 5) la cuenta del rescate pasa a 0; el asedio se dibuja como antes. El ariete destrozado
+  no se ha podido forzar: los espadachines de la ciudad solo van a por él cuando no queda en pantalla ningún soldado
+  del ejército mientras ataca, y el ejército se retira en cuanto se queda sin espadachines.
+- [x] **Lo que hacen las dos llamadas de la simulación a la interfaz** (28-11-2026, leído en el código;
+  `re/emu/sesion54/README.md`, «Part 4»): ninguna encola operaciones ni toca el mundo. Las operaciones que se
+  apuntaron aquí (0x08, 0x09, 0x0A, 0x2F, 0x39, 0x52, 0x56–0x59, 0x61, 0x93; 0x33, 0x34, 0x36, 0x37, 0x98) salían del
+  grafo de llamadas estático, que a través de la interfaz llega a casi todo el ejecutable. **0x599040** (la vista,
+  cuando enseña la ciudad del edificio que cae: [+0xC324]; el oráculo no enseña ninguna) quita el edificio del mapa de
+  la vista, echa humo (tres nubes por casilla del edificio, cada una con un `rand()` del mundo, 0x599241) y, con el
+  sonido, su sonido (otro `rand()`, 0x5993FE): solo cambia la partida por esos `rand()`, como la ciudad viva (apartado
+  8). **0x5C7810** (desde los objetos del mundo, si su ventana *0x6E5558 está abierta) rehace la lista de la ventana
+  (0x5C7680) y pide que se redibuje: nada más.
+- [x] **La partida nueva**: 0x545650 (28-11-2026, leído) es el mapa al azar (21 ciudades en 1300 y una más cada 20
+  años, 24 desde 1360; las marcas de cada hueco por una tabla y sus producciones con `rand()`), que la ventana solo
+  hace al cambiar el año si su mapa se llama «?Random?»; nada le da ese nombre (la elección del mapa solo tiene el
+  normal y los .gmf, y un fichero no puede llamarse así) y la otra función que la llama (0x49A5D0) no la llama nadie:
+  una función que el juego dejó sin usar. Tampoco se usa 0x4F99B0 (el mapa vacío de una ciudad sin plantilla: las 28
+  plantillas y las cuatro de las guaridas existen). Las dos, marcadas `@skip` en el código.
+- [x] **El encargo de fundar una ciudad** (28-11-2026, medido con p3vita solo; `re/emu/sesion54/README.md`, «Part
+  6»): se cumple cuando la ciudad tiene mercado, que solo da el evento 0x2F con su primer edificio municipal y más de
+  1000 habitantes. Fundada por un comerciante de la IA con el código del juego (escenario `new_town_found`, su
+  `--write`) y el mundo después con p3vita (`p3save simulate`, 0,6 s por día; la misma cuenta en una tirada seguida y
+  en dos con la partida escrita en medio): en la partida 1 pasa de 38 a 145 habitantes en 10 días y a 397 hacia el
+  día 380, y ahí se queda; el plazo (unos 750 días) vence sin mercado y el encargo pasa al tipo 5 (fallido). En las
+  partidas 3, 5 y 7, lo mismo hasta donde llegó la medida (145 habitantes en los días 250 a 350). Así que una ciudad
+  fundada por la IA no llega sin que alguien le lleve mercancías. (La cuenta de 272 habitantes del emulador era de un
+  oráculo que solo ejecuta algunas de las operaciones encoladas; p3vita, como el juego, todas. Más de 60 días, p3vita
+  no está comprobado contra el juego.) Queda probar la ciudad nueva en la Vita (apartado 6).
+- [x] **El objeto opcional del mundo (0x533DA0)** (28-11-2026): es la lista de las ofertas entre comerciantes (el
+  [+0xE4] del mundo, *0x6DE584, `SaveGame::offers`), que el juego guarda tras los 15 objetos del mundo cuando hay
+  alguna pendiente; ninguna de las 12 partidas tiene. Antes p3vita no leía una partida que la tuviera y escribía las
+  suyas sin ella (perdía las ofertas pendientes al guardar); ahora la lee y la escribe como el juego
+  (`savegame.cpp`, `savegame_write.cpp`). Escenario `offer_saved` con la escritura (`write-scenario.sh offer_saved 0`,
+  partidas 1, 3, 5, 7: tres ofertas pendientes, 0 bytes distintos, y el juego carga la de p3vita igual) y
+  `offer_ops` igual (una pendiente); las 12 partidas escritas byte a byte como antes.
+- [x] **Las dos persecuciones que alcanzan sin hueco para la batalla** (28-11-2026): preparadas llenando los 255
+  huecos con batallas en una ciudad (0x611D80 hasta que da 0xFF); escenario `chase_no_slot` (partidas 1, 3, 5, 7:
+  iguales; 0x50B250 no hace nada y 0x50BA80 devuelve la flota a la cabeza de los convoyes; un detalle roto, se nota).
 
 ### 3. Lo que queda de las acciones del jugador
 
-Detalles sueltos; los manejadores de todas las operaciones, en [formats/operations.md](formats/operations.md).
+Los manejadores de todas las operaciones, en [formats/operations.md](formats/operations.md).
 
-- [ ] Ver en el visor el objetivo de un barco que navega (0x0E: tocar uno de los dos barcos que la simulación le guarda
-  cerca, sus [+0x50] y [+0x52]): está hecho, pero cuesta preparar el momento.
-- [ ] La fila del ladrón en la taberna: la del juego lleva además un adjetivo del comerciante (de 0x4F9430), que falta.
-- [ ] La ventana de los desarrolladores 0x419EB0 encola de todo y manda dos cartas (0x45 y 0x21 con `rand()`): no hace
-  falta salvo que se quiera.
+Nada pendiente: las 106 operaciones del jugador, los barcos a la vista y la ventana de depuración de los
+desarrolladores están hechos (abajo, «Hecho»).
 
 ### 4. Las pantallas
 
@@ -310,18 +360,24 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     derrumbe lo avisa el motor donde el juego llama a 0x599040 (`SaveGame::building_fallen`), sin cambiar lo que
     calcula; la vista llama a los métodos de la segunda tabla de cada clase de casilla, en [+0x3C] (la primera llevó a
     tomar una clase equivocada para los árboles).
-  - [ ] **Parte 9, el asedio** (0x62C730 y los objetos del ejército): **casi hecha y sin commit**, en
-    `re/emu/sesion50/wip/living_part9a.patch` (contra ec0d456; el README, «Part 9, ...»). En el parche: el motor da al
-    visor los puntos del tick del ejército (`SaveGame::siege_view_point`, sin cambiar lo que calcula: `world_tree.sh 7`
+  - [x] **Parte 9, el asedio** (0x62C730 y los objetos del ejército; 22..28-11-2026, el README, «Part 9, ...»): el
+    motor da al visor los puntos del tick del ejército (`SaveGame::siege_view_point`, sin cambiar lo que calcula: `world_tree.sh 7`
     y los escenarios del asedio iguales); la escena del ejército (el campo de distancias, la disposición, las tiendas,
     las filas, la marcha, los tiradores y sus disparos, las escaleras, los proyectiles, el fuego de las torres); los
     soldados de la ciudad (los espadachines, los tiradores en la muralla, la salida por las puertas); el impacto y las
     muertes; el espadachín en su casilla; lo alto de la escalera (con el fallo «La escalera que nadie sube», corregido
-    con el ajuste). Falta: el trebuchet, el ariete, la puerta y el humo y el fuego del objetivo; los paseantes en un
-    asedio (corren y huyen del ejército: 0x55A2C0), el príncipe y sus huellas, las huellas de los soldados en la
-    muralla, el cartel de aviso, el escudero, los guardias de la ciudad en paz ([0x998], la clase 8), las torres en la
-    vista de una batalla en el mar; y la ciudad viva en la vista de una batalla (0x58A310, 0x568C80: el humo de las
-    llamas y de los derrumbes, que allí el visor no mueve). Los sonidos del asedio, en el apartado 5.
+    con el ajuste); el trebuchet (su camino, su sitio, su puntería y sus piedras, su humo y su fuego, su destrucción con
+    las astillas, su retirada); el ariete (su camino, sus golpes a la puerta, su vuelta, su destrucción); las puertas de
+    la ciudad (cerradas, abiertas para los que entran, la atacada dañada y rota por su resistencia, abiertas al acabar).
+    el humo y el fuego del edificio atacado. Los despistes del juego en el asedio, corregidos con el ajuste («Los
+    despistes del asedio»); los paseantes en un asedio (corren hacia dentro y se apartan del ejército mientras
+    cobra), el príncipe y sus huellas, las huellas de los soldados en la muralla. Y con él: el cartel de aviso sobre las
+    empresas del jugador que producen menos que su parte (la clase 0x22; la ficha de una empresa, 0x4D3B40, comprobada
+    con el juego: `re/emu/sesion50/bizcmp.sh`, 0 diferencias); el escudero del príncipe, que el juego nunca crea
+    (`@skip`); los soldados de guardia en paz (la guardia por las calles, los tiradores sobre la muralla); la marca de
+    una torre en la batalla; la ciudad viva en la vista de una batalla (el humo de las llamas y de los derrumbes, los
+    banderines de las torres, los peces, las olas, las sombras). Comprobado: `world_tree.sh 7` y los escenarios del
+    asedio iguales. Quedan para el apartado 5 los sonidos del asedio y los de la ciudad en una batalla.
   - [ ] **Parte 10, el coste en la Vita**: cada redibujado rehace la ciudad entera (2 ms en el PC más la lista de
     sprites): si da tirones en avance rápido, redibujar solo las celdas que cambian. Las criaturas se buscan unas a
     otras recorriéndolas (n² con los soldados de un asedio) y preguntan al campo de distancias y a la rejilla en cada
@@ -379,34 +435,39 @@ el encargo, `ENCARGO_SONIDO.md`. Por partes (plan del 20-11-2026):
 Hechas las partes 1 a 4: la base, la música en la partida, los sonidos de la interfaz y los de la ciudad (resumen
 abajo, en «Hecho»). Falta:
 
-- [ ] Repasar una vez en `main` los sonidos de la ciudad que puso la ciudad viva (los barcos del puerto, el clic al
-  elegir uno, el fuego y el derrumbe) y cambiar el nombre del tercer parámetro de `TownSounds::ship_in_out` (`leaving`
-  → `arriving`: el tipo 1 del juego es atracar; no cambia lo que suena). En el encargo, punto 0 y 1.
-- [ ] **La atmósfera con el tiempo**: el director calla la atmósfera con los tintes de la vista ([+0xC178] |
-  [+0xC1A8], `MusicScene::tinted`); el visor ya dibuja el tinte del tiempo (la ciudad viva, parte 6), pero aún no se lo
-  pasa al director. Y la pantalla 0x6CBA64 (de 0x278 bytes, sin identificar), que también elige la música del mar.
-- [ ] **Parte 5, el mar y las batallas**: el mapa del mar (sus listas cargadas por él, 0x44AA42, y tocadas con el
-  `rand()` del mundo para su variante: elegir un barco 1000, la alarma 2000, la tormenta 3000, los icebergs 3200, los
-  barcos 4000, las aves 5000), las batallas en el mar (60000..60100, en la vista por 0x595B00 y los 4 huecos especiales
-  0x594AA0) y los asedios (61000..61100: los gritos 0xEE48, los golpes 0xEE8E, los disparos 0xEE70, 0xEE52 y 0xEE84,
-  el cañón de las torres 0xEE5C, los impactos 0xEE98 y 0xEA92, que la parte 9 de la ciudad viva no ofrece aún).
-- [ ] Al poner el sonido, el visor tiene que decir al motor si está encendido (`Sailing::set_battle_sound`, con las
-  variantes de cada lista): con la batalla en pantalla, cada sonido de la batalla gasta un `rand()` del mundo, como el
-  juego. Y el sonido del abordaje (0x61F1BF) tendrá que guardar en [+0x14A] lo que devuelve la vista de la ciudad del
-  PC con la vista abierta (1, suponiendo un hueco de sonido libre); hoy guarda 0, como el emulador.
-- [ ] **Parte 6, los vídeos**: los de los sucesos (`Videos/*.sks`: imágenes JPEG en pase con su música de
-  `Musik/Rendering`, [Videos]), el final de Gobernador (un Bink, `sound.cp0`, que el juego pasa con `binkplay.exe`;
-  apartado 1) y la introducción (Bink, `Intro_2.bik`: con
-  FFmpeg u otro descodificador). Con ellos, la casilla «Notificación de sucesos» de los ajustes de las cartas ([+0x3B]
-  del jugador), que no usa ningún efecto.
-- [ ] La proyección de los vídeos dentro de la ventana de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0 por
-  códigos 0..0x25). La ventana, su cola, sus botones, sus líneas de noticias con los vídeos apagados y lo que le manda
-  el motor pasaron al apartado 1 (partes 2 y 3), a petición del usuario (27-11-2026); aquí queda pasar las imágenes del
-  `.sks` de cada código (`Name%i` de animation.ini [Video]) en ella, con su música, y la opción «VIDEOS», que hoy sale
-  como «No». Ojo (28-11-2026): el visor enseña los sucesos como el juego con los vídeos apagados, pero el motor sigue
-  el byte de esa opción en los ajustes de la partida ([+0x26], 1 en todas las partidas), y con él apagado el suceso
-  toca la partida (la marca del nombre, la operación 0xC8; apartado 1, parte 3). Decidido por el usuario (28-11-2026):
-  no se apaga; el byte se queda como esté en la partida hasta que lleguen los vídeos.
+- [ ] La pantalla 0x6CBA64 (de 0x278 bytes), que también llama al director y elige la música del mar: es la del modo
+  de juego 1 ([0x6DFC1C] = [0x673CA8]: la enseña la pantalla principal, 0x423840, y sigue en su propio bucle; su
+  marco 0x401A90 lee tres teclas y lleva ella misma el mundo y el mapa del mar). No sale en la partida de un jugador:
+  con la red (apartado 8).
+- [ ] **Parte 5, el mar y las batallas**. Hecho el mapa del mar (28-11-2026, `sea_sounds.hpp`, 0x459790, 0x45A470,
+  0x45A5F0): el clic al elegir un barco tocándolo (1000), los barcos a la vista (4000) y la alarma (2000) de 0x50D2B0
+  (`fn_50d2b0`, con la casilla [+0x3B] del jugador local: una tormenta o un barco que huye a la vista, o los dos de un
+  pirata), que gasta el `rand()` del mundo como el juego, en el motor y en el oráculo (`SaveGame::sea_alarm`; el
+  estado `event-notice` enciende la casilla). Falta la tormenta y los icebergs (3000, 3200) desde el dibujo del tiempo
+  del mapa del mar (0x459380), que es de la ciudad viva (apartado 4, parte 11). Las
+  aves (5000) no las pide nadie. Hechas también las batallas en el mar y en las ciudades (28-11-2026,
+  `TownSounds::battle_sound`, 0x595B00 y sus 4 huecos especiales 0x594AA0): el motor pregunta a la vista en el momento
+  (`BattleSoundPlayer`: las variantes de cada lista, la lista de una bala según la casilla y la respuesta, que el
+  abordaje guarda en [+0x14A]), con los 12 sitios de las batallas que tocan un sonido; los escenarios con sonido del
+  oráculo, iguales; el clic al elegir un barco en la batalla (0x595948). Y los asedios (28-11-2026): los 15 sitios de
+  la vista del asedio que tocan un sonido (gritos, ballestas, arcos, mosquetes, espadas, el crujido del trabuquete, el
+  ariete, las destrucciones, las piedras y astillas que caen, el cañón de las torres), con el azar de la vista en el
+  orden del juego (`TownLife::sound`). Falta la rendición (0xEAC4, de la vista del barco en la batalla, 0x620B5E).
+- [ ] **Parte 6, los vídeos**. Hechos los de los sucesos (28-11-2026: `sks_video.hpp`, `video_player.hpp` con el
+  reloj de Vto.dll, su música 0x442460 / 0x4425D0 / 0x442690, las opciones «Volumen Vídeos» y «Vídeos»;
+  `start_event_video` para la ventana de los vídeos de sucesos, que es de la sesión del final, y `--video N` para
+  probarlos; la carpeta `Videos` en `ux0:data/p3vita/Videos/`). Falta engancharlos en esa ventana cuando esté en
+  `main`, y los Bink, con un mismo descodificador (FFmpeg u otro): la introducción
+  (`Intro_2.bik`) y el final de Gobernador, que no es `Eldermann.sks` sino `sound.cp0` (un Bink disfrazado, 14,7 MB):
+  el código 0x25 de la ventana (0x46A5C6..0x46A7DA) lanza `binkplay.exe sound.cp0 /k /r /c /u1 /d508` y lo espera a
+  pantalla entera; `Eldermann.sks` es solo del código 6 (gana otro humano, en red). Con ellos, la casilla «Notificación de sucesos» de los ajustes de las cartas ([+0x3B]
+  del jugador), que decide además la alarma del mapa del mar (0x50DC50 → 0x50D2B0, arriba).
+- [ ] La ventana de los vídeos de sucesos (*0x6CC7E8) es del apartado 1 (partes 2 a 4, hechas el 28-11-2026: el motor
+  manda sus 25 llamadas, el visor la enseña como el juego con los vídeos apagados, sus líneas de noticias, la ventana del
+  final y la pantalla del final). Engancharle los vídeos de la parte 6 (`start_event_video`, la opción «Vídeos»): en
+  curso, en la sesión del final, a petición del usuario (28-11-2026). Ojo: el motor sigue el byte de los vídeos de los
+  ajustes de la partida ([+0x26], 1 en todas las partidas), y con él apagado el suceso toca la partida (la marca del
+  nombre, la operación 0xC8); decidido por el usuario (28-11-2026): no se apaga.
 - [ ] **La voz del tutorial**: el MP3 de cada paso (`Musik/Tutorial/*fr.mp3`, solo en la versión española, 45 MB;
   `campaigns.cpp` ya lee `windowmp3_N` en `speech`).
 
@@ -453,19 +514,27 @@ La razón de fondo para reescribir el motor idéntico: si p3vita se comporta byt
 jugar en red con el juego original en un PC. Las acciones del jugador no cambian la partida directamente: son órdenes
 que van a una cola y ejecuta la simulación, y en red solo viajan esas órdenes.
 
-- [ ] La simulación entera idéntica, no solo lo que sale en las partidas de prueba (los estados raros del barco, las
-  ramas del apartado 2...). Un solo byte distinto y las dos partidas se separan.
+- [ ] La simulación entera idéntica, no solo lo que sale en las partidas de prueba (el apartado 2, hecho; falta
+  comprobar el mundo más de 60 días, apartado 9). Un solo byte distinto y las dos partidas se separan.
 - [ ] Ojo: el juego tira los gestos al azar de los interiores (el ayuntamiento, 0x5A94FA, y los demás edificios) con el
   mismo `rand()` de la CRT que usa la simulación: en el PC, tener un edificio abierto cambia los números al azar de la
   partida. El visor usa un azar aparte para esos gestos. Para jugar en red habrá que ver cómo lo resuelve el juego.
   Lo mismo la ciudad viva (20-11-2026): la gente, los animales, los carros, los soldados del asedio... de la vista de la
   ciudad gastan ese `rand()` (más de cien llamadas, `re/emu/sesion50/README.md`); en el visor tienen su azar propio
-  (TownLife::rand).
+  (TownLife::rand). También el humo de un edificio que cae en la ciudad que se ve (0x599040: tres por casilla, y uno
+  más con el sonido; 28-11-2026).
 - [ ] Todas las acciones del jugador como las mismas órdenes que encola el juego.
 - [ ] La red del juego: `Schnelltransfer.dll` (de Ascaron, sobre Winsock: buscar partidas en la red local, unirse por
   IP, mandar y recibir; sus funciones `Network_*`). Estudiar su protocolo y los mensajes de la partida en red, y
   reescribirlos con los sockets de la Vita. La sala de la partida en red: las operaciones 0xA2..0xA6, 0xA8 y 0xA9, el
   evento 0x14 y las del bucle de tiempo real por encima de 0xC0 ([formats/operations.md](formats/operations.md)).
+  Entre ellas, el 0xC1 (0x546953, al empezar la partida en red desde la sala, 0x43D030 → 0x43E040): las marcas
+  [+0x914], [+0x928] y [+0x92C] del objeto de tiempo real 0x6DF2F0 a 1, el jugador local el último humano y 0x50DC50
+  (los barcos a la vista) antes de 0x611E50. Con [+0x928] a 1, las líneas de noticias (0x548CA0) se guardan en 8 huecos
+  ([+0x948], una por comerciante) hasta el siguiente 0xC4, cuya segunda llamada a 0x50DC50 va por 0x549040: con un
+  hueco de un humano, 0x548860 (que vuelve a contar sus barcos, 0x50DDE0, y llama a 0x50DC50) y 0x5483D0; sin él, [+0x92C]
+  y [+0x914] a 1 y 0x50DC50. Siguen siendo dos llamadas por avance, pero en otro orden con lo de la interfaz
+  (28-11-2026, `re/emu/sesion54/README.md`, «Part 9»).
 - [ ] El ajuste de corregir los fallos del juego, apagado siempre en red.
 - [ ] Los números con decimales iguales en la Vita (ARM) que en el PC (x86): hoy lo están en todo lo comprobado
   (`-ffp-contract=off`).
@@ -478,10 +547,13 @@ Lo que ya se sabe que puede separar las partidas:
   sonidos de los edificios de la ciudad (0x594770: su variante y sus esperas) con el sonido encendido.
 - **El azar de los sonidos**: con la batalla en pantalla y el sonido encendido, los sonidos gastan el `rand()` del
   mundo (apartado 5); el dibujo de una batalla también gasta `rand()` por fotogramas (0x62018B, 0x62F0E2), fuera del
-  motor: con una batalla a la vista y sonido, no podrá ir exacto.
+  motor: con una batalla a la vista y sonido, no podrá ir exacto. Y los del mapa del mar (0x459790) gastan uno cada
+  vez que se piden, con sonido o sin él: la alarma de un barco a la vista la pide el motor (0x50D2B0, con la casilla
+  [+0x3B] del jugador local; reproducido, 28-11-2026), los demás el dibujo del mapa (el visor, con su azar).
 - **La vista del asedio**: con la ciudad sitiada a la vista, el juego cambia la partida en tres sitios (las tropas, la
-  cuenta del rescate y la munición del ejército) que el visor no toca, y **el convoy asaltante que busca su batalla
-  con otro barco** (los dos, en el apartado 2).
+  cuenta del rescate y la munición del ejército); p3vita lo hace también (apartado 2), pero en los momentos de su ciudad
+  viva, con su azar propio: en red no coincidirán. (El convoy asaltante que busca su
+  batalla con otro barco, que estaba aquí, ya se reproduce: 28-11-2026.)
 - **El barco nuevo de una guarida sin barcos** toma su fuerza de lo que haya en la memoria (abajo, en los fallos de la
   batalla en una ciudad).
 - **El choque de dos barcos muy montados** en una batalla en el mar (0x608F70, 21-11-2026; la partida 4 llega a los
@@ -503,6 +575,10 @@ Lo que ya se sabe que puede separar las partidas:
 - [ ] Más velocidad para el oráculo ([cloud/oracle-speed.md](cloud/oracle-speed.md)): `regions()` en C (un 25–30 %),
   tick_probe a la vez que el oráculo por una tubería (un 15 %), saltarse la foto de después en las llamadas que no
   escriben, comparar solo las regiones que cambian.
+- [ ] **El mundo más de 60 días contra el juego**: hoy consta idéntico 60 días en las 12 partidas (y 30 llamada a
+  llamada con las misiones); el encargo de fundar una ciudad se midió dos años solo con p3vita. Comprobar 120 días o
+  más por tramos (`re/emu/sesion48/worldmd.sh` con `--desde`, como `re/emu/sesion54/worldmd.sh`), pocas partidas a la
+  vez (la máquina la comparten varias sesiones: 4 procesos a la vez, 290 s por 20 días).
 - [ ] Contar con `re/emu/sesion18/connect_count.sh` cuántos días tarda alguna partida en empezar sola una batalla en
   una ciudad (en 7 días, ninguna de las 12).
 - [ ] **Cada función del juego, identificable en p3vita, y el inventario de funciones** (lo pidió el usuario el
@@ -555,7 +631,7 @@ estadísticas `.pst`, los guiones de las misiones `.p2m`, la música MP3 y los e
   la Hansa de los cinco tipos (fundar una ciudad, la carretera, cazar un pirata, la ciudad que crece, la guarida), las
   elecciones con el voto del jugador (0x3F), la reunión de la Hansa, la dieta con su caza de piratas y su carta final
   0x3D (21-11-2026) y la ventana del final;
-- **el buzón** ([formats/mail.md](formats/mail.md)): mandar y guardar las cartas como el juego (149 de las 154
+- **el buzón** ([formats/mail.md](formats/mail.md)): mandar y guardar las cartas como el juego (151 de las 154
   llamadas), el texto de cada carta (el compositor 0x47F3B0) y la crónica (0x47DD40) en los dos idiomas, las líneas de
   aviso (0x548CA0), leer, borrar y los ajustes (0x6E, 0x6F, 0x70, 0x71), las cartas con imagen y los botones de las
   cartas (0x4D6C90: la boda, 0x72 con el evento 0x17; la petición del príncipe, 0x8B y 0x8C; el embargo, 0x77; las
@@ -568,11 +644,23 @@ estadísticas `.pst`, los guiones de las misiones `.p2m`, la música MP3 y los e
   gremio (0x33..0x36 con el evento 0x2D), la herrería (0x50, 0x56 y la prioridad del alcalde, 0x57), la taberna (sus
   personas y la 0x52; el comerciante, 0x4D; el traficante de armas, 0x50; el viajero, 0x53 con el evento 0x10; el
   ladrón, 0x4F con el evento 0x0F; el pirata, 0x4E; el soplón, 0x4C y 0x55), las ofertas a otro comerciante (0x5F, 0x75
-  con el evento 0x13), la ruta por puntos (0x0B), dos barcos (0x0E, 0x0F, 0x10, 0x11), el transporte por tierra (0x3A
+  con el evento 0x13), la ruta por puntos (0x0B), dos barcos (0x0E, 0x0F, 0x10, 0x11; los dos barcos a la vista de cada
+  barco del jugador que navega, 0x50DC50 → 0x50D2B0, que el código 0xC4 llama dos veces tras cada avance del tiempo,
+  `ships_in_sight.cpp`, 28-11-2026: el objetivo se toma tocándolos en el mapa del mar, estado `sea-target`), el
+  transporte por tierra (0x3A
   con el evento 0x0C), el ayuntamiento (los pedidos, 0x3D con el evento 0x11 y la entrega 0x51; mudar la ciudad natal,
   0x3E; la milicia, 0x40 y 0x41; un barco al servicio de la ciudad, 0x44; la candidatura a alcalde, 0x45; las arcas,
   0x47; las propuestas y el voto en el consejo, 0x48 y 0x49; las herramientas de los desarrolladores de los encargos de
-  la Hansa, 0x4A), la fiesta (0x61), borrar un barco perdido (0x0A), los asedios (0x88, 0x89, 0x8A, 0x8D, 0x90 y la
+  la Hansa, 0x4A), la fiesta (0x61), borrar un barco perdido (0x0A), la ventana de depuración de los desarrolladores
+  (28-11-2026: `CDebugWnd`, «Patrizier 2 Debug Window», una ventana MFC que el juego tiene pero no abre nunca; en el
+  visor, oculta, con L + R mantenidos y Start, cinco toques en la fecha de la barra de arriba o F12 en el PC; sus
+  trucos idénticos a sus manejadores y comprobados en el oráculo, escenario `debug_cheats`: elegir ciudad, barco y
+  convoy, alcalde, calidad de vida, fuego, peste, capitán, armas nuevas, ataque pirata, asedio, cerveza, regalo,
+  construcción automática, acabar la muralla y el comercio por tierra, congelar el puerto, niebla, mapa del tesoro y la
+  carta del pretendiente, ciudad nueva, candidato a Gobernador, Gobernador, las 5 misiones; el paso del tiempo con las
+  velocidades del visor; y, por decisión del usuario, sus páginas de información sencillas y propias del visor, en su
+  idioma: mercancías, edificios y obras de la ciudad, tu oficina, habitantes, resumen, reputación, piratas, el barco
+  elegido, sucesos, convoyes, arcas, cartas y los rivales; `src/app/debug_window.cpp`, `src/p3data/debug_cheats.cpp`), los asedios (0x88, 0x89, 0x8A, 0x8D, 0x90 y la
   0x8F, que nadie encola) y los grupos de barcos de otro jugador (0xBF); y las reglas de las ventanas que las encolan
   (`player_actions.cpp` y los `*_window.cpp`: `building_windows.cpp`, `guild_window.cpp`, `office_window.cpp`,
   `offer_window.cpp`, `smithy_window.cpp`, `ship_pair_window.cpp`, `tavern_window.cpp`, `land_trade_window.cpp`,
@@ -633,7 +721,10 @@ usuario):
   nombres y el «ir al barco»; el agua (las olas, los destellos, el oleaje de la costa, los témpanos); el tiempo (la
   lluvia y la nieve, el tinte y la niebla, las huellas en la nieve; las nubes, que son de las batallas en el mar); los
   banderines de las torres; la competencia sombreada con la casa de la barra de arriba; las obras y las calles
-  empedradas; el fuego, el humo de las llamas y de los barcos dañados, la ruina y el derrumbe;
+  empedradas; el fuego, el humo de las llamas y de los barcos dañados, la ruina y el derrumbe; y la parte 9, el asedio
+  (22..28-11-2026): el ejército con su campo, sus filas, sus tiradores, sus escaleras, sus trebuchets y su ariete, los
+  soldados de la ciudad, las puertas, el fuego del objetivo, los paseantes que huyen; el cartel de aviso de las
+  empresas, los soldados de guardia en paz, la marca de una torre y la ciudad viva en la vista de una batalla;
 - el sonido, partes 1 a 4 (20..22-11-2026; `re/emu/sesion51/README.md`, [formats/sound.md](formats/sound.md)): la base
   (el objeto de sonido del juego, *0x6CBDB8, sobre el audio de SDL, `src/app/audio.hpp`: la música y la atmósfera con
   sus fundidos, los 20 canales de efectos y los 4 de la interfaz; los MP3 con dr_mp3, los WAV IMA ADPCM y el
@@ -645,7 +736,10 @@ usuario):
   (`src/app/town_sounds.hpp`, el motor de la vista con sus 17 huecos, 0x594C00, 0x594770, 0x5948D0, 0x594B50: los
   edificios desde su paso de animación de la ciudad viva, solo si trabajan; las campanas por el reloj del PC; los
   efectos parados al cambiar de pantalla; los barcos del puerto al zarpar y atracar, el clic al elegir uno tocándolo,
-  el fuego y el derrumbe). La música y los sonidos de la ciudad, con un azar aparte (apartado 8).
+  el fuego y el derrumbe, repasados en marcha el 27-11-2026). La atmósfera con el tiempo (27-11-2026): la niebla y la
+  peste la callan con su tinte (y el de la lluvia, cuando para), y cada cambio de tiempo de la ciudad la vuelve a
+  elegir (0x58F975), como en el juego; el tema de la ciudad, al entrar desde el mapa del mar donde el jugador tiene
+  barco u oficina (también en la misma ciudad). La música y los sonidos de la ciudad, con un azar aparte (apartado 8).
 Las cargas en la Vita, más ligeras y a demanda con aviso.
 
 **Herramientas** (`tools/`, `scripts/`): el oráculo (`tools/oracle/town_oracle.py`, que ejecuta el juego en Unicorn
@@ -728,6 +822,10 @@ ser a propósito. El detalle, en el comentario del código y en [oracle.md](orac
 
 ### Reproducidos, sin corregir aún
 
+- **El granero de «acabar el comercio por tierra»** (la ventana de depuración de los desarrolladores, que el juego no
+  abre, 0x41BCE0; 28-11-2026, seguro, leído): busca el solar del granero en espiral alrededor de (el número de la otra
+  ciudad, una variable que nunca pone), así que la «y» es lo que quedara en la pila. p3vita y el oráculo la toman como
+  0 (`ZEROED_FRAMES`). Se podría corregir buscando desde la estatua (como el juego al empezar la partida, 0x533510).
 
 - **Los bancos de niebla sin dibujar** (la ciudad viva, 0x590543..0x5905BA; 22-11-2026, parece, leído en el código):
   el juego hace 20 filas de 5 bancos, pero dibuja de cada fila solo los 3 primeros, y deja sin dibujar la última fila
@@ -821,9 +919,8 @@ visor). Reproducido; sin decidir cómo corregirlo (¿su ciudad natal?).
 - La torre de una guarida que se quema pierde su entrada del «pool» (0x515C00; parece): no vuelve a la lista de libres.
 - Sin efecto visible: la cabeza de lista sin inicializar de la nave asaltante (0x506F41) y del ataque a la guarida
   (0x4EBB4A) (el oráculo y p3vita la fijan a 0xFFFF).
-- No reproducidos: el convoy asaltante busca su batalla con otro barco (0x507995; apartado 2); la guarida sin convoy
-  borra el convoy 0xFFFF (0x5149E2; no se alcanza); el convoy atacante con barcos de otro dueño cuelga el juego
-  (0x5FCA7A; p3vita lo evita siempre).
+- No reproducidos: la guarida sin convoy borra el convoy 0xFFFF (0x5149E2; no se alcanza); el convoy atacante con
+  barcos de otro dueño cuelga el juego (0x5FCA7A; p3vita lo evita siempre).
 
 **La batalla que dirige el jugador** (`battle/orders.cpp`, `battle_end.cpp`, `battle_setup.cpp`, `balls.cpp`):
 - La orden de atacar con una marca sin barco borra un bit de la dirección 0x12A (0x541050; seguro). No se alcanza.
@@ -902,6 +999,17 @@ de arriba (`b_konvoi_see.tga`, 50 × 27) con «OK» escrito encima, en (300, 540
 juego (TEX7, cuadro 6, 149 × 36, el de «Aceptar» de las opciones) centrado a la misma altura (`end_screen_ok`). El fondo
 negro sí es el del juego (su `[SCREEN0]` no tiene fondo).
 
+**El convoy asaltante busca su batalla con otro barco** (0x507995; 28-11-2026, seguro, comprobado con el oráculo):
+al llegar a su ciudad, el juego busca la batalla en marcha (0x6130B0) con la ciudad [+0x39] y el dueño del barco al
+que apunta esi, que en esa rama no se pone y es el último barco por el que pasó 0x506720, no el guía. El código es el
+del asaltante solo (0x506F8A, donde esi sí es el asaltante) con los argumentos de 0x535400 cambiados a los del convoy y
+los de 0x6130B0 olvidados en esi. Casi siempre ese barco está en el mar (ciudad 0xFF) y no encuentra nada: empieza una
+batalla nueva, como haría con el guía. Pero si está en una ciudad con una batalla de su dueño, el asaltante se une a
+ella (0x60234C), en otra ciudad y con otro dueño; en el emulador, el paso siguiente de esa batalla llama a una entrada
+sin tabla de métodos (0x5FDDDC) y se para (escenario `convoy_raid_join`, partida 5). Corregido detrás de
+`fix_game_bugs()` a petición del usuario (28-11-2026; `convoys.cpp`): la ciudad y el dueño del guía, como el asaltante
+solo.
+
 **El viento de las nubes de una batalla** (0x580520; 22-11-2026, seguro, leído en el código): el paso de cada nube
 mira si su velocidad sigue cerca de la del viento comparando la de lado dos veces (con 32 y con 22) y nunca la de
 arriba abajo, que así no vuelve nunca a la del viento salvo cuando la de lado se aleja. Solo es la vista. Reproducido
@@ -914,7 +1022,14 @@ verano con el hielo y la de invierno sin él (la duración que calcula antes es 
 su número (0x6DE4B8), y elige la música de otra región; el tema de Rügenwald es `Ruegenwald.mp3` en StadtDaten.ini y el
 fichero se llama `Rügenwald.mp3`, así que no suena (`music_director.cpp`, `main.cpp`); la lista 7000 (el baño, la
 oración, el escupitajo) solo se carga al abrir el baño (0x5B1D41), así que hasta entonces ni la oración de la iglesia
-ni el marinero de la taberna suenan (`main.cpp`: con el ajuste se carga antes de tocarlos).
+ni el marinero de la taberna suenan (`main.cpp`: con el ajuste se carga antes de tocarlos). En el mapa del mar
+(28-11-2026, `sea_sounds.cpp`): los barcos a la vista (0x4516B0 → 0x459790 con 4) pasan su punto en la pantalla y el
+volumen se calcula como si fuera del mapa (0x45A5F0), así que solo se oyen con la vista junto a la esquina de arriba a
+la izquierda del mapa (con el ajuste, en el mapa); y nadie carga la lista 3200, así que los icebergs no suenan nunca
+(con el ajuste, cargada). Reproducido sin corregir, porque cambia la partida con el sonido puesto: los 4 huecos
+especiales de la vista (0x594AA0: el choque, el arrecife, el banco de arena, el abordaje, la rendición) no se liberan
+hasta que se paran todos los efectos (0x59C010), así que en una batalla cada uno suena una vez, y el abordaje
+(0x61F1BF) lo vuelve a pedir en cada paso gastando un `rand()` del mundo (28-11-2026, `docs/formats/sound.md`).
 
 **Las cartas de misión de la trastienda al salir de la taberna** (operación 0x52 de tipo 10, 0x53C2C0; 20-11-2026,
 seguro, comprobado con el oráculo, escenario `tavern_side_room`): al irse, el juego quiere soltar las cartas 0x71 de
@@ -962,6 +1077,67 @@ camino (`TownLife::remove_creature`).
 el punto de un barco va en su celda · 2 de ancho, y en las filas impares el juego suma 1 a la fila en vez de medio
 punto a la derecha, donde el minimapa pone esas filas: el punto queda una fila por debajo y medio punto a la izquierda.
 Solo es la vista. Corregido detrás de `fix_game_bugs()` (medio punto a la derecha; `TownView::draw_port_dots`).
+
+**La marca de una torre en la batalla** (la ciudad viva, la vista de una batalla en una ciudad, 0x5955C7 y 0x580BD0;
+28-11-2026, seguro, leído en el código): al mandar los barcos contra una torre, sobre ella parpadea la marca de barco
+elegido; su sitio sale del punto de la casilla (0x58DAC0) que lleva el sitio de la vista en la pantalla (bajo la barra
+de arriba del juego, 42 píxeles), y el dibujo lo vuelve a sumar: la marca sale 42 píxeles más abajo de lo que quería,
+sobre el tejado de la torre. Solo es la vista. Corregido detrás de `fix_game_bugs()` (`TownView::tower_marked`).
+
+**La escalera que nadie sube** (la ciudad viva, el asedio, 0x570FEC y 0x571474; 23-11-2026, parece, leído en el código y
+visto en el visor): el soldado de la escalera que llega andando a su lado de la puerta marca su casilla en la rejilla del
+ejército con 1 (0x5719A0), y al levantar la escalera (0x96) quita ese 1: la casilla queda libre y el espadachín llamado
+puede llegar hasta él y subir (0x579380 necesita estar a menos de 10 píxeles). Pero el que nace ya en su lado (la
+escena construida con el ejército llegado: al abrir la ciudad después de su llegada, o cuando la escena se rehace a los
+0x100 ticks) nace con la escalera arriba (0x18), nunca pasa por 0x96 y su casilla queda con el 4 que le puso 0x55E620
+(0x570F70): ningún espadachín puede entrar en ella y nadie sube nunca por esa escalera (los llamados se quedan
+esperando a su lado). Solo es la vista. Reproducido; corregido detrás de `fix_game_bugs()` (su casilla libre al nacer,
+como la del que llegó andando; `TownLife::siege_make`).
+
+**Los despistes del asedio** (la ciudad viva, la vista del asedio; 22-11-2026 a 27-11-2026, seguros, leídos en el
+código; solo es la vista, `town_life_siege.cpp`). Reproducidos; corregidos detrás de `fix_game_bugs()` a petición del
+usuario (27-11-2026):
+- El campo de distancias rehecho (0x62C0A0): el primer bucle pasa del anillo de los vecinos en diagonal al de los
+  rectos sin el paso al norte (lee otras casillas) y luego fija la casilla del suroeste en vez de la suya. Con el
+  ajuste, el paso al norte: sus vecinos y su propia casilla.
+- El sitio de un soldado del ejército (0x62F290): compara la mitad de su distancia en el campo con 0xFFFF, que nunca lo
+  es. Con el ajuste, una casilla vetada (0xFFFF, la de una tienda) no es sitio.
+- Los virotes encendidos (0x5626E0): el ballestero tiene la regla del arquero con los bandos cambiados (los del
+  ejército solo encienden los suyos cuando el ejército ya no tiene tropas). Con el ajuste, la del arquero.
+- La cola de los tiradores en la muralla (0x560D9C): el primero de su puerta, sin nadie delante, se compara con el
+  primero de la otra puerta. Con el ajuste, sin nadie delante se acerca.
+- Un espadachín de la ciudad que pasea tras el asedio (0x55EEF9) quita de la rejilla del ejército la casilla de su
+  paso con su x dos veces ([+0x6C], [+0x6C]). Con el ajuste, ([+0x6C], [+0x6E]).
+- Un tirador que pasea por la muralla más allá de su puerta (0x55FB87): sus pasos desde la puerta, un byte, bajan de 0
+  a 255, y como «a más de 40» desaparece en cuanto sale de la vista. Con el ajuste no bajan de 0.
+- El fuego de un trebuchet (0x565BDF) y el del ariete (0x5753E3) nacen en (x, x), con la x por la y, y se mueven a su
+  sitio al fotograma siguiente. Con el ajuste nacen en su sitio.
+- El fuego de un trebuchet o del ariete que la escena quita (sus destructores, 0x564590 y 0x573F80) se queda
+  ardiendo. Con el ajuste se apaga.
+- Una puerta que se rompe (0x57DE32) divide por 4 el tiempo de los fotogramas de su aspecto, que comparten todas:
+  desde entonces todas las puertas se abren y se cierran 4 veces más deprisa, y otra vez con cada puerta rota, hasta
+  cerrar el juego. Con el ajuste, solo la que se rompe.
+- El humo del edificio atacado (0x6323E4): su sitio al azar quería ser hasta 10 píxeles a cada lado y 6,5 arriba o
+  abajo, pero toma rand() % 0x140000 y % 0xCF0F0 de un rand() de 15 bits: todas las bocanadas salen casi del mismo
+  punto, 10 a la izquierda y 6,5 arriba. Con el ajuste, repartidas como quería (un rand() de 30 bits).
+- Los paseantes y los animales mientras el ejército cobra el rescate (0x55A2C0, la tabla 0x55ACB4): no dan un paso
+  hacia un soldado del ejército a menos de 500 píxeles, pero el caso del noroeste está en 0xD0 y no en 0xE0: el que va
+  al noroeste nunca se aparta. Con el ajuste, en 0xE0.
+- Una astilla (0x57BA76) compara la parte baja de su x en 16.16 con su píxel. No se nota: sigue avanzando. Con el
+  ajuste compara su píxel y guarda su sitio.
+- Los tiradores de guardia en paz sobre la muralla (0x59A6A0, 28-11-2026): se reparten por los tramos enteros (los del
+  nivel de la muralla), pero el primero lo busca sin mirar el nivel: si el primer tramo terminado de la lista es de la
+  muralla de antes, los del primer sitio salen sobre él y el último tramo entero nunca tiene ninguno. Con el ajuste, el
+  primero entero.
+- No se puede reproducir: la dirección por la muralla ([+0x79]) del tirador de la ciudad que empieza en la casilla de
+  una puerta (0x630DC0 deja lo que hubiera en la pila); el visor deja la suya, con el ajuste y sin él.
+
+**La productividad de una empresa que pasa del 255 %** (la ficha de una empresa, 0x4D3B40, en 0x4D426A; 28-11-2026,
+seguro, leído en el código; la usan la ventana de la empresa y los carteles de aviso de la vista, 0x59BAF0): lo que
+hace la oficina contra lo que deberían hacer sus edificios, en %, se queda en 100 como mucho, pero mirando solo el
+byte bajo del cociente: un 300 % sale 44 %, y con menos que su parte de los puestos lleva un cartel de aviso. Casi
+imposible con las cifras del juego (cada mercancía la hace un solo tipo de empresa). Reproducido; corregido detrás de
+`fix_game_bugs()` (el cociente entero, 100 como mucho; `business_info`).
 
 **Una ciudad por su nombre** (instrucción 0x65 del intérprete, 0x4F26C0 → 0x5136A0; 21-11-2026, seguro, leído en el
 código y visto en el oráculo con la campaña 3 en marcha): busca el nombre k del fichero de ciudades en la tabla 0x6DDA00

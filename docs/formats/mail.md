@@ -321,9 +321,10 @@ the player's ship»).
 
 154 calls in 84 functions (all of them `call` rel32 in `.text`; checked
 against the raw bytes). 152 are reached from the simulation (advance_time,
-the operations' executor, the battles' methods); 2 are in an interface
-window (0x419EB0, from 0x410A02: letters 0x45 and 0x21 to the local player,
-built with rand()).
+the operations' executor, the battles' methods); 2 are in the developers' debug
+window CDebugWnd, which the game never opens (its menu's «Schatzkarte», 0x41B0E0, and
+«Werberbrief», 0x41B420: letters 0x45 and 0x21 to the local player, built with rand(); roadmap,
+section 3).
 
 - **97** are in functions p3vita has rewritten (`fn_XXXXXX`), which skipped
   the letter when this inventory was made (comments «A letter (0x4D6530): not
@@ -345,10 +346,10 @@ built with rand()).
   2026-11-13, **139**: the town hall's order 0x1A (operation 0x3D) with the event 0x11's 0x5B and 0x5A
   (`town_tick/town_hall.cpp`), the home town's move 0x0E (0x3E), the siege's 0x38 and 0x37 of 0x8F (which nobody was
   found to queue) and 0x38 of 0x90 (`town_tick/sieges.cpp`). The 15 left: the mission interpreter and the event 0x09
-  it creates (9), the diet's 0x4F3AF0 (1), the event 0x28 that nobody creates (3) and the interface window 0x419EB0
+  it creates (9), the diet's 0x4F3AF0 (1), the event 0x28 that nobody creates (3) and the debug window CDebugWnd
   (2). On 2026-11-20, **148** (the mission interpreter's and the event 0x09's); on 2026-11-21, **149**: the pirate
-  hunt's final letter 0x3D (0x4F3AF0, `town_tick/diet.cpp`). The 5 left: the event 0x28 (3) and the window 0x419EB0
-  (2).
+  hunt's final letter 0x3D (0x4F3AF0, `town_tick/diet.cpp`); on 2026-11-28, **151**: the debug window CDebugWnd's
+  two (`debug_cheats.cpp`, the viewer's hidden debug window). The 3 left: the event 0x28 that nobody creates.
 - **47** are in events and operations p3vita doesn't have yet. Events 0x09,
   0x0C, 0x0F, 0x10, 0x11, 0x17, 0x18 and 0x28 are created only by player
   actions (operations from the interface) or by the mission interpreter;
@@ -700,7 +701,7 @@ one player the operation 0xC8 is queued; `open_event_window` does both.
 («named»); «—» with what it is when p3vita doesn't have it. «Class» is the
 type's class (§2). «Connected»: p3vita sends that letter (`send_letter`) and
 the oracle lets the call run (`MAIL_CALLS` in `tools/oracle/town_oracle.py`,
-99 of the 154 on 2026-11-04, 112 on 2026-11-11, 119 and then 132 on 2026-11-12, 139 on 2026-11-13).
+99 of the 154 on 2026-11-04, 112 on 2026-11-11, 119 and then 132 on 2026-11-12, 139 on 2026-11-13, 151 on 2026-11-28).
 
 | p3vita file | Function | Call | Type | Title (English exe) | Class | To | Note | Connected |
 |---|---|---|---|---|---|---|---|---|
@@ -839,8 +840,8 @@ the oracle lets the call run (`MAIL_CALLS` in `tools/oracle/town_oracle.py`,
 | — event 0x28 | 0x4DDF40 | 0x4DE32B | 0x51 | Captain | 2 | one merchant |  | |
 | — event 0x28 | 0x4DDF40 | 0x4DE394 | 0x50 | Captain | 2 | one merchant |  | |
 | — event 0x28 | 0x4DDF40 | 0x4DE485 | 0x4E | Captain | 2 | one merchant |  | |
-| — interface (a window, from 0x410A02) | 0x419EB0 | 0x41B16D | 0x45 | — | 4 | player (0x6DFC14) | interface window 0x419EB0 (rand) | |
-| — interface (a window, from 0x410A02) | 0x419EB0 | 0x41B4D3 | 0x21 | Suitor | 2 | player (0x6DFC14) | interface window 0x419EB0 (rand) | |
+| p3data/debug_cheats.cpp | 0x41B0E0 | 0x41B16D | 0x45 | — | 4 | player (0x6DFC14) | the debug window CDebugWnd's «Schatzkarte» (rand; the game never opens it) | yes |
+| p3data/debug_cheats.cpp | 0x41B420 | 0x41B4D3 | 0x21 | Suitor | 2 | player (0x6DFC14) | the debug window CDebugWnd's «Werberbrief» (rand; the game never opens it) | yes |
 | p3data/new_game.cpp | 0x530470 | 0x530625 | 0x0E | Move | 4 | -2 (chronicle) | new game (0x541DC4, 0x5425D1, 0x542B9D) | yes |
 | p3data/town_tick/ship_operations.cpp | 0x52ACD0 | 0x52AEDD | 0x02 | No repair | 3 | one merchant | operation 0x03 | yes |
 | p3data/town_tick/ship_operations.cpp | 0x537EE0 | 0x537FC6 | 0x04 | New captain | 2 | one merchant | operation 0x06 | yes |

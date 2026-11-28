@@ -39,16 +39,18 @@ public:
 
 	// The view in the town's pixels, each frame ([+0xC650], [+0xC654]; its size [+0x2C], [+0x30]).
 	void set_view(int x, int y, int width, int height);
-	// 0x594C00: a building cell's sound offered (`x`, `y` its point in the town's pixels, `type` its .let type).
+	// @fn 0x594C00: a building cell's sound offered (`x`, `y` its point in the town's pixels, `type` its .let type).
 	void offer(int x, int y, int type, uint32_t now);
-	// 0x594770: the slots offered and not playing, started.
+	// @fn 0x594770: the slots offered and not playing, started.
 	void start(uint32_t now);
-	// 0x5948D0: the slots whose sound ended (and their wait) freed; with the view moved, the others' volume and side.
+	// @fn 0x5948D0: the slots whose sound ended (and their wait) freed; with the view moved, the others' volume and side.
 	// (The 4 special slots [+0xCB30], 0x594AA0, have no caller but the battles': part 5.)
 	void update(uint32_t now);
-	// 0x59A090: a ship of the port coming in (`leaving` false) or going out, at its point: ShipInOutSoundList + 0
-	// or 1 in one of the slots 14..16, unless that one has just started there (the port's ships, the living town).
-	void ship_in_out(int x, int y, bool leaving, uint32_t now);
+	// @fn 0x59A090: a ship of the port casting off (`arriving` false, the game's kind 0: 0x6135C0 → 0x613720, `legtab`)
+	// or furling its sails as it comes in (true, the kind 1: 0x615295, 0x61689C, `legtan`), at its point:
+	// ShipInOutSoundList + its kind in one of the slots 14..16, unless that one has just started there (the port's
+	// ships, the living town).
+	void ship_in_out(int x, int y, bool arriving, uint32_t now);
 	// 0x5993AA..0x599415 (0x599040, a building taken away by its fire's end, the living town): with the town view on the
 	// screen, a variant at random of BuildingCollapseList (9000, [+0xC994]) at the cell's point, by its volume and side
 	// (0x594B50), not looped and not kept (0x443150), unless it is too far to be heard.
@@ -59,13 +61,21 @@ public:
 	// 0x58B82E ([+0x56C], the view's periodic 0x58B7F0): whether the town shown has something burning (its list [0x76A]
 	// not empty); the buildings' offers of another type then leave the last of their 4 slots to the fire's (0x594C67).
 	void set_burning(bool burning) { burning_ = burning; }
+	// @fn 0x595B00: a sound of the battle on the screen (asked by the engine: p3data::BattleSoundPlayer), the sample
+	// `sample` at the point (x, y) of the view: 60060..60999 (the ramming, the reef, the sand bank, the boarding, the
+	// surrender) in a special slot (@fn 0x594AA0: at 127 in the middle, reserved; not again while one holds it, and
+	// they are freed only when every sample stops, 0x59C010); the others by their volume and side (0x594B50, not
+	// played without volume) in a free one of the slots 4..13, reserved, until their end. The answer (al): 0 with the
+	// slots 4..13 taken, or the special one held (or the 4 taken); else 1, played or not.
+	// @skip 0x594A20 (a special slot's sound stopped by its id): no caller.
+	bool battle_sound(int x, int y, int sample, uint32_t now);
 	// 0x5958CD, 0x598AB9: a ship of the port chosen by a touch: ShipSelSoundID ([+0xCBA4]) at the effects' volume
 	// (−1), in the middle (0x40), not looped, not kept.
 	void ship_selected();
 	// 0x58B945..0x58BA5D (the town view's frame, with a town): at half past each hour of the PC's clock one bell
 	// (ChurchSoundList + 1), at each hour as many as its hour (1..12; none at midnight) one after another.
 	void bells();
-	// 0x59C010: the locks and the slots forgotten (every sample stopped: 0x443940, 0x4436E0).
+	// @fn 0x59C010: the locks and the slots forgotten (every sample stopped: 0x443940, 0x4436E0).
 	void reset();
 
 private:
@@ -81,8 +91,9 @@ private:
 	static constexpr int kSlots = 17;  // ([+0xC998]: the buildings' the first 4, the ships' 14..16.)
 	static constexpr int kBuildingSlots = 4;
 	static constexpr int kTypes = 106;
+	static constexpr int kSpecials = 4;  // ([+0xCB30], after the 17.)
 
-	// 0x594B50: the volume (0..127, by VolDist) and the side (0..127, by PanDist) of a point of the town.
+	// @fn 0x594B50: the volume (0..127, by VolDist) and the side (0..127, by PanDist) of a point of the town.
 	void volume_and_pan(int x, int y, int& volume, int& pan) const;
 	int rand15();
 
@@ -101,6 +112,7 @@ private:
 	int view_x_ = 0, view_y_ = 0, view_w_ = 0, view_h_ = 0;
 	int moved_x_ = 0, moved_y_ = 0;  // The view's place the volumes were last set for ([+0xC648], [+0xC64C]).
 	Slot slots_[kSlots];
+	Slot specials_[kSpecials];
 	uint32_t type_until_[kTypes] = {};  // [+0xC7EC]
 	// The bells: the hour of the last half past rung ([+0xCB9D]) and of the last hour ([+0xCB9C]), the strikes left
 	// ([+0xCB94]) and the bell's channel ([+0xCB90]).

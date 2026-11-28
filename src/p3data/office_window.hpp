@@ -124,4 +124,37 @@ OperationBytes rent_operation(uint32_t player, uint32_t town, int level, int hou
 int business_share(const SaveGame& save, uint32_t town, uint32_t merchant, uint8_t type);
 OperationBytes business_share_operation(uint32_t merchant, uint32_t town, uint8_t type, int percent);
 
+// A business's figures (0x4D3B40, the record's method: its world record, a merchant's businesses of one type in a town,
+// and his office there; the business window's and the town view's warning signs', 0x59BAF0), the game's 0x28 bytes
+// up to [+0x1F]:
+struct BusinessInfo {
+	uint16_t workers = 0;  // [+0x0] the record's [+0x4].
+	uint16_t buildings = 0;  // [+0x2] the record's [+0xC].
+	uint8_t share = 0;  // [+0x4] its share of the jobs in % (the record's [+0x10] · 100 + 0.5; 0 at 0 or less, 100 from 1).
+	// [+0x5] how much of what it should make it makes, in %: the office's week's make of its wares ([+0xC4 + 4·w]) ·
+	// 100 against what its buildings should (by type, the record's [+0x0] and [+0xC]), the quotient's low byte at most
+	// 100 (a quotient over 255 wraps); 0 when one of the wares it uses has run out in the office.
+	uint8_t productivity = 0;
+	std::array<uint8_t, 2> makes{0xFF, 0xFF};  // [+0x6] the wares it makes (0xFF none).
+	std::array<uint32_t, 2> made{};  // [+0x8] the office's make of them, a week, in barrels or loads.
+	std::array<uint32_t, 2> needed{};  // [+0x10] the week's need of the wares it uses, in barrels or loads.
+	std::array<uint8_t, 2> uses{0xFF, 0xFF};  // [+0x18] the wares it uses (0xFF none).
+	std::array<uint8_t, 2> short_of{};  // [+0x1A] those the office has less of than it uses ([+0x4 + 4·w] < [+0x64 + 4·w]).
+	uint32_t cost = 0;  // [+0x1C] its week's cost: the buildings' upkeep by the town's [+0x2C6] and the wages.
+};
+BusinessInfo business_info(const SaveGame& save, uint32_t record, uint32_t office);
+
+// A warning sign over a business's building (the town view's, 0x59BAF0 each frame): the building's cell and the sign's
+// level, 255 · productivity / share (its colour, red at 0 to yellow).
+struct BusinessSign {
+	int x = 0;
+	int y = 0;
+	uint8_t level = 0;
+};
+// The town view's warning signs (0x59BAF0's first part) for the town shown: with the player's office there, each of
+// its businesses' records making less than its share (business_info), each building of the office's businesses' list
+// ([+0x2CE], the town's records by their [+0x4]) of the player's and of that type, in that order. False without an
+// office (the game then leaves the signs as they are, not even stepped: 0x59BC7E).
+bool business_signs(const SaveGame& save, uint32_t town, uint32_t player, std::vector<BusinessSign>& out);
+
 }  // namespace p3::data

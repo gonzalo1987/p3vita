@@ -13,6 +13,7 @@
 #include "p3data/mail.hpp"
 #include "p3data/mission_script.hpp"
 #include "p3data/missions.hpp"
+#include "p3data/office_window.hpp"
 #include "p3data/player_actions.hpp"
 #include "p3data/sailing.hpp"
 #include "p3data/ship_list_window.hpp"
@@ -196,6 +197,84 @@ int private_convoy(SaveGame& save) {
 bool convoy_attack(SaveGame& save) {
 	return private_convoy(save) >= 0 && pirate_attack(save);
 }
+
+// sea-target: the player's first ship (the sea map's chosen one: his lowest), docked out of a convoy, ordered to sail
+// to the last town (or the first; the operation 0x00, run at the first tick); then follow_sea_target. -1 if it can't.
+int sea_target_ship = -1;
+
+bool sea_target(SaveGame& save) {
+	int ship = -1;
+	for (size_t i = 0; i < save.ships.size() && ship < 0; ++i) {
+		const SavedShip& s = save.ships[i];
+		if (s.in_use() && s.status() != kShipSunk && s.owner() == save.player) {
+			ship = int(i);
+		}
+	}
+	if (ship < 0 || !save.ships[size_t(ship)].docked() || save.ships[size_t(ship)].convoy() < save.convoy_count() ||
+		save.ships[size_t(ship)].town() >= save.towns.size()) {
+		return false;
+	}
+	const uint8_t town = save.ships[size_t(ship)].town();
+	const uint32_t target = town + 1u == save.towns.size() ? 0u : uint32_t(save.towns.size() - 1);
+	const uint32_t fields[5] = {0x00, uint32_t(ship), target, 0, 0};
+	std::vector<uint8_t> op(sizeof(fields));
+	std::memcpy(op.data(), fields, sizeof(fields));
+	save.queued_operations.push_back(op);
+	sea_target_ship = ship;
+	return true;
+}
+
+}  // namespace
+
+// Once that ship sails (0xF) half a day out of its port, the ship menu's «Pirate» for it (the operation 0x0D with 1,
+// queued as the button does): the computer's ships that sail by then come into its sight (0x50DC50) and the sea map
+// lets it take one as its target. Then the ships in its sight are printed whenever they change (their place on the sea
+// map, for the steps' taps).
+bool follow_sea_target(SaveGame& save) {
+	static uint32_t sailing_since = 0;
+	static uint32_t queued_at = 0;
+	static uint64_t seen = ~uint64_t(0);
+	if (sea_target_ship < 0 || size_t(sea_target_ship) >= save.ships.size()) {
+		return false;
+	}
+	const ShipMemory& s = save.ships[size_t(sea_target_ship)].memory;
+	const uint32_t now = save.globals.u32(global::kWorldTick);
+	if (s.u16(0x134) != 0xF) {
+		sailing_since = 0;
+		return s.u16(0x134) < 0x11;
+	}
+	if (sailing_since == 0) {
+		sailing_since = now;
+	}
+	if (s.u8(0x15C) == 0) {
+		if (now - sailing_since >= 0x80 && queued_at != now) {
+			queued_at = now;  // Once a tick: the queue runs after the next one.
+			const OperationBytes op = pirate_operation(uint32_t(sea_target_ship), true);
+			save.queued_operations.push_back(std::vector<uint8_t>(op.begin(), op.end()));
+		}
+		return true;
+	}
+	const uint64_t places = s.u32(0x50) | uint64_t(s.u16(0x3A)) << 32;
+	if (places != seen) {
+		seen = places;
+		std::printf("sea-target: tick %u, ship %d at (%d, %d), in sight", unsigned(now), sea_target_ship,
+			int(s.s16(0x1E)), int(s.s16(0x22)));
+		for (const size_t o : {size_t(0x50), size_t(0x52)}) {
+			const uint16_t b = s.u16(o);
+			if (b < save.ships.size()) {
+				const ShipMemory& t = save.ships[b].memory;
+				std::printf(" %u (%d, %d) state %#x", unsigned(b), int(t.s16(0x1E)), int(t.s16(0x22)),
+					unsigned(t.u16(0x134)));
+			} else {
+				std::printf(" none");
+			}
+		}
+		std::printf("; target %#x\n", unsigned(s.u16(0x3A)));
+	}
+	return true;
+}
+
+namespace {
 
 // The private convoy of private_convoy, its two ships carrying wares bought at different prices (their averages
 // [+0xB4]), some of them in the player's office in their town too (its averages [+0x3B8]): the trade window's convoy
@@ -1175,6 +1254,40 @@ bool demolish_first(SaveGame& save) {
 	return false;
 }
 
+// The debug state `business-short`: the player's businesses in his home town (his office's world records, [+0x2CC])
+// short of what they use: every other one's wares used gone from the office (its productivity 0: a red sign), the
+// others' share of the jobs at 100 % (a sign coloured by what they make, if under it). Each one's figures on stdout.
+bool businesses_short(SaveGame& save) {
+	if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+		return false;
+	}
+	const uint8_t home = save.merchants[size_t(save.player)].memory.u8(0x19);
+	const int office = home < save.towns.size() ? tick::facilities_detail::fn_5308a0(save, uint32_t(save.player), home) : -1;
+	if (office < 0) {
+		return false;
+	}
+	auto& om = save.offices[size_t(office)].memory;
+	const uint32_t count = std::min<uint32_t>(save.globals.u16(0x6DE4A6), uint32_t(save.world_records.size()));
+	int k = 0;
+	for (uint32_t r = om.u16(0x2CC); r < count; r = save.world_records[r].u16(8), ++k) {
+		const BusinessInfo before = business_info(save, r, uint32_t(office));
+		if (k % 2 == 0) {
+			for (const uint8_t w : before.uses) {
+				if (w < 0x18) {
+					om.s32(4 + 4 * uint32_t(w)) = 0;
+				}
+			}
+		} else {
+			save.world_records[r].f32(0x10) = 1.0f;
+		}
+		const BusinessInfo after = business_info(save, r, uint32_t(office));
+		std::printf("business-short: town %u record %u type 0x%02X buildings %u share %u%% productivity %u%% -> %u%% %u%%\n",
+			unsigned(home), unsigned(r), unsigned(save.world_records[r].u8(6)), unsigned(after.buildings),
+			unsigned(before.share), unsigned(before.productivity), unsigned(after.share), unsigned(after.productivity));
+	}
+	return k > 0;
+}
+
 // The debug state `fire`: a town fire in the player's home town (the event 0x1D the operation 0x7D makes, 0x5366A0,
 // a tick on) at the cell of its first house (types 0x15..0x1D) of the town's buildings [0x764] or its offices' lists,
 // to burn 4 buildings (it spreads to the nearest flammable one each 64 ticks, 0x4E9564).
@@ -1228,6 +1341,14 @@ const char kDebugStatesHelp[] =
 	"              candidate: 0x4EC694 needs the merchant's [+0x37])\n"
 	"  siege       a siege of the player's home town now (mercenaries; the town gate's pages)\n"
 	"  siege-prince  the same by the prince's army\n"
+	"  siege-camp  the same arrived at its camp before the gate (its scene in the town view)\n"
+	"  siege-guards  the same with the town's soldiers on duty (the defenders on its walls)\n"
+	"  siege-ransom  siege-camp collecting the ransom, 40 ticks before the town pays\n"
+	"  siege-engines  siege-camp with 3 trebuchets, their troops' fraction at 0x4000 (smoke and fire)\n"
+	"  siege-target  siege-camp with its target's life at 0x3000 (its smoke and fire; a town with towers: 5.pat)\n"
+	"  siege-retreat  siege-camp giving up with its troops (as when the defenders are three times its strength):\n"
+	"              it goes back by the road's start (each soldier off the map one less of its\n"
+	"              kind's troops, given back to the engine as the game's view: 0x55F5C4)\n"
 	"  prince-loan  goods the prince of his home asked him for, accepted, in his office\n"
 	"              there (the town gate's «Loan»)\n"
 	"  order-client  a town hall order the player took in his first docked ship's town (10\n"
@@ -1250,6 +1371,9 @@ const char kDebugStatesHelp[] =
 	"  convoy-attack  as pirate-attack, the player's first ship guiding a private\n"
 	"              convoy with another of his ships in its port (the battle's ship\n"
 	"              menu, «show convoy»)\n"
+	"  sea-target  the player's first ship sails and, half a day out, turns pirate\n"
+	"              (0x0D): the ships in its sight (printed) can be its target on\n"
+	"              the sea map (0x0E)\n"
 	"  town-attack  an AI raider attacks Lübeck at the next tick, the player's first\n"
 	"              ship its guard ship: a town battle against the player\n"
 	"  town-events  Lübeck with the eight event symbols of the town view, and towns\n"
@@ -1268,12 +1392,16 @@ const char kDebugStatesHelp[] =
 	"  snow        every town's weather [0x9C4] snowing (4) and its season 3: its snow\n"
 	"  fog         every town's weather [0x9C4] foggy (1): the living town's fog\n"
 	"  plague      every town with the plague ([0x2C8] | 8): its dark tint, its rats\n"
+	"  event-notice  the player's letters' «Event notification: play» on ([+0x3B]): the sea\n"
+	"              map's alarm when a ship or a storm comes in sight of one of his ships\n"
 	"  frozen-port  every town's port frozen ([0x2C8] | 0x4000000) and its season 5: the\n"
 	"              living town's ice floes (only to look at them, until it changes)\n"
 	"  streets     every town paves 16 of its planned streets (0x4FB580, as a street built by\n"
 	"              its mayor, 0x5244F0): the cells 0x81 the town view draws as roads' edges\n"
 	"  fire        a town fire in the player's home town (the event 0x1D, 0x4E9564, a tick on)\n"
 	"              from its first house, to burn 4 buildings: the cell on stdout\n"
+	"  business-short  the player's businesses in his home town short: every other one's wares used\n"
+	"              gone, the others' share of jobs at 100 % (the town view's warning signs)\n"
 	"  demolish    the player's first building in his home town demolished (the operation 0x26\n"
 	"              queued, 0x53CF50, run at the next tick: the view's 0x599040): its cell on stdout\n"
 	"  tavern-captain  a free captain in the tavern of the player's first ship's town\n"
@@ -1503,6 +1631,11 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 				error = "the player's first ship isn't in a town with another of his ships, or the save has no events";
 				return false;
 			}
+		} else if (state == "sea-target") {
+			if (!sea_target(save)) {
+				error = "the player's first ship isn't docked out of a convoy";
+				return false;
+			}
 		} else if (state == "town-attack") {
 			if (!town_attack(save)) {
 				error = "the player has no ship, or no AI ship sails alone";
@@ -1618,7 +1751,8 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			if (m.u8(0x37) == 0) {
 				m.u8(0x37) = 1;  // (0x4EC694 needs it.)
 			}
-		} else if (state == "siege" || state == "siege-prince") {
+		} else if (state == "siege" || state == "siege-prince" || state == "siege-camp" || state == "siege-guards" ||
+			state == "siege-ransom" || state == "siege-engines" || state == "siege-target" || state == "siege-retreat") {
 			// A siege of the player's home town now (the operation 0x8E: 0x633AF0 with the kind 0, r 0x40, no request
 			// letters): its army made and set up; siege-prince the prince's army (its [+0x61C]). The town gate's pages.
 			const uint32_t home = m.u8(0x19);
@@ -1632,6 +1766,58 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			}
 			if (state == "siege-prince") {
 				save.siege_extras[home].army->u8(0x61C) = 1;
+			}
+			if (state == "siege-camp" || state == "siege-guards" || state == "siege-ransom" ||
+				state == "siege-engines" || state == "siege-target" || state == "siege-retreat") {
+				// Arrived at its camp before the gate (its arrival's countdown [+0x42] at 0, no groups to come [+0x6F]):
+				// the scene built attacking (the living town's siege, part 9).
+				save.siege_extras[home].army->u16(0x42) = 0;
+				save.siege_extras[home].army->u8(0x6F) = 0xFF;
+			}
+			if (state == "siege-guards") {
+				// And the town's soldiers on duty (its [0x998..0x99B]: the watch, the bowmen, the crossbowmen, the
+				// musketeers; the army's copies [+0x232 + 4·k] too, as its tick makes them): the defenders in the view.
+				static const uint8_t kGuards[4] = {6, 8, 6, 4};
+				for (uint32_t k = 0; k < 4; ++k) {
+					save.towns[home].memory.u8(0x998 + k) = kGuards[k];
+					save.siege_extras[home].army->u16(0x232 + 4 * k) = kGuards[k];
+				}
+			}
+			if (state == "siege-retreat") {
+				// Giving up with its troops, as its battle sets it when the defenders are more than three times its
+				// strength (0x6299A7..: [+0x78] 1, the town's [0x2C8] bit 0x10 off, the retreat's countdown [+0x3A] twice
+				// [+0x6A]): it goes back by the road's start.
+				// The town without soldiers on duty (its [0x998..0x99B] and the army's copies 0), so that the army keeps
+				// its troops on its way.
+				auto& a = *save.siege_extras[home].army;
+				a.u8(0x78) = 1;
+				save.towns[home].memory.u32(0x2C8) &= ~0x10u;
+				// Its countdown 0x40 ticks above its half ([+0x6A]: there the field turns from the retreat's point to the
+				// road's start), so that its soldiers, still on their way, go off the map by the road's start.
+				a.u16(0x3A) = uint16_t(a.u16(0x6A) + 0x40);
+				for (uint32_t k = 0; k < 4; ++k) {
+					save.towns[home].memory.u8(0x998 + k) = 0;
+					a.u16(0x232 + 4 * k) = 0;
+				}
+			}
+			if (state == "siege-engines") {
+				// And 3 trebuchets (the army's troops of the kind 4, [+0x22C] in 16.16: their count the high word), the
+				// fraction 0x4000: the view's nearest the gate at that life (0x6297BE), smoking and burning.
+				save.siege_extras[home].army->u32(0x22C) = 0x00034000;
+			}
+			if (state == "siege-target") {
+				// And its target (the tower [+0x6C] of its list [+0x250]) at that life ([+0x240]): its smoke and fire in
+				// the view (0x6322FB..).
+				save.siege_extras[home].army->u16(0x240) = 0x3000;
+			}
+			if (state == "siege-ransom") {
+				// And collecting the ransom ([+0x79]; only ever with [+0x78], 0x629939 / 0x629BE0: the gate open to it),
+				// its countdown [+0x3C] 40 ticks before its half (the town pays there, 0x62898E; then its soldiers come
+				// back by the retreat's point, 0x628AAF, and it leaves).
+				auto& a = *save.siege_extras[home].army;
+				a.u8(0x78) = 1;
+				a.u8(0x79) = 1;
+				a.u16(0x3C) = uint16_t((a.u16(0x68) >> 1) + 40);
 			}
 		} else if (state == "prince-loan") {
 			// The prince of the player's home town asked him for goods (timber 2, grain 3, tools 4, pitch 1, beer 5) and he
@@ -1734,9 +1920,20 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			for (auto& town : save.towns) {
 				town.memory.u32(0x2C8) |= 8u;
 			}
+		} else if (state == "event-notice") {
+			if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+				error = "no player";
+				return false;
+			}
+			save.merchants[size_t(save.player)].memory.u8(0x3B) = 1;
 		} else if (state == "demolish") {
 			if (!demolish_first(save)) {
 				error = "the player has no building in his home town";
+				return false;
+			}
+		} else if (state == "business-short") {
+			if (!businesses_short(save)) {
+				error = "the player has no business in his home town";
 				return false;
 			}
 		} else if (state == "fire") {

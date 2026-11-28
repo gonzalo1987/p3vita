@@ -306,8 +306,9 @@ void fn_52d7d0(SaveGame& save, int object) {
 		}
 	}
 	// Después quita de su lista (SaveGame::world_object_lists; [+0x28] y el
-	// u16 [+0x1C] bajan 1, y avisa a la interfaz con 0x5C7810, que no se
-	// traduce) los encargos con el tick de caducidad [+0xC] < tick del mundo
+	// u16 [+0x1C] bajan 1, y avisa a la interfaz con 0x5C7810: @skip 0x5C7810
+	// the world objects' window, if it shows, rebuilds its list and is redrawn;
+	// nothing of the world) los encargos con el tick de caducidad [+0xC] < tick del mundo
 	// o sin nada que entregar ([+0x4] == 0). Las llena la llegada de una
 	// expedición (0x52C6C0, events_rare.cpp); vacías en las 12 partidas.
 	std::vector<GameMemory<0x10>>& list = save.world_object_lists[size_t(object)];

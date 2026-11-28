@@ -56,10 +56,17 @@ int32_t with_fraction(int32_t fixed, uint16_t value) {
 constexpr uint16_t kNoticeRoute = 0x0008;  // Cambia el viaje: zarpa, llega a una ciudad, se queda en el mar...
 constexpr uint16_t kNoticeStatus = 0x0020;  // Cambio de estado: zarpa, atraca, deja de esperar...
 constexpr uint16_t kNoticeSpeed = 0x0080;  // Cambia la velocidad que se muestra ([+0x30]).
+constexpr uint16_t kNoticeHull = 0x0100;  // Cambia el casco [+0x18].
 constexpr uint16_t kNoticeReadiness = 0x0200;  // Cambia el byte alto del descanso [+0x3E].
 constexpr uint16_t kNoticeOrder = 0x0800;  // Nueva orden de zarpar (0x517770).
 constexpr uint16_t kNoticeEntering = 0x1000;  // Empieza a entrar en el puerto.
 constexpr uint16_t kNoticeMoved = 0x2000;  // Cambia la parte entera de la posición.
+
+// Estados del barco que solo trata 0x506720 (los demás, en savegame.hpp).
+constexpr uint16_t kShipGuard = 0x08;  // En puerto: el barco de guardia de una ciudad (la operación 0x44).
+constexpr uint16_t kShipHeldInConvoy = 0x09;  // En puerto: parado, como los barcos de un convoy en el estado 9.
+constexpr uint16_t kShipBackToDocked = 0x0A;  // En puerto: vuelve al estado 0 (0x5067C7).
+constexpr uint16_t kShipAtAuction = 0x0C;  // En puerto: en subasta (el evento 0x0A); 0x506720 no hace nada.
 
 // Contadores u16 del objeto de los barcos (0x6DD7A0) que 0x506720 pone a 0
 // al empezar y cuenta en cada tick: barcos del jugador en la lista de puerto
@@ -492,6 +499,7 @@ void Sailing::begin_tick() {
 void Sailing::update_ships() {
 	GlobalMemory& g = save_.globals;
 	attack_head_ = 0xFFFF;  // The local the game never initializes (the oracle's ATTACK_HEAD).
+	last_ship_ = 0xFFFF;  // esi: the tick when no ship is in port (0x506BFF); else the first in port.
 	g.u16(kPlayerShipsInPort) = 0;
 	g.u16(kPlayerShipsAtSea) = 0;
 	g.u16(kPlayerConvoysInPort) = 0;
@@ -527,18 +535,28 @@ void Sailing::rest(SavedShip& ship) const {
 	}
 }
 
-// Lista de barcos en puerto (primera mitad de 0x506720, tabla 0x507CB0). Se
-// reproducen los estados 1, 2, 3 y el 0 de los jugadores humanos; el 0 de la
-// IA (0x5067D0 → 0x518B80), el 4 (0x506A19) y el 5 (0x506B6A) los traduce
-// town_tick/ship_ai.cpp. Los estados 6 a 0x11 tienen otros manejadores (el
-// 0x11, 0x506AF2; los que no tienen, 0x507FB0, que borra el barco) que no
-// se reproducen.
+// Lista de barcos en puerto (primera mitad de 0x506720, tabla 0x507CB0, con el
+// estado por la tabla de bytes 0x507CDC). Los estados 1, 2, 3 y el 0 de los
+// jugadores humanos, aquí; el 0 de la IA (0x5067D0 → 0x518B80), el 4 (0x506A19)
+// y el 5 (0x506B6A), en town_tick/ship_ai.cpp; el 0x11 (0x506AF2), con los
+// piratas (battle/pirates.cpp). Los demás, con la IA (set_ai): el 8 y el 9
+// (0x506B8E, slow_down), el 0xA (0x5067C7: pasa al 0 y sigue como él), el 0xC
+// (0x5069E2: nada; un barco en subasta) y los que no tienen manejador (6, 7,
+// 0xB, 0xD a 0x10 y más de 0x11: 0x506BE5, el barco se borra con 0x507FB0).
 void Sailing::update_docked() {
 	uint16_t* link = &save_.docked_head();
 	while (*link < save_.ships.size()) {
 		const uint16_t index = *link;
 		SavedShip& ship = save_.ships[index];
+		last_ship_ = index;  // esi (0x5067A4)
 		switch (ship.status()) {
+		case kShipBackToDocked:
+			// Estado 0xA (0x5067C7): pasa al 0 y sigue por su manejador.
+			if (!ai_) {
+				break;
+			}
+			ship.status() = kShipDocked;
+			[[fallthrough]];
 		case kShipDocked:
 			// Estado 0 (0x5067D0): descansa y, si es de la IA, decide qué hacer
 			// (0x518B80, src/p3data/town_tick/ship_ai.cpp).
@@ -549,6 +567,14 @@ void Sailing::update_docked() {
 				continue;
 			}
 			break;
+		case kShipGuard:
+		case kShipHeldInConvoy:
+			if (ai_) {
+				slow_down(ship);
+			}
+			break;
+		case kShipAtAuction:
+			break;  // 0x5069E2: nada.
 		case kShipToShipyard:
 			// Estado 4 (0x506A19): pasa a la lista de reparación de su ciudad.
 			if (!ai_) {
@@ -585,8 +611,37 @@ void Sailing::update_docked() {
 				continue;
 			}
 			break;
+		default:
+			// Sin manejador (0x506BE5): el barco se borra (0x507FB0, que lo saca de
+			// esta lista: *link ya es el siguiente).
+			if (ai_) {
+				fn_507fb0(index);
+				continue;
+			}
+			break;
 		}
 		link = &ship.next_in_list();
+	}
+}
+
+// Estados 8 (el barco de guardia de una ciudad, la operación 0x44) y 9 (un
+// barco parado, como los de un convoy en el estado 9: fn_503930), 0x506B8E:
+// [+0x138] cuenta hasta 0x20. En el primer tick, la velocidad que se muestra
+// pasa a la mitad de la del barco (antes, la escena del puerto 0x6135C0, que
+// es de la vista); al llegar a 0x20, a 0. No cuenta como barco del jugador en
+// puerto.
+void Sailing::slow_down(SavedShip& ship) {
+	const uint16_t timer = ship.timer();
+	if (timer >= 0x20) {
+		return;
+	}
+	ship.timer() = uint16_t(timer + 1);
+	if (timer == 0) {
+		ship.notices() |= kNoticeSpeed;
+		ship.speed() = int32_t(speed(ship) >> 1);
+	} else if (ship.timer() >= 0x20) {
+		ship.notices() |= kNoticeSpeed;
+		ship.speed() = 0;
 	}
 }
 
@@ -648,27 +703,47 @@ void Sailing::arriving(SavedShip& ship, uint16_t index) {
 	}
 }
 
-// Lista de barcos en el mar (segunda mitad de 0x506720, tabla 0x507CF0).
-// Solo se reproduce el estado 0x0F; los demás (0x0A, 0x0B y 0x16: hundido
-// por 0x5070CF; 0x11, 0x12 y los convoyes) no.
+// Lista de barcos en el mar (segunda mitad de 0x506720, tabla 0x507CF0, con el
+// estado − 0xA por la tabla de bytes 0x507D04): el estado 0x0F, navegando;
+// con los piratas (battle/pirates.cpp), el 0x11 (0x507022) y el 0x12
+// (0x507099); con la IA (set_ai), el 0xA, el 0xB y el 0x16 (0x5070CF: se
+// hunde, estado 0x11, y el juego vuelve a pasar por él en este tick) y los que
+// no tienen manejador (menos de 0xA, 0xC a 0xE, 0x10, 0x13 a 0x15 y más de
+// 0x16: 0x5070E5, el barco se borra con 0x507FB0).
 void Sailing::update_sailing() {
 	const bool every_32 = (save_.tick() & 0x1F) == 0;
 	uint16_t* link = &save_.sailing_head();
 	while (*link < save_.ships.size()) {
 		const uint16_t index = *link;
 		SavedShip& ship = save_.ships[index];
+		last_ship_ = index;  // esi (0x506C2D)
 		if (ship.status() != kShipSailing) {
+			const uint16_t status = ship.status();
 			// States 0x11 and 0x12 (0x507022, 0x507099), with the pirates
 			// (battle/pirates.cpp): the ship leaves the list (*link is the next).
-			if (pirates_ && (ship.status() == kShipSunk || ship.status() == kShipPirate)) {
-				if (ship.status() == kShipSunk) {
+			if (status == kShipSunk || status == kShipPirate) {
+				if (!pirates_) {
+					link = &ship.next_in_list();
+				} else if (status == kShipSunk) {
 					lost_at_sea(index, *link);
 				} else {
 					pirate_at_sea(index, *link);
 				}
 				continue;
 			}
-			link = &ship.next_in_list();
+			if (!ai_) {
+				link = &ship.next_in_list();
+				continue;
+			}
+			if (status == 0x0A || status == 0x0B || status == 0x16) {
+				// 0x5070CF: hundido; se queda en la lista y el juego vuelve a pasar
+				// por él como 0x11 (*link sigue siendo él).
+				ship.notices() |= kNoticeHull;
+				ship.status() = kShipSunk;
+				ship.health() = 0;
+				continue;
+			}
+			fn_507fb0(index);  // 0x5070E5: *link ya es el siguiente.
 			continue;
 		}
 		if (player(ship)) {
@@ -1047,8 +1122,9 @@ void Sailing::fn_507fb0(uint16_t index) {
 	free = index;
 }
 
-// Casco a cero (0x506CD6). Los barcos de la IA se borran después (0x507FB0),
-// lo que no se reproduce.
+// Casco a cero (0x506CD6): fuera de la lista, estado 0x11. Los barcos de un
+// comerciante de la IA se borran después (0x506D82 → 0x507FB0, con la IA:
+// set_ai); los de los piratas se quedan en el 0x11, fuera de las listas.
 void Sailing::sink(SavedShip& ship, uint16_t index, uint16_t& link) {
 	clear_route(ship);
 	unlink_x(index);
@@ -1092,6 +1168,10 @@ void Sailing::sink(SavedShip& ship, uint16_t index, uint16_t& link) {
 		// ship's name [+0x15E]).
 		if (human(ship)) {
 			send_ticker(save_, ship.owner(), 0x16, ship.memory.u16(0x15E));
+		} else if (ai_) {
+			events_.push_back({ShipEvent::Sunk, index, -1});
+			fn_507fb0(index);
+			return;
 		}
 	}
 	events_.push_back({ShipEvent::Sunk, index, -1});
@@ -1242,10 +1322,62 @@ bool Sailing::set_sail(int index, int town, int x, int y) {
 	}
 	SavedShip& ship = save_.ships[size_t(index)];
 	ship.target() = kNoIndex;
-	// En el astillero (6, en una lista de su ciudad) o en el estado 8, el
-	// juego hace antes otras cosas que no se reproducen.
-	if (ship.status() == 6 || ship.status() == 8) {
-		return false;
+	GlobalMemory& g = save_.globals;
+	if (ship.status() == 6) {
+		// En el astillero (0x5376B3): sale de él, si espera turno, y sigue como un barco atracado.
+		if (ship.town() >= save_.towns.size()) {
+			return false;
+		}
+		TownMemory& yard = save_.towns[ship.town()].memory;
+		const uint16_t convoys = g.u16(global::kShips + 0xF6);
+		if (ship.convoy() < convoys) {
+			// Su convoy, de la lista de los convoyes del astillero de la ciudad ([+0x820]) a la de todos, en el
+			// estado 0 (0x50AB50); si no está en ella, nada.
+			uint16_t* link = &yard.u16(0x820);
+			while (*link != ship.convoy()) {
+				if (*link >= convoys) {
+					return false;
+				}
+				link = &save_.convoys[*link].u16(0x8);
+			}
+			*link = save_.convoys[ship.convoy()].u16(0x8);
+			fn_50ab50(ship.convoy(), 0);
+		} else {
+			// El barco, de la lista de los que esperan turno ([+0x81E]; los que reparan, [+0x81C], no salen) a la
+			// de los atracados, en el estado 0.
+			const uint16_t ships = g.u16(global::kShipCount);
+			uint16_t* link = &yard.u16(0x81E);
+			while (*link != index) {
+				if (*link >= ships) {
+					return false;
+				}
+				link = &save_.ships[*link].next_in_list();
+			}
+			*link = ship.next_in_list();
+			ship.next_in_list() = kNoIndex;
+			ship.timer() = 0;
+			ship.status() = kShipDocked;
+			ship.notices() |= kNoticeStatus;
+			ship.next_in_list() = save_.docked_head();
+			save_.docked_head() = uint16_t(index);
+		}
+	} else if (ship.status() == kShipGuard) {
+		// De guardia (0x5377FD): hacia su propia ciudad, vuelve a entrar en el puerto (estado 3) y deja la guardia;
+		// a otra, deja la guardia si es el de su ciudad y sale (estado 2).
+		if (uint32_t(town) == ship.town()) {
+			ship.status() = kShipArriving;
+			if (ship.town() < save_.towns.size()) {
+				save_.towns[ship.town()].memory.u16(0x994) = kNoIndex;
+			}
+			return true;
+		}
+		if (ship.town() < save_.towns.size()) {
+			uint16_t& guard = save_.towns[ship.town()].memory.u16(0x994);
+			if (guard == index) {
+				guard = kNoIndex;
+			}
+		}
+		ship.status() = kShipLeaving;
 	}
 	ship.orders() &= 0xFC;
 	// 0x517770: aviso de la nueva orden, también en el convoy ([+0x18]).
@@ -1363,6 +1495,23 @@ bool Sailing::set_sail(int index, int town, int x, int y) {
 		tick::ship_ai_detail::fn_501be0(save_, ship.convoy());
 	}
 	return true;
+}
+
+void Sailing::fn_50ab50(uint16_t convoy, uint16_t state) {
+	GlobalMemory& g = save_.globals;
+	GameMemory<0x3C>& c = save_.convoys[convoy];
+	c.u16(0x8) = g.u16(global::kShips + 0xEC);
+	g.u16(global::kShips + 0xEC) = convoy;
+	c.u16(0x12) = state;
+	c.u16(0x16) = 0;
+	const uint16_t ships = g.u16(global::kShipCount);
+	for (uint16_t i = c.u16(0xA); i < ships;) {
+		SavedShip& ship = save_.ships[i];
+		i = ship.next_in_list();
+		ship.notices() |= kNoticeStatus;
+		ship.status() = state;
+		ship.timer() = 0;
+	}
 }
 
 }  // namespace p3::data

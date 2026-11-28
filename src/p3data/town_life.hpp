@@ -16,7 +16,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "p3data/lcr.hpp"
@@ -190,7 +192,8 @@ struct Creature {
 	// 7 an animal, 8 a bird, 9 a fish, 10 the fisherman (his path of the tag 4 in `road`), 11 a figure moved from outside,
 	// 12 a ship figure's pennant, 13 an effect on the water (class 0x12 of the water list: a wave 0x50, an ice floe 0xC7),
 	// 14 a snowflake, 15 a raindrop, 16 a fog bank, 17 an effect among the strips (class 0x12 not of the water list:
-	// the smoke 0x24)
+	// the smoke 0x24), 18 .. 23 the siege's (a soldier, an engine, an effect, a projectile, a splinter, a gate), 24 a
+	// warning sign (class 0x22)
 	uint8_t corner = 0xFF;  // [+0x6B]: 0xFF to be worked out, 0 none, 1 and 2 the corner's halves
 	bool entered = false;  // [+0x6C]: coming in, it reached the town (it walks free at the next point)
 	bool flee = false;  // [+0x6D]: hurrying from a siege (not yet)
@@ -236,6 +239,88 @@ struct Creature {
 	int32_t move_x = 0;  // An effect's [+0x40], [+0x44]: its motion, 16.16 a ms (0x57AA36).
 	int32_t move_y = 0;
 	std::vector<TownCell2> cells;  // The cells its strips stand on (0x593540): what it blocks, where each is drawn.
+	// A siege's creature (part 9): the number 0x590610 made it with; a soldier's ([+0x59] the town's, [+0x5A], [+0x5B]
+	// its gate, [+0x60], [+0x64] the effect it carries, [+0x6C], [+0x6E] its cell, [+0x7A], [+0x7B] its look's kind: 0
+	// the army's, 1 the town's, 2 a sack; [+0x80] how near it stops, [+0x82], [+0x84] its place's offset, [+0x86] its
+	// pace, [+0x88], [+0x89] a patrol and which, [+0x8C] its foe, [+0x90] its look's index).
+	uint32_t number = 0;
+	bool town_side = false;
+	uint8_t s5a = 0;
+	uint8_t gate = 0;
+	uint8_t s60 = 0;
+	uint16_t carried = 0;
+	uint16_t cell_x = 0;
+	uint16_t cell_y = 0;
+	uint8_t s7a = 0;
+	uint8_t look_kind = 0;
+	uint16_t near = 0;
+	int16_t off_x = 0;
+	int16_t off_y = 0;
+	uint8_t pace = 0x80;
+	bool patrol = false;
+	uint8_t patrol_k = 0;
+	uint16_t foe = 0;
+	uint8_t look_index = 0;
+	uint16_t ammo = 0;  // A trebuchet's or the ram's [+0x2E]: its life (the army's tick caps it, 0x6297BE).
+	uint8_t state = 0;  // A trebuchet's, the ram's or the gate's [+0x2C]: wrecked.
+	// The ram's [+0x30], a trebuchet's [+0x60]: the milliseconds of its way still to catch up (the army's [+0x58C] as
+	// the scene was built while it arrived), hidden while it does.
+	uint32_t until = 0;
+	// A trebuchet's way (0x564AC0): [+0x3C] its phase (0 on its road in, 1 to its place, 2 standing there, 3 back along
+	// its road, 4 back to its road), [+0x3D] its road's point, [+0x3E] the way it turns to, its goal in goal_x and
+	// goal_y ([+0x40], [+0x42]: the town's pixels), its place's cell ([+0x46], [+0x47]), where it left its road
+	// ([+0x48], [+0x4A]), [+0x6A] catching up, [+0x6C] its next puff of smoke (the view's clock), [+0x74] its fire (an
+	// effect). Its road in `road` ([+0x44]), its step's milliseconds in done and total ([+0x4C], [+0x4E]), its cell in
+	// cell_x and cell_y ([+0x50], [+0x54]), its aim in aim_target, aim_code, aim_x, aim_y ([+0x58], [+0x5C], [+0x66],
+	// [+0x68]), the frames it holds in `hold` ([+0x64]).
+	uint8_t phase = 0;
+	uint8_t road_point = 0;
+	uint8_t heading = 0;
+	uint8_t stand_x = 0;
+	uint8_t stand_y = 0;
+	uint16_t back_x = 0;
+	uint16_t back_y = 0;
+	bool catching = false;
+	uint32_t smoke_due = 0xFFFFFFFF;
+	uint16_t fire = 0;
+	// A gate of the town in a siege (class 0x19, mode 23): [+0x2E] the attacked one, [+0x2F] its road in (the tag 1
+	// road passing within 5 of it, else 0), [+0x30] its break begun (its look's frames quartered); `frame_shift` its own
+	// frames' time quartered (with fix_game_bugs()); its strips put 11 pixels lower (the gates facing in) or higher (out)
+	// than it is drawn (`strip_dy`, 0x57D663).
+	bool gate_attacked = false;
+	uint8_t gate_road = 0;
+	bool gate_broke = false;
+	uint8_t frame_shift = 0;
+	int8_t strip_dy = 0;
+	bool s70 = false;  // A soldier's [+0x70]: a step begun from its cell (its grid's byte there taken as it goes).
+	int16_t aim_x = 0;  // A shooter's [+0x7C], [+0x7E]: the point it aims at (0x561520), [+0x78] its kind (+ 0x80).
+	int16_t aim_y = 0;
+	uint8_t aim_code = 0;
+	uint16_t aim_target = 0;  // [+0x74]: the creature it aims at (itself for a building or the gate).
+	uint8_t hold = 0;  // A shooter's [+0x89]: the frames it still holds before it shoots.
+	// A town's soldier on the walls (part 9): its gate's list (s5a [+0x5A] its steps from the gate, gate [+0x5B] which,
+	// s7a [+0x7A] the steps it means to stand at, s79 [+0x79] its way along the walls away from the gate, next_id
+	// [+0x5C] the next one in the list).
+	uint8_t s79 = 0;
+	uint16_t next_id = 0;
+	uint16_t climber = 0;  // A ladder soldier's [+0x88]: the army's swordsman it called up its ladder (0x571DA0).
+	bool dying = false;  // A soldier's [+0x58]: hit (dying or dead).
+	uint16_t dead_time = 0;  // A soldier's [+0x68]: lying dead, 0xFFFF down by 16 a ms of its pace (fading below 0x8000).
+	// A projectile's way: from (its [+0x38], [+0x3A]) to its aim (aim_x, aim_y: [+0x3C], [+0x3E]), its length
+	// ([+0x34]), how far it has gone ([+0x30], 16.16), its arc's height ([+0x2E]), its heights from and to ([+0x40],
+	// [+0x41]); its height now in `rise` ([+0x2D]: drawn that much higher).
+	int16_t from_x = 0;
+	int16_t from_y = 0;
+	uint16_t way_length = 1;
+	uint32_t way_done = 0;
+	uint8_t arc = 0;
+	uint8_t height_from = 0;
+	uint8_t height_to = 0;
+	// A warning sign (class 0x22, mode 24): [+0x29] its level, its colour's green (drawn 0xFFFF0000 | level << 8: red
+	// at 0, yellow at 255); [+0x28] its frame moved on and it not put again since (it goes at its next step). Its cell
+	// in cell_x, cell_y ([+0x20], [+0x24]), its next frame due in frame_due ([+0x2C]).
+	uint8_t level = 0xFF;
+	bool stepped = false;
 
 	int px() const { return int(x >> 16); }
 	int py() const { return int(y >> 16); }
@@ -244,11 +329,102 @@ struct Creature {
 	const LcrFrame* current() const;
 };
 
+// What the siege's view (part 9) reads of the world: the besieging army of the town shown (the engine's, read only:
+// what the game's view writes of it is the scene's own, TownLife's), the world's tick (*0x6DE4B4) and a tick's
+// milliseconds (*0x6DFBC4), the siege object's [+0x0] (the tick its last ransom was paid), and the town's building
+// records the view reads by the army's indexes (0x51F1F0: null past the town's [0x776]).
+// A warning sign wanted this frame (0x59BAF0 → 0x59BC90): a business's building at the cell (x, y), its tile's size in
+// cells (its [+0x2A] and [+0x2B]: cols up-left, rows up-right), the sign's level (business_signs).
+struct WarningSign {
+	int x = 0;
+	int y = 0;
+	int cols = 1;
+	int rows = 1;
+	uint8_t level = 0;
+};
+
+struct SiegeWorld {
+	bool present = false;  // the town shown has a besieging army (its siege object's [+0x8])
+	int town = -1;
+	SiegeArmyMemory army;
+	uint32_t tick = 0;
+	uint32_t ms_per_tick = 234;
+	uint32_t ransom_tick = 0;
+	// The town's soldiers on duty ([0x998..0x99B]: the watch, the bowmen, the crossbowmen, the musketeers): 0x6311E0
+	// reads the town's own, 0x631A50 the army's copies ([+0x232 + 4·k]).
+	std::array<uint8_t, 4> guards{};
+	// The town's walls' list ([0x768], each record's next below the records' count [0x776]) and their level (0x5252F0:
+	// a piece of the walls standing has [+0x2] = 0xFF less it).
+	uint16_t walls_head = 0xFFFF;
+	uint16_t record_count = 0;
+	uint8_t walls_level = 0xFF;
+	uint32_t pitch = 0;  // The town's pitch in store ([0x40]): its soldiers on the walls pour it (0x560970, 0x55E918).
+	const std::vector<BuildingRecord>* records = nullptr;
+	// The army's targets ([+0x250]: each entry's record's cell, its works and type).
+	struct Target {
+		int x = 0;
+		int y = 0;
+		uint8_t pending = 0;
+		uint8_t type = 0;
+	};
+	std::vector<Target> targets;
+	// The army's target ([+0x250]'s entry [+0x6C]: its record's cell; −1 none): what the view aims at.
+	int target_x = -1;
+	int target_y = -1;
+	const BuildingRecord* record(uint32_t i) const {
+		return records && i < records->size() ? &(*records)[i] : nullptr;
+	}
+};
+SiegeWorld siege_world(const SaveGame& save, size_t town, const SiegeArmyMemory* army = nullptr);
+
+// The siege's view of the army (the army's fields only the game's view writes, kept by offset as the game's: the
+// scene, 0x62C730; see town_life_siege.cpp): its creatures by number (0 none) where the game keeps pointers.
+using SiegeScene = GameMemory<0x650>;
+
 class TownLife {
 public:
 	// The citizens' looks by class (the LCR files of iso/lcr/files.lst in its order: the class's static array, e.g. the
-	// poor's *0x6E1770).
-	std::array<std::vector<const LcrAnim*>, 0x20> people;
+	// poor's *0x6E1770); the siege's (8..0xB the soldiers, 0x15 the trebuchet, 0x16 the ram, 0x17 the projectiles, 0x19
+	// the gate, 0x20 the ladder soldier, 0x22 the warning sign, 0x23 the prince, 0x24 his squire) too.
+	std::array<std::vector<const LcrAnim*>, 0x25> people;
+	// Every effect's look (class 0x12, *0x6E2E70 in the list's order with its number *0x6E2E74 and its size, the
+	// look's [+0x4]): what 0x57A150 picks from by an effect's number (the siege's tents 0x80, fire 0xB0, smoke 0x24...).
+	std::vector<const LcrAnim*> effect_looks;
+
+	// The siege's view (0x631A50, from the view's frame for the army of the town shown; `w.present` false: the scene
+	// taken away, 0x62F5A0): built the first time (0x62C730), its trebuchets and the target's smoke and fire.
+	void siege_frame(const SiegeWorld& w);
+	// What the game's view writes into the besieging army that the simulation reads too, given back to the engine (the
+	// user's choice, 2026-11-28: as the game with the besieged town on screen; the moments are the viewer's, whose
+	// creatures take a random of their own): each kind's soldiers gone off the map at the road's start in a retreat
+	// (0x55F5C4: its troops [+0x21E + 4·k] one less each, while any), the ammunition [+0x4] zeroed by a town's
+	// swordsman wrecking the ram (0x577E77) and the ransom's countdown [+0x3C] zeroed by the scene built while the army
+	// arrives (0x62C927). Taken after each frame (apply_siege_writes, below the class).
+	struct SiegeWrites {
+		std::array<uint16_t, 4> troops_off{};
+		bool ammo_zeroed = false;
+		bool ransom_zeroed = false;
+	};
+	SiegeWrites take_siege_writes() {
+		const SiegeWrites w = siege_writes_;
+		siege_writes_ = SiegeWrites();
+		return w;
+	}
+	// A point of the army's tick where the game runs its view's scene (SaveGame::siege_view_points; `w.army` the army as
+	// it was there).
+	void siege_point(uint32_t at, const SiegeWorld& w);
+	const SiegeScene& siege_scene() const { return scene_; }
+	// Whether a siege's soldier (mode 18) is drawn, its strips and shadow (@fn 0x55E070 the shadow, @fn 0x55E0E0 the
+	// strips: its class's +0x60 with nothing carried, [+0x64]); its strips drawn, a town's one on the walls 57 pixels up,
+	// the army's moved by their place's offset ([+0x82], [+0x84]): soldier_lift, soldier_shift; the army's shadow moved so
+	// too. @fn 0x55E250, @fn 0x55E430: a soldier's strips put (made, moved): on the walls ([+0x59]) its frame's 70 up and
+	// its place 13 lower, 57 up in all (soldier_lift).
+	bool soldier_shown(const Creature& c) const;
+	static int soldier_lift(const Creature& c) { return c.mode != 18 ? 0 : c.town_side ? 0x39 : -int(c.off_y); }
+	static int soldier_shift(const Creature& c) { return c.mode != 18 || c.town_side ? 0 : int(c.off_x); }
+	// The flow field's distance at a cell (0x62B9C0: spread until it reaches it, then its half; 0xFFFF without the
+	// field): what the army's soldiers walk down.
+	uint16_t siege_distance(int x, int y);
 	// The waves' looks (the effects of class 0x12 numbered 0x50) and the ice floes' (0xC7) by their size
 	// (LcrAnim::variant, 1..3).
 	std::array<const LcrAnim*, 4> wave_looks{};
@@ -280,6 +456,11 @@ public:
 
 	// A town shown (0x595CA0's first part): its walkers made again.
 	void start(const LifeMap& map, const LifeTown& town, uint32_t now);
+	// A battle's map shown (0x58A310, the town's battle map or a pirate nest's): the creatures gone, none made (no
+	// walkers, animals nor birds), the weather's tint reset (0x59B410). `town` a LifeTown of no town (its view's
+	// [+0xC324], the place | 0x80, past the towns: nobody, 40 fish, no carts, no weather (0x58F51B), no ice floes
+	// (0x58C873)); then each frame its own: the flames' smoke, a building's fall, the towers' pennants, the fish, the waves.
+	void start_battle(const LifeMap& map, const LifeTown& town, uint32_t now);
 	// The buildings changed (the town drawn again): the map and the destinations, the walkers kept.
 	void update_map(const LifeMap& map, const LifeTown& town) {
 		map_ = map;
@@ -321,10 +502,23 @@ public:
 		precip_count_ = 0;
 		fog_banks_.fill(0);
 		made_.clear();
+		doomed_.clear();
+		trebuchets_gone_ = 0;
 	}
 	// The weather's tint (0x58F4E0) and the fog banks ([view+0xC334]: 20 rows of 5 columns, their numbers; 0 none).
 	const WeatherTint& tint() const { return tint_; }
 	const std::array<uint16_t, 100>& fog_banks() const { return fog_banks_; }
+	// The siege view's sounds (the game's 0x595B00 on the town view, from its soldiers, engines, gate, projectiles,
+	// splinters and towers): each list's variants (the sound's, 0x443690: 0 without sound; unset, none), and the sounds
+	// asked since the last take_sounds(), a sample at a pixel of the town. The variant takes this view's rand() where
+	// the game takes the world's, in the game's order.
+	struct SoundRequest {
+		int x = 0;
+		int y = 0;
+		int sample = 0;
+	};
+	std::function<int(int list)> sound_variants;
+	std::vector<SoundRequest> take_sounds() { return std::exchange(sounds_, {}); }
 	// A fisherman's hut at work asks for its fisherman (0x59A420, from its step 0x555B00 with its cell's point, the
 	// town's pixels): if a path of the tag 4 still free starts within 304 pixels of it, one made on the nearest free
 	// path (0x569C20) and its number given; else 0.
@@ -347,6 +541,11 @@ public:
 		wind_dir_ = dir;
 		wind_strength_ = strength;
 	}
+
+	// The town view's warning signs (0x59BAF0's tail, each frame after the creatures' step and the weather: which ones by
+	// business_signs, each with its tile's size): each put at its building or kept there (0x59BC90, 0x57FF20), then
+	// every sign stepped (0x57FFB0). Not called without the player's office in the town (the game then leaves them).
+	void warning_signs(const std::vector<WarningSign>& signs);
 
 	// The viewer's own random (MSVC's rand(): the game's walkers use the CRT's, the simulation's).
 	uint32_t rand_state = 1;
@@ -385,6 +584,7 @@ private:
 	uint8_t wind_dir_ = 0;
 	uint8_t wind_strength_ = 0;
 	bool pennant_wave(Creature& c);
+	bool warning_sign_step(Creature& c);
 	// The waves (0x58C345..0x58C6B5): when the next is due ([view+0xC62C]) and the two counters that walk the map's
 	// 13 · 13 parts ([view+0xC630], [view+0xC631]); the frame's time unclamped ([view+0x414]).
 	uint32_t wave_due_ = 0;
@@ -401,9 +601,9 @@ private:
 	// 0x57EC12.. the wild animals'), each time a creature's frame is about to change, while within 200 pixels of the view.
 	int snow_mode_ = 0;
 	std::vector<Creature> made_;  // The footprints made during the creatures' step, added after it.
-	void footprint(uint8_t effect, int x, int y, uint8_t dir);
+	void footprint(uint8_t effect, int x, int y, uint8_t dir, bool on_walls = false);
 	bool near_view(const Creature& c) const;
-	void walker_footprints(const Creature& c);
+	void walker_footprints(const Creature& c, bool on_walls = false, int ox = 0, int oy = 0);
 	void animal_footprints(const Creature& c);
 	// The rain and snow (the view's [+0xC6F0..+0xC7CC]): the weather's kind ([view+0xC184]: 2 rain or snow, 1 the
 	// plague, 3 fog, 0 none), its tint and fog banks; the falling ones ([+0xC7BC]), the most ([+0xC7CC]: 50 with
@@ -412,6 +612,9 @@ private:
 	int weather_kind_ = 0;
 	WeatherTint tint_;
 	std::array<uint16_t, 100> fog_banks_{};
+	std::vector<SoundRequest> sounds_;
+	// A sound of the list at the town's pixel (x, y) when it has variants (0x443690), its variant by rand() (sounds_).
+	void sound(int list, int x, int y);
 	int precip_count_ = 0;
 	int precip_max_ = 0;
 	int precip_last_ = 0;
@@ -459,20 +662,165 @@ private:
 	bool perform(Creature& c);
 	bool spawn_child(bool visible_check);
 
+	// The siege (town_life_siege.cpp): the army's view fields (by offset, as the game's), the siege object's view part
+	// (its [+0xC..+0x100F]: the gates' lists, the town's soldiers) and what the scene has of the world; the flow field
+	// ([+0x59C]: a u16 a cell, 0 not reached, 0xFFFF barred) and its queue's nodes ([+0x5D8]: x, y, next).
+	SiegeScene scene_;
+	GameMemory<0x1024> siege_view_;
+	SiegeWorld siege_w_;
+	SiegeWrites siege_writes_;  // Since the last take_siege_writes (siege_w_.army has them already).
+	std::vector<uint16_t> flow_;
+	struct FlowNode {
+		uint16_t x = 0;
+		uint16_t y = 0;
+		uint16_t next = 0;
+	};
+	std::vector<FlowNode> flow_nodes_;
+	std::vector<uint8_t> siege_marks_;  // [+0x70]: a byte a cell (0x630CC0, 0x630D40)
+	const SiegeArmyMemory& army() const { return siege_w_.army; }
+	uint16_t flow_at(int x, int y) const;
+	bool flow_in(int x, int y) const { return map_.in(x, y); }
+	bool siege_walkable(int x, int y, bool groups);  // 0x62B410
+	void flow_reset();  // 0x62B830
+	void flow_target(int x, int y, bool groups);  // 0x62B860
+	void flow_seed(bool groups);  // 0x62BE90
+	void flow_push(int x, int y);  // 0x632A20
+	bool flow_pop(uint16_t& x, uint16_t& y);  // 0x632E90
+	void flow_expand();  // 0x633060 (0x62B9C0's loop)
+	void flow_bar(int x, int y);  // 0x62BD50
+	void flow_relax(int x, int y);  // 0x62C0A0
+	void siege_road(uint16_t& x, uint16_t& y);  // 0x62C630
+	void siege_tent_cells();  // 0x62C340
+	void siege_side_roads();  // 0x631730
+	bool siege_path_ahead(int x, int y, uint8_t dir);  // 0x631940
+	void siege_retreat_point();  // 0x630640
+	void siege_tents(bool shown);  // 0x62DD70
+	bool siege_cell_free(int x, int y, bool grass);  // 0x593580
+	bool siege_place_ok(int x, int y, bool sword, bool second);  // 0x62F290
+	void siege_ranks(int x, int y, bool all);  // 0x62D170
+	void siege_build();  // 0x62C730
+	void siege_take_away(bool all);  // 0x62F5A0
+	uint16_t siege_make(int cls, uint32_t number, int x, int y, uint8_t dir);  // 0x590610 on the cell's middle
+	uint16_t siege_effect(uint32_t number, int32_t x16, int32_t y16, uint8_t dir);  // 0x590610 (0x12) → 0x57A150
+	void siege_fade(uint16_t id, uint32_t delay, int32_t speed);  // 0x57AF40
+	Creature* creature(uint16_t id);
+	void siege_target_fire();  // 0x631A50's end: the target's smoke and fire
+	bool siege_attacking() const;  // [+0x3A] ≥ [+0x6A] or troops ([+0x21E])
+	bool soldier_step(Creature& c);  // the siege's soldiers (classes 8..0xB, 0x20, 0x23: mode 18)
+	bool soldier_walk(Creature& c, uint8_t mark, uint16_t lag, uint16_t near, bool f5, uint8_t f6);  // 0x55E8C0
+	bool soldier_downhill(Creature& c, int x, int y, uint16_t near, uint8_t mark, uint8_t f6, uint16_t lag);
+	bool soldier_may_enter(const Creature& c, int x, int y, uint8_t f6);  // 0x560850
+	void soldier_begin(Creature& c, int x, int y);  // 0x560750
+	bool patrol_step(Creature& c);  // 0x5790B0
+	uint8_t shooter_choice(Creature& c, bool close);  // 0x561520
+	uint8_t shooter_aim(Creature& c, bool near_shot);  // 0x560970
+	bool soldier_can_step(const Creature& c, int x, int y, uint8_t dir);  // 0x561330
+	uint8_t ladder_choice(Creature& c, bool close);  // 0x5719A0
+	uint16_t projectile_make(int32_t x16, int32_t y16, uint32_t number, uint8_t type);  // 0x576990
+	bool projectile_step(Creature& c);  // 0x576E80: mode 21
+	uint8_t shooter_fire(Creature& c, uint8_t f);  // the shooters' +0x64
+	void towers_fire();  // 0x62E970
+	void tower_shot(size_t i, int px, int py, int tx, int ty);  // 0x62EDB0
+	std::array<uint32_t, 64> tower_due_{};  // each target's [+0x4]: the view's clock when it may fire
+	bool engine_step(Creature& c);  // a trebuchet (0x15) or the ram (0x16): mode 19
+	// The trebuchet (class 0x15): its step (0x564AC0), its way to its goal (0x565E10) or to its road's next point
+	// (0x565D70), a place to stand by its road (0x565F50 with 0x5661D0), its aim (0x5663D0), how near the nearest of its
+	// aims is (0x5669D0), its frame's hold and shot (+0x50, 0x566E30), its sequence's end (0x566260), its four cells in
+	// the army's grid (0x630CC0 / 0x630D40 with 8); the splinters it throws when wrecked (class 0x13: 0x57B640,
+	// 0x57B8A0, mode 22).
+	bool trebuchet_step(Creature& c);
+	void engine_way(Creature& c, int px, int py);
+	void engine_road_way(Creature& c, int px, int py);
+	bool trebuchet_place(Creature& c, int x, int y, uint8_t dir);
+	bool trebuchet_ground(int x, int y) const;
+	uint8_t trebuchet_aim(Creature& c);
+	uint32_t trebuchet_reach(const Creature& c, int px, int py);
+	uint8_t trebuchet_frame(Creature& c, uint8_t f);
+	void trebuchet_sequence_end(Creature& c);
+	void engine_marks(int x, int y, uint8_t v, bool add);
+	void engine_smoke_fire(Creature& c);
+	// The ram (class 0x16): its step (0x5743A0), the gate two steps ahead (0x575730), its sequence's end (0x575810).
+	bool ram_step(Creature& c);
+	bool ram_at_gate(int x, int y, uint8_t dir) const;
+	void ram_sequence_end(Creature& c);
+	// The town's gates in a siege (class 0x19): made by the scene (0x630A80), started (0x57D380), stepped (0x57DC40);
+	// the attacked one's frame by its strength (the army's [+0x0]); a walker coming in by its road (0x57DCBA..).
+	void siege_gates();
+	uint16_t gate_make(uint32_t number, int x, int y, uint8_t dir);
+	bool gate_step(Creature& c);
+	uint8_t gate_breaking(Creature& c);
+	bool walker_coming(uint8_t road) const;
+	uint32_t look_ms(const Creature& c) const;  // its look's frames' time (a gate's quartered, 0x57DE32)
+	uint8_t gate_frame_shift_ = 0;  // The gates' look's frames' time quartered at each break (0x57DE32: for ever).
+	void splinter_make(int32_t x16, int32_t y16, uint8_t dir);
+	bool splinter_step(Creature& c);
+	// The army's grid (0x630C40: the cell's byte at least `v`; 0x630CC0 / 0x630D40 `v` added or taken), only while the
+	// army attacks.
+	bool army_mark_at(int x, int y, uint8_t v) const;
+	void army_mark(int x, int y, uint8_t v, bool add);
+	uint16_t army_gate_distance(int x, int y) const;  // 0x630760
+	uint16_t trebuchets_gone_ = 0;  // The trebuchets gone off the map (0x565A12 takes them off the army's [+0x22E]).
+	bool siege_effect_step(Creature& c);  // a siege's effect (class 0x12 among the strips): mode 20
+	// The town's soldiers (the defenders): its swordsmen round a cell (0x6307B0), its shooters along the walls from
+	// the gates (0x6311E0), the gates' lists linked again (0x631120 / 0x630DC0), the shooters out of the gates
+	// (0x631A50's middle), a soldier's place in its gate's list (0x5614E0), its step along the walls (0x560CB0), whether
+	// it shows (0x561140, 0x561280), a creature gone from the scene's lists (0x634D80 / 0x62DFB0).
+	bool siege_on() const;  // 0x633AE0: the town shown's army there and attacking
+	void town_swordsmen(int x, int y);  // 0x6307B0
+	void wall_shooters();  // 0x6311E0
+	// The town's soldiers on duty without the army attacking (its watch [0x998] about the town, its shooters
+	// [0x999..0x99B] on the walls): made when the town is shown (`periodic` false) or kept to their numbers each 1558 ms.
+	void town_guards(bool periodic);  // 0x5960E9.., 0x597BD6..
+	void town_peace_shooters(bool periodic);  // 0x59A6A0
+	bool guards_due_ = false;  // A town just shown: its soldiers made at the siege view's first frame (0x5960E9).
+	// A point within 50 pixels round the view (the game's test of what would be seen: 0x59A4F0, 0x596EE0, 0x59A6A0).
+	bool in_view_margin(int x, int y) const {
+		return x + 50 >= view_[0] && x <= view_[0] + view_[2] + 50 && y + 50 >= view_[1] && y <= view_[1] + view_[3] + 50;
+	}
+	void gates_relink();  // 0x631120
+	void gate_link(Creature& c, int x, int y, bool keep);  // 0x630DC0
+	void gates_out();  // 0x631A50 (0x631C93..0x6322FB)
+	void queue_place(uint16_t id, uint8_t v);  // 0x5614E0
+	bool wall_walk(Creature& c, int x, int y, uint8_t mark);  // 0x560CB0
+	bool wall_way(int x, int y, uint8_t dir) const;  // 0x561080
+	bool wall_clear(int x, int y) const;  // 0x561280
+	bool wall_shows(const Creature& c, bool screen) const;  // 0x561140 (the shooters' +0x60)
+	bool walls_near(const Creature& c, int x, int y) const;  // 0x55EB73..0x55EC4C
+	bool soldier_wander(Creature& c, uint8_t f, uint32_t walked, const TownCell2& cell, uint8_t mark);  // 0x55EEF9..
+	void siege_forget(const Creature& c);  // 0x634D80 / 0x62DFB0
+	void siege_hit(int px, int py);  // 0x62FB90: who a projectile's end kills
+	void sword_strike(Creature& c);  // 0x577CB0: a swordsman's blow's end
+	uint8_t sword_choice(Creature& c);  // 0x577FB0: the swordsman's +0x58
+	// The ladder's top: a ladder soldier calls the nearest free swordsman of the army up (0x571DA0) when a defender
+	// stands at the gate on its side (0x571ED0); the swordsman goes to it and climbs (0x579380); a defender there pours
+	// pitch (0x560970's, an effect carried at [+0x64]) that brings the climber down (0x561F60).
+	void ladder_call(Creature& c);  // 0x571DA0
+	bool ladder_defended(const Creature& c);  // 0x571ED0
+	uint8_t sword_to_ladder(Creature& c);  // 0x579380
+	void pitch_hit(const Creature& carrier);  // 0x561F60
+	std::vector<uint16_t> doomed_;  // Creatures taken away during the creatures' step, removed after it.
+
 	bool spawn_cell(bool inside, bool visible_check, bool no_grass, TownCell2& out);
 	bool cell_free(int x, int y, bool no_grass, uint16_t id) const;
 	bool cell_walkable(const Creature& c, int x, int y, bool land, bool creatures) const;
 	bool can_go(Creature& c, uint8_t dir, bool land, bool creatures) const;
+	void flee_road(Creature& c);  // 0x55C4A0
 	const Creature* walker_at(const Creature& c, int x, int y) const;
 	bool visible(const Creature& c) const;
 	void place(Creature& c);
 	uint8_t anim_start(Creature& c, uint8_t request);
 	uint8_t anim_step(Creature& c, uint8_t* counter = nullptr);
 	void sequence_end(Creature& c);
+	void soldier_sequence_end(Creature& c);  // 0x55FFC0, 0x571350
 	void choose_goal(Creature& c);
 	uint8_t wish_dir(Creature& c) const;
 	void begin_step(Creature& c, int cx, int cy);
 	bool walk(Creature& c);
 };
+
+// The view's writes into the besieging army of `town` (TownLife::take_siege_writes) put in the engine's
+// (SaveGame::siege_extras[town].army): the troops of each kind one less as many times, while any; the ammunition and
+// the ransom's countdown zeroed. Nothing without an army there.
+void apply_siege_writes(SaveGame& save, size_t town, const TownLife::SiegeWrites& w);
 
 }  // namespace p3::data

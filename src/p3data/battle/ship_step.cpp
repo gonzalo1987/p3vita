@@ -340,7 +340,11 @@ void Sailing::fn_61f1bf(size_t e) {
 	BattleGraph& g = save_.battles;
 	const size_t b = scene_battle(e);
 	if (g.get<uint8_t>(e, 0x14A) == 0) {
-		battle_sound(b);  // 0x61F1C8: the boarding's sound 0xEABA on the screen (the first of the pair)
+		// 0x61F1C8: the boarding's sound 0xEABA on the screen (the first of the pair), its answer kept (0x61F250: 0
+		// while the town view's special slot still holds it, so asked again, and its rand(), each step).
+		if (const int heard = battle_sound(b, 0xEABA, g.get<int16_t>(e, 0xA), g.get<int16_t>(e, 0xE)); heard >= 0) {
+			g.set<uint8_t>(e, 0x14A, uint8_t(heard));
+		}
 	}
 	const uint16_t place = g.get<uint16_t>(e, 0x138), other = g.get<uint16_t>(e, 0x128);
 	const size_t t = battle_entry(b, other);

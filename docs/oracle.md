@@ -3007,6 +3007,131 @@ without it). Its texts (`compose_end_screen`, letters.cpp; 14 new, paired with t
 (`fn_4220d0`, its rows unchanged). Nothing of the world changed; ctest, letters-check and event-news-check equal in
 both languages, the VPK, the viewer's shots (`end-windows`, `goal-alderman`).
 
+## The ships in sight of the players' ships (2026-11-28)
+
+0x50DC50 → 0x50D2B0 (`ships_in_sight.cpp`): the two ships each human ship at sea keeps ([+0x50], [+0x52]: the sea
+map's targets for the operation 0x0E, and what makes the ship menu's «Pirate» off) and the storm slots' sea map
+countdown. Not part of advance_time: the real-time loop's code 0xC4 runs it twice after its advance_time, which
+`advance_game_tick` does now before the queue. The oracle does the same by default (town_oracle.py `SIGHT`,
+`--no-sight`): during the call its sea map's pointers (*0x6CBDD8, *0x6CC940) point at a stand-in and the sea map's
+notices (0x452F60, 0x46F340, 0x459790) are silenced, but 0x459790's first rand() of the world is taken (`SEA_SOUND`,
+28-11-2026: the alarm the local player's [+0x3B] asks for, which p3vita's `fn_50d2b0` takes too; checked by taking it
+out, 10 calls of `ships_in_sight` different); `main` records 0x50DC50 as it does the statistics, so
+`tick_probe --continuo` repeats it. Probes 0x50DC50 and 0x50D2B0 (`probes_unchecked.cpp`).
+
+- Each call from the game's state, 2 days in the 12 saves: 1024 calls each, equal (trivial: no human ship sails in
+  the saves).
+- `retouch_unchecked.py ships_in_sight` (saves 1, 3): the player's ships sent to sea, then 0x50DC50 on the first one's
+  neighbours in the list by x retouched into every case (fleeing ships with and without a wait on both sides, into
+  the first place, the second or neither; sailing ones scored; storms of a slot and past the slots; the places kept,
+  dropped for another state, a wait, the distance or the list, the second moved up; a pirate's; the sea map told; the
+  ship as its convoy's guide sailing or docked, in another merchant's convoy, in its own; docked; a network game), all
+  put back, then a day: 38 of 38 targets, 0x50D2B0 524 and 2595 calls equal, 0x50DC50 527.
+- The whole world 7 days in the 12 saves (`re/emu/sesion55/sight.sh 7 <world.sh's functions> continuo`): 0x50DC50
+  3584 calls each, nothing different.
+- Left (roadmap, section 2): the extra calls at a game's start (0xC1), at a load's end (0x549040) and on the first
+  ticker line after a load (0x548860).
+
+## The developers' debug window's cheats (2026-11-28)
+
+The game's CDebugWnd (never opened by the game: roadmap, section 3), its menu's handlers that queue an operation
+(`debug_cheats.cpp`): `retouch_unchecked.py debug_cheats` calls each through DEBUG_CHEAT (SENTINEL + 0x1D0, stdcall
+town, ship, convoy, handler: a stand-in window with those [+0xC0], [+0xC2], [+0xC4]) on the loaded world, the
+operations queued (0x54AA70) recorded with each sample: the mayor (the player's home town, a town past the towns, a
+network game, the local player past the merchants), the fire in every town and past them, the plague (rand()), the
+pirate attack with and without a ship, the siege (modulo the towns), the new town (as loaded and with the numbers
+retouched), the beer convoy (rand()); then the ones that write directly: the quality of life up and down (the town's
+four values retouched to both sides), the new weapons, the treasure map's letter 0x45 (eight times, rand()), the
+captain, the suitor's letter 0x21, the Alderman candidate (its 0x46 run inside), the Alderman, the gift, the frozen
+port and the fog (on and off), each also past the towns or without a local player (their two letters let through:
+`MAIL_CALLS` 0x41B16D, 0x41B4D3). Saves 1 and 3: 41 of 41 targets, 70 calls equal each (the queued operations and the
+letters too). Then the ones that build or start again: the five missions (with the missions loaded), the land trade
+in every town (its unset local zeroed: `ZEROED_FRAMES` 0x41BCE0), the wall in every town, the automatic building
+(the home town wanting two businesses, and a town without an office) with the queued operations run at once
+(`TownOracle.enqueue_runs`: 0x54AA70 sent to the executor, 0x546870 silenced, as the handler runs its queue right
+after each): save 1, 57 of 57 targets, 125 calls equal; save 3, 125 equal (55 of 57: no town without its wall begun).
+
+## The ships' states without a handler, the operation 0x00 in the yard and on guard, a ship sold (2026-11-27/28)
+
+`sailing.cpp` (`update_docked`, `slow_down`, `update_sailing`, `sink`, `set_sail`, `fn_50ab50`) and
+`convoys_members.cpp` (`fn_50a3d0`); the scripts in `re/emu/sesion54/` (README).
+
+- 0x506720's two lists by every state of their switches: in port (0x507CB0, the states by the bytes 0x507CDC), the 8
+  (a town's guard ship, the operation 0x44) and the 9 (0x506B8E: [+0x138] up to 0x20, the speed shown half, then 0),
+  the 0xA (0x5067C7: the 0 and its handler), the 0xC (0x5069E2, an auctioned ship: nothing) and those without a
+  handler (6, 7, 0xB, 0xD..0x10 and past 0x11 by the switch's bound: 0x506BE5, the ship deleted with 0x507FB0); at sea
+  (0x507CF0, the state − 0xA by the bytes 0x507D04), the 0xA, 0xB and 0x16 (0x5070CF: sunk, the state 0x11, and the
+  game goes through it again in the same tick: lost, 0x507022) and those without a handler (0x5070E5: deleted). An AI
+  merchant's ship that sinks at sea is deleted (0x506D82 → 0x507FB0), and the ships left in a convoy deleted with it
+  (0x50A3D0 → 0x507FB0). The oracle lets those states through with the AI (`_docked`, `_sailing`; before, only 0..5
+  and 0x0F; the 0x11 and 0x12 still only with the pirates).
+- The operation 0x00 (0x537670) in the state 6: a ship waiting its turn in its town's yard ([+0x81E]) docks (the
+  state 0) and goes on as a docked ship; one under repair ([+0x81C]) stays; a convoy in the town's yard list
+  ([+0x820]) back to the convoys' list in the state 0 (0x50AB50) and on. In the state 8: to its own town, back in (the
+  state 3) and no longer the town's guard; to another, no longer the guard if it was, and out (the state 2) as a
+  docked ship.
+- `retouch_unchecked.py ship_states` (saves 1, 3, 5, 7): AI ships in port put in the states 8 ([+0x138] 0, 0x1F and
+  0x20), 9, 0xA, 0xC, 6 and 0x13; at sea in 0xA, 0x16, 5 and 0x14, and one without hull; a tick, then 0x50A3D0 on an
+  AI convoy with its ships: equal, 13 of 13 targets. Broken on purpose (the half speed a quarter): caught.
+  `ship_order_states` (saves 1, 3, 5, 7): an AI ship sent to its yard (the state 4 and a tick), another put under
+  repair, an AI convoy sent to its yard, two ships made their towns' guards by the operation 0x44 and one put in the
+  state 8 alone; a tick, then the operation 0x00 on each (to its own town for one guard) and a tick: equal, 9 of 9
+  targets.
+- `world.sh 7` (the 12 saves): 0 different; the world 20 days call by call (`worldmd.sh`, saves 1 and 5): 0.
+- A ship sold (0x509250, `events_mayor.cpp`, 2026-11-28), its two branches left: in a convoy, its guide (0x50946D:
+  the convoy the buyer's; with no town to go to, [+0x1F], the home again without the towns with [0x2C8] & 1 when the
+  convoy's [+0x14] has 4, and the order to sail there run at once, 0x535760 → `Sailing::set_sail`; then the convoy's
+  [+0x14] loses 2) and another of its ships sold to someone not the convoy's owner (the order: it leaves the convoy);
+  alone at sea with no town (the order). `retouch_unchecked.py ship_sale_branches` (saves 1, 3, 5, 7): the guide (a
+  small ship) of an AI convoy at sea with no town, [+0x14] & 4 and its buyer's home with [0x2C8] & 1; in another, a
+  ship sold to the convoy's owner, another to someone else, then the guide; two ships alone at sea, one with no town;
+  then a tick: equal, 10 of 10 targets; broken on purpose (no order for the ship alone): caught. The scenarios
+  through 0x509250 as before (`player_pirate`, `ship_making_branches`, `auction_phases`, `auction_ops`,
+  `battle_branches`, `trade_route_release` in their saves); `world.sh 7`: 0.
+
+## The raiding convoy's lookup: the ship 0x506720 went through last (2026-11-28)
+
+A raiding convoy at its town (0x50797E, `convoys.cpp`) gives 0x6130B0 (0x507995) b[esi+0x39] and b[esi], and on
+that way of the convoys' handler esi isn't set: it points at the ship 0x506720 went through last. Every write of esi
+in 0x506720..0x507CB0 read: each ship of the docked and the sea's walks (0x5067A4, 0x506C2D), in the convoys' walk the
+guide (state 0, 0x5071A4; state 0xF/0x16 when 0x502110 is true and there is a guide, 0x5078C5) and each member the
+handlers go through (states 0, 1, 2 leaving for the sea, 3 at 0x40 and at 0, 4 with a town); the other handlers, 9,
+0xA, 0xB, 0x12, 0x13 and the default, don't touch it; the docked list empty at the start leaves the tick in it
+(0x506BFF, not reproduced). p3vita: `Sailing::last_ship_`, `town_attack`'s `looked`.
+
+- `retouch_unchecked.py convoy_raid_join`: a copy of the world (`--raid-lookups`, a hook at 0x507995) runs
+  convoy_raid 3 days and tells each lookup's ship; the ship is nearly always at sea (town 0xFF; in saves 1, 3 and 7
+  every one), so the scenario runs only in save 5, where one has a town (3, its owner 17): a battle made there by
+  another ship of that owner 32 ticks before, the raider (another owner's) joins it: equal, 2 of 2 targets (0x60234C
+  run); the battle's next step stops the emulator (0x5FDDDC, an entry without a vtable: the roadmap's game bug).
+  Broken on purpose (the guide's town and owner): caught (a new battle in p3vita). The game bug fixed behind
+  fix_game_bugs() (the guide's town and owner): with `PROBE_ARGS=--fix-game-bugs` the arrival's tick differs as
+  expected (p3vita's new battle), the 370 others equal.
+- `convoy_raid`, `pirate_town_attack`, `town_end_branches` (0x506F33's raider, its own ship), the ships' scenarios of
+  2026-11-27/28, `convoy_states`: as before; `world.sh 7`: 0.
+
+## The offers between merchants in the save (2026-11-28)
+
+The «optional world object» the loader reads after the 15 world objects (0x5301C4 → 0x533DA0, written by 0x52FB21 →
+0x533D10, its size 0x533CF0) is the world's [+0xE4] = *0x6DE584, the list of the offers between merchants
+(`SaveGame::offers`, the operation 0x5F): a byte, then each node's [+0x4], [+0x8], [+0xC..+0xF] and [+0x10], a u16
+(written 0; read, the length of bytes skipped after it) and a byte, 1 when another follows. p3vita refused a save with
+it and wrote none: now `savegame.cpp` and `savegame_write.cpp` read and write it.
+
+- `retouch_unchecked.py offer_saved` (three offers pending: money, beer, a ship, from the player to an AI merchant)
+  through `scripts/write-scenario.sh offer_saved 0` (FUNCS=535760), saves 1, 3, 5, 7: the calls equal, the game's
+  save and p3vita's written again 0 bytes different, the game's reload of p3vita's 0 different. `offer_ops` the same
+  (one offer left, saves 3 and 5). Broken on purpose (the nodes written backwards): caught (12 bytes).
+- `scripts/write-check.sh`, the 12 saves: 0 bytes different, as before.
+
+## The catches with no battle slot (2026-11-28)
+
+`retouch_unchecked.py chase_no_slot` (saves 1, 3, 5, 7): the 255 battle slots filled with town battles first
+(0x611D80 called until it gives 0xFF), then the chase 0x50B030 of an AI raider catching an AI merchant's ship (its sea
+battle 0x50B250 finds no slot: nothing more, 0x50B26E → 0x50BA77) and 0x50BA80 on a ship at a town the Hanse fleet
+guards (an event 0x24, an AI convoy in the state 9 there: no slot, the fleet back at the head of the convoys' list,
+0x50BB78): equal, 2 of 2 targets. Broken on purpose (the fleet not put back): caught.
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:

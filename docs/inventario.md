@@ -173,7 +173,8 @@ Inventoried on 2026-11-03 ([formats/mail.md](formats/mail.md), with the
 tables). The game sends a letter with 0x4D6530 (on the mailbox 0x6DD730)
 from **154 calls in 84 functions**. 152 are reached from the simulation
 (advance_time, the operations' executor, the battles' methods) and 2 from
-an interface window (0x419EB0: letters 0x45 and 0x21 to the local player,
+the developers' debug window CDebugWnd, which the game never opens
+(0x41B0E0 and 0x41B420: letters 0x45 and 0x21 to the local player,
 built with rand()). The letter is copied, with its buffers, into the chain
 of each **human** merchant the player's settings let it through (classes
 1..4 by type, table 0x6C0198; the merchant's bytes [+0x38..+0x3A]), or into

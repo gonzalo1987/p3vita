@@ -505,7 +505,7 @@ bool Sailing::fn_608f70(size_t b, uint16_t i, uint16_t j) {
 	uint8_t side_i = 0, side_j = 0;
 	fn_60adbf(b, i, g.get<int16_t>(ej, 0xA), g.get<int16_t>(ej, 0xE), cx, cy, xi, yi, side_i);
 	fn_60adbf(b, j, g.get<int16_t>(ei, 0xA), g.get<int16_t>(ei, 0xE), cx, cy, xj, yj, side_j);
-	battle_sound(b);  // 0x6090FA: the crash's sound 0xEA9C on the screen
+	battle_sound(b, 0xEA9C, g.get<int16_t>(ei, 0xA), g.get<int16_t>(ei, 0xE));  // 0x6090FA: the crash's (special: no point)
 	const bool close = g.get<uint8_t>(b, 0xAC8) != 0;
 	// One ship's blow; `shift` the push's.
 	auto blow = [&](size_t e, int32_t px, int32_t py, uint8_t side, bool halve_sine, int shift) -> uint16_t {
@@ -756,7 +756,7 @@ void Sailing::fn_608850(size_t b, uint16_t a, uint16_t other) {
 		g.set<int32_t>(ei, 0x1C, speed - (speed >> (automatic ? 4 : 6)));
 		// On the screen the sound 0xEAA6 (0x608C6B: the world's rand() with
 		// the sound on; battle_sound).
-		battle_sound(b);
+		battle_sound(b, 0xEAA6, g.get<int16_t>(ei, 0xA), g.get<int16_t>(ei, 0xE));
 		return;
 	}
 	case 3:
@@ -765,7 +765,7 @@ void Sailing::fn_608850(size_t b, uint16_t a, uint16_t other) {
 		if (fn_60b357(b, other, pa, nullptr)) {
 			const int32_t speed = g.get<int32_t>(ei, 0x1C);
 			g.set<int32_t>(ei, 0x1C, speed - (speed >> (g.get<uint8_t>(b, 0xAC8) != 0 ? 4 : 6)));
-			battle_sound(b);
+			battle_sound(b, 0xEAB0, g.get<int16_t>(ei, 0xA), g.get<int16_t>(ei, 0xE));
 		}
 		return;
 	case 4:
