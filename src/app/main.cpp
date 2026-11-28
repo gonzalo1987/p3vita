@@ -4225,8 +4225,9 @@ public:
 	void flash_target(uint16_t ship) { life_->flash(ship); }
 	// A ship dropped from a ship's sight (the engine's take_sea_lost): it fades out (0x452F60).
 	void lose(const SaveGame& save, uint16_t ship) { life_->lose(save, ship); }
-	// The animations' and the minimap's state (the minimap's paint reads it).
+	// The animations' and the minimap's state (the minimap's paint reads it), and the route drag's.
 	const p3::app::SeaMapLife& life() const { return *life_; }
+	p3::app::SeaMapLife& life() { return *life_; }
 	// The minimap's frame (0x46E3D0) and an alarm's flash on it (0x46F340).
 	void minimap_frame(const SaveGame& save, uint32_t now) { life_->minimap_frame(save, now); }
 	void minimap_alarm(int x, int y) { life_->minimap_alarm(x, y); }
@@ -4307,7 +4308,9 @@ public:
 			std::min(kScreenHeight, height_ - camera_y)};
 		const SDL_Rect dst = {0, 0, src.w, src.h};
 		SDL_RenderCopy(renderer_, map_, &src, &dst);
-		// The glints and the waves, right over the map (0x44AD89..0x44AE2F), then the chosen ships' routes (0x44B330).
+		// A route being bent: its drag point (0x44ACE5). The glints and the waves, right over the map
+		// (0x44AD89..0x44AE2F), then the chosen ships' routes (0x44B330).
+		life_->draw_drag_point(camera_x, camera_y);
 		life_->draw_under(camera_x, camera_y);
 		life_->draw_routes(save, chosen, camera_x, camera_y);
 
@@ -5732,6 +5735,8 @@ void draw_button(SDL_Renderer* renderer, TextRenderer& text, const SDL_Rect& r, 
 // paper under them was too much), each pill drawn twice: made for paper, it is see-through. A touch takes them a little
 // wider.
 constexpr int kSeaRouteButtonWidth = 96;
+// How far aside of a route a finger takes it on the sea map (the mouse's 2 pixels of 0x446A00: too few for a finger).
+constexpr int kSeaRouteRoom = 12;
 std::array<SDL_Rect, 2> sea_route_buttons(int map_width) {
 	constexpr int kGap = 12;
 	const int y = kScreenHeight - 18 - 10;
@@ -24212,6 +24217,8 @@ int main(int argc, char** argv) {
 	// The route by points on the sea map (operation 0x0B): the points tapped since the last one sailed or was
 	// cleared, as sent (the engine keeps them in the player's SavedMerchant::route_points).
 	std::vector<MapPoint> sea_route;
+	// The ship whose route the finger went down on (lit, then taken: SeaMapLife::grab_route); -1 none.
+	int sea_drag_ship = -1;
 	auto add_route_point = [&](int x, int y) {
 		const int index = fleet_ship();
 		if (!sailing || index < 0) {
@@ -30759,6 +30766,15 @@ int main(int argc, char** argv) {
 					place_at(camera_x + touch_start.x, camera_y + touch_start.y);
 					touch_on_panel = true;
 				}
+				// The sea map: a finger on the route of the one ship chosen lights it (the PC's mouse over it); held still
+				// there it takes it (in the frame). Not while a route by points is being drawn (the game's [+0x2B1E]).
+				sea_drag_ship = -1;
+				if (selection.mode == Mode::Sea && sea && has_save && save.player >= 0 && sea_route.empty() &&
+					!touch_on_panel && !in_menu && !in_mail && !stats_open && touch_start.x < town_width &&
+					touch_start.y >= kBarHeight) {
+					sea_drag_ship = p3::app::SeaMapLife::route_ship_at(save, chosen_ships(save, side),
+						camera_x + touch_start.x, camera_y + touch_start.y, kSeaRouteRoom);
+				}
 				break;
 			case SDL_FINGERMOTION:
 				touch_moved += std::abs(int(event.tfinger.dx * kScreenWidth)) +
@@ -30906,8 +30922,10 @@ int main(int argc, char** argv) {
 						}
 					}
 				} else if (!touch_on_panel) {
-					camera_x -= int(event.tfinger.dx * kScreenWidth);
-					camera_y -= int(event.tfinger.dy * kScreenHeight);
+					if (!(sea && sea->life().dragging_route())) {  // (A route taken on the sea map: the map stays.)
+						camera_x -= int(event.tfinger.dx * kScreenWidth);
+						camera_y -= int(event.tfinger.dy * kScreenHeight);
+					}
 				} else if (in_mail && !in_menu &&
 					inside(mail_window ? letter_window(mail, *small_text).m.text : mail_layout.text, touch_start.x, touch_start.y)) {
 					mail_scroll(-int(event.tfinger.dy * kScreenHeight));  // Dragging the letter moves it.
@@ -31678,6 +31696,29 @@ int main(int argc, char** argv) {
 					}
 					break;
 				}
+				// A route taken on the sea map, let go (SeaMapLife::let_go_route): the ship sails it as a route by points of
+				// three, the game's four operations 0x0B (0x4524CD..0x4525B3); the touch is no tap. A finger that only
+				// rested on it: the light off, the tap as any.
+				if (sea_drag_ship >= 0) {
+					sea_drag_ship = -1;
+					if (sea && sea->life().dragging_route()) {
+						int ship = -1;
+						MapPoint points[3];
+						if (sea->life().let_go_route(save, ship, points) && sailing) {
+							std::vector<OperationBytes> ops;
+							for (uint32_t k = 0; k < 3; ++k) {
+								ops.push_back(route_point_operation(uint32_t(ship), k, points[k].x, points[k].y));
+							}
+							ops.push_back(route_point_operation(uint32_t(ship), kSailRoute, 0, 0));
+							run_operations(save, sailing.get(), ops);
+						}
+						sea->life().light_route(false);
+						break;
+					}
+					if (sea) {
+						sea->life().light_route(false);
+					}
+				}
 				// On the sea map, a tap on a battle's icon opens its window (0x4511FE → 0x611FC0).
 				if (selection.mode == Mode::Sea && sea && touch_moved < kTapDistance && !(in_mail && touch_on_panel)) {
 					for (const SeaBattleIcon& icon : battle_icons) {
@@ -32299,6 +32340,29 @@ int main(int argc, char** argv) {
 				std::vector<uint16_t>{};
 			sea->life_frame(save, nav.get(), music_view == 1 ? &sea_sounds : nullptr, camera_x, camera_y, town_width,
 				kScreenHeight, chosen.size(), now);
+			// The route drag by the finger (SeaMapLife::grab_route): held still on the route for a long press, it is
+			// taken; then it is bent where the finger is each 100 ms (0x44EB8D); the finger off the map drops it (the
+			// mouse out of the window, 0x44E1C1). Lit while the finger rests on it.
+			p3::app::SeaMapLife& life = sea->life();
+			if (sea_drag_ship >= 0 && sailing) {
+				if (!life.dragging_route()) {
+					if (!finger_down || std::abs(touch_now.x - touch_start.x) >= kBattleStill ||
+						std::abs(touch_now.y - touch_start.y) >= kBattleStill) {
+						sea_drag_ship = -1;
+					} else if (now - touch_down_ms >= kBattleLongPressMs) {
+						life.grab_route(save, *sailing, sea_drag_ship, camera_x + touch_start.x, camera_y + touch_start.y,
+							now);
+					}
+				} else if (touch_now.x >= town_width || touch_now.y < kBarHeight) {
+					life.drop_route();
+					sea_drag_ship = -1;
+				} else if (now - life.route_bent_at() > 100) {
+					life.bend_route(save, *sailing, camera_x + touch_now.x, camera_y + touch_now.y, now);
+				}
+			} else if (life.dragging_route()) {
+				life.drop_route();
+			}
+			life.light_route(sea_drag_ship >= 0 && !life.dragging_route());
 			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index, chosen);
 			if (course_ship >= 0 && !sea_route.empty()) {
 				sea->draw_route_points(save, save.ships[size_t(course_ship)], sea_route, camera_x, camera_y);

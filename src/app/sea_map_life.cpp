@@ -12,6 +12,7 @@
 #include "p3data/game_memory.hpp"
 #include "p3data/image.hpp"
 #include "p3data/navigation.hpp"
+#include "p3data/sailing.hpp"
 #include "p3data/savegame.hpp"
 #include "p3data/seamap.hpp"
 #include "p3data/sound.hpp"
@@ -132,6 +133,7 @@ SeaMapLife::SeaMapLife(SDL_Renderer* renderer, const p3::data::CprArchive& archi
 	// 0x44AACB..0x44AB0C: the chosen ships' arrow's bob.
 	bob_height_ = p3::data::ini_int(scrollmaps, "Navmap0", "WippHoehe", 10);
 	bob_wait_ = p3::data::ini_int(scrollmaps, "Navmap0", "WippGeschwindigkeit", 50);
+	drag_point_tex_ = p3::data::ini_int(scrollmaps, "Navmap0", "DragPointID", 30022);  // [+0xC0] (0x44A3B3)
 	// 0x44A6C4..0x44A9CB: [ANIM0] the whales, [ANIM2] the glints, [ANIM3..6] the fish, [ANIM7] the waves, [ANIM8..15]
 	// the gull, [ANIM16], [ANIM17] the roebucks, [ANIM19] the ice floes (and [ANIM18] the route's cross: later).
 	load_anim(scrollmaps, 0, whale_def_);
@@ -826,12 +828,12 @@ void SeaMapLife::draw_under(int camera_x, int camera_y) {
 // again when the ship's route is another object (the engine makes a new one each change): the same moments, but for a
 // tell with nothing changed, after which the game makes it again with the budget of then.
 // The colour is 0xFF687888 (0x449959; the frame puts it back, 0x44DF0E, 0x455C57); 0xFFA6B9C7 while the mouse is over
-// the route of the one ship chosen (0x44DF04..0x44E1B5, with 0x446A00) for dragging it through a point (0x452370: its
-// route to be, [+0xA8], is drawn then in place of every copy; [+0x2B23], the drag's point [+0x28F8] with its picture
-// [+0xC0] at 0x44ACE5): the PC's mouse, which the viewer doesn't have.
+// the route of the one ship chosen (0x44DF04..0x44E1B5, with 0x446A00; the finger on it here, light_route), which may
+// be taken and bent (grab_route): the route to be, [+0xA8], is drawn then in place of every copy (the copy made all
+// the same).
 void SeaMapLife::draw_routes(const p3::data::SaveGame& save, const std::vector<uint16_t>& chosen, int camera_x,
 	int camera_y) {
-	constexpr uint32_t kRoute = 0xFF687888;  // [+0x2920]
+	const uint32_t kRoute = route_lit_ ? 0xFFA6B9C7 : 0xFF687888;  // [+0x2920]
 	constexpr uint32_t kSide = 0x80315A8C;
 	auto colour = [&](uint32_t c) {
 		SDL_SetRenderDrawColor(renderer_, uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c), uint8_t(c >> 24));
@@ -863,7 +865,7 @@ void SeaMapLife::draw_routes(const p3::data::SaveGame& save, const std::vector<u
 			copy.points = route_budget_ < 200 ? p3::data::smooth_route(*ship.route) : *ship.route;
 		}
 		route_budget_ = 0;
-		const std::vector<p3::data::MapPoint>& p = copy.points;
+		const std::vector<p3::data::MapPoint>& p = has_preview_ ? preview_ : copy.points;
 		for (size_t k = 0; k + 1 < p.size(); ++k) {
 			const int x1 = p[k].x - camera_x;
 			const int y1 = p[k].y - camera_y;
@@ -882,6 +884,294 @@ void SeaMapLife::draw_routes(const p3::data::SaveGame& save, const std::vector<u
 			route_budget_ += 3;
 		}
 	}
+}
+
+namespace {
+
+// The town table's row of the town t (StadtDaten: 0x6DDB90 + 0x34 · 0x6DE4B8[t], in the globals).
+uint32_t town_row(const p3::data::GlobalMemory& g, uint32_t t) {
+	return 0x6DDB90 + 0x34 * uint32_t(g.u8(0x6DE4B8 + t));
+}
+
+// Whether (x, y) is inside the river area k (0x66D76C, the floes': the edges out).
+bool in_river(int k, int x, int y) {
+	const int16_t* a = kFloeAreas[k];
+	return y < a[3] && x > a[0] && x < a[2] && y > a[1];
+}
+
+// MSVC's __ftol (0x639C28): truncated; NaN or out of range 0x80000000.
+int32_t ftol(double v) {
+	return v > -2147483649.0 && v < 2147483648.0 ? int32_t(v) : INT32_MIN;
+}
+
+// @fn 0x446A00 (on the navigation object; the game's `room` 2): whether the map point (px, py) is on the route from its
+// point `from` (the ship's [+0x34] less 1) on. For each segment, along its longer axis (|dy| < |dx|: x; else y, with
+// fabs 0x63B1F5) the point's place t from the segment's start (0 to 1, as floats) and the other coordinate there
+// (rounded): the point within `room` of it. On the first segment, only past the ship (s, the ship's place): not when
+// the ship is farther from that segment's start than the point.
+bool on_route(const std::vector<p3::data::MapPoint>& route, size_t from, int px, int py, int sx, int sy, int room) {
+	for (size_t k = from; k + 1 < route.size(); ++k) {
+		const int xk = route[k].x;
+		const int yk = route[k].y;
+		const float dx = float(route[k + 1].x - xk);
+		const float dy = float(route[k + 1].y - yk);
+		bool hit = false;
+		if (dx == 0.0f && dy == 0.0f) {
+			hit = false;  // (The game's line there is NaN: no point is on it.)
+		} else if (std::fabs(double(dy)) < std::fabs(double(dx))) {
+			const float t = float(double(float(px - xk)) / double(dx));
+			const int64_t line = ftol(double(t) * double(dy) + double(float(yk)) + 0.5);
+			hit = py >= line - room && py <= line + room && t >= 0.0f && t <= 1.0f;
+		} else {
+			const float t = float(double(float(py - yk)) / double(dy));
+			const int64_t line = ftol(double(t) * double(dx) + double(float(xk)) + 0.5);
+			hit = px >= line - room && px <= line + room && t >= 0.0f && t <= 1.0f;
+		}
+		if (hit && k == from) {
+			const int ship = (xk - sx) * (xk - sx) + (yk - sy) * (yk - sy);
+			const int point = (xk - px) * (xk - px) + (yk - py) * (yk - py);
+			hit = ship <= point;
+		}
+		if (hit) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// The largest type ([+0xE]) of the ship and its convoy's ships (0x451F6A..0x451FD0).
+int convoy_type(const p3::data::SaveGame& save, const p3::data::SavedShip& ship) {
+	int type = ship.memory.u8(0xE);
+	const uint16_t convoy = ship.memory.u16(0x8);
+	if (convoy < save.convoy_count() && convoy < save.convoys.size()) {
+		const uint32_t ships = std::min<uint32_t>(save.globals.u16(p3::data::global::kShipCount),
+			uint32_t(save.ships.size()));
+		int guard = 0;
+		for (uint32_t s = save.convoys[convoy].u16(0xA); s < ships && guard < 0x400; s = save.ships[s].memory.u16(0x6)) {
+			type = std::max(type, int(save.ships[s].memory.u8(0xE)));
+			++guard;
+		}
+	}
+	return type;
+}
+
+}  // namespace
+
+// The small ships (types 0 and 1) anywhere; the others not in the 3 river areas (0x66D76C: the Rhine's, the Vistula's
+// and Novgorod's river), but at a town there (0x446D50) whose StadtDaten row's byte [+0x2F] is 0.
+bool SeaMapLife::point_for_type(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y,
+	int type) {
+	const int town = sailing.town_at({int16_t(x), int16_t(y)});
+	if (type <= 1) {
+		return true;
+	}
+	const p3::data::GlobalMemory& g = save.globals;
+	const uint32_t towns = g.u32(p3::data::global::kWorldTownCount);
+	for (int k = 0; k < 3; ++k) {
+		if (!in_river(k, x, y)) {
+			continue;
+		}
+		if (town < 0 || uint32_t(town) >= towns || g.u8(town_row(g, uint32_t(town)) + 0x2F) != 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// At a town (0x446D50): its StadtDaten row's word [+0x2C] without 0x4000000. Elsewhere: not in a river area (0x66D76C)
+// holding the symbol of a town so marked. The word is SituationDerStadtAmFluss (16 bits): never marked, the slip of
+// the ice floes (part 11, batch 4); with the fixes, as theirs, the town's own frozen bit [+0x2C8] (the roadmap's
+// «Corregidos con el ajuste»).
+bool SeaMapLife::point_not_frozen(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y) {
+	const p3::data::GlobalMemory& g = save.globals;
+	const uint32_t towns = std::min<uint32_t>(g.u32(p3::data::global::kWorldTownCount), uint32_t(save.towns.size()));
+	const bool fix = p3::data::fix_game_bugs();
+	auto frozen = [&](uint32_t t) {
+		const uint32_t bits = fix ? save.towns[t].memory.u32(0x2C8) : uint32_t(g.u16(town_row(g, t) + 0x2C));
+		return (bits & kFrozen) != 0;
+	};
+	const int town = sailing.town_at({int16_t(x), int16_t(y)});
+	if (town >= 0 && uint32_t(town) < towns) {
+		return !frozen(uint32_t(town));
+	}
+	for (int k = 0; k < 3; ++k) {
+		if (!in_river(k, x, y)) {
+			continue;
+		}
+		for (uint32_t t = 0; t < towns; ++t) {
+			if (frozen(t) && in_river(k, g.s32(town_row(g, t)), g.s32(town_row(g, t) + 4))) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// The tests of the mouse handler's left button down (0x449C57..0x449EB2, not adding points: [+0x2B1E] 0) and of the
+// frame's colour (0x44DF04..0x44E1B5): 0x4885A0's count 1, a ship of the local player in it ([esp+0x13]), its [+0x30] not 0, no box dragged
+// ([+0x98] −1), its route [+0x24], the point not on its picture (its frame's pixel; the box here, for the finger) and
+// 0x446A00 from its [+0x34] − 1.
+int SeaMapLife::route_ship_at(const p3::data::SaveGame& save, const std::vector<uint16_t>& chosen, int x, int y,
+	int room) {
+	if (chosen.size() != 1 || chosen[0] >= save.ships.size()) {
+		return -1;
+	}
+	const p3::data::SavedShip& ship = save.ships[chosen[0]];
+	if (int(ship.owner()) != save.player || ship.speed() == 0 || !ship.route) {
+		return -1;
+	}
+	const int sx = ship.x() >> 16;
+	const int sy = ship.y() >> 16;
+	if (std::abs(x - sx) <= 26 && std::abs(y - sy) <= 28) {
+		return -1;
+	}
+	const size_t from = ship.route_index() > 0 ? size_t(ship.route_index() - 1) : 0;
+	return on_route(*ship.route, from, x, y, sx, sy, room) ? int(chosen[0]) : -1;
+}
+
+void SeaMapLife::grab_route(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int ship, int x, int y,
+	uint32_t now) {
+	dragging_ = true;
+	drag_ship_ = ship;
+	grab_ = {-1, -1};
+	// The point found by an earlier drag stays (0x6CBDD0 is cleared only once a point passes the checks below): let go
+	// with every point refused, the game sails through that one. With the fixes, cleared.
+	if (p3::data::fix_game_bugs()) {
+		bend_ = {0, 0};
+	}
+	bend_route(save, sailing, x, y, now);
+}
+
+// @fn 0x451EB0 (the drag on; its point the mouse's, here the finger's), each 100 ms (0x44EB8D, [+0x2914]): with the
+// largest type of the ship's convoy, nothing if the point is refused (0x45BCF0, 0x45BDC0). The first time, the drag
+// point [+0x28F8] there or, off the water (0x4474D0, the point less 68), at the first water in the squares around it
+// 1 to 9 pixels out (column by column); none, no drag point. Then the point the route goes through: the finger's if
+// within 50 pixels of the drag point and on water; else along the line from the drag point to it, from 50 pixels out
+// back towards the drag point a 50th at a time, the first on water (each checked as above: one refused, nothing).
+// On water, the route to be [+0xA8] (0x445010 through the ship's place, that point and the old route's last point)
+// and the point kept (0x6CBDD0); off it, the point cleared and the route to be left as it was.
+void SeaMapLife::bend_route(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y,
+	uint32_t now) {
+	drag_at_ = now;
+	if (drag_ship_ < 0 || size_t(drag_ship_) >= save.ships.size()) {
+		return;
+	}
+	const p3::data::SavedShip& ship = save.ships[size_t(drag_ship_)];
+	const p3::data::NavData* nav = &sailing.nav();
+	auto water = [&](int px, int py) { return water_at(nav, int16_t(px - kMapBorder), int16_t(py - kMapBorder)); };
+	const int type = convoy_type(save, ship);
+	auto allowed = [&](int px, int py) {
+		return point_for_type(save, sailing, px, py, type) && point_not_frozen(save, sailing, px, py);
+	};
+	bool wet = water(x, y);  // [esp+0x17]
+	if (!allowed(x, y)) {
+		return;
+	}
+	int px = x;  // [esp+0x40]
+	int py = y;  // [esp+0x42]
+	if (grab_.x == -1) {
+		grab_ = {int16_t(x), int16_t(y)};
+		if (!wet) {
+			bool found = false;
+			for (int r = 1; r < 10 && !found; ++r) {
+				for (int ox = -r; ox <= r && !found; ++ox) {
+					for (int oy = -r; oy <= r && !found; ++oy) {
+						if (water(x + ox, y + oy)) {
+							grab_ = {int16_t(x + ox), int16_t(y + oy)};
+							found = true;
+						}
+					}
+				}
+			}
+			if (!found) {
+				grab_ = {-1, -1};
+				return;
+			}
+		}
+	}
+	const int adx = std::abs(grab_.x - px);
+	const int ady = std::abs(grab_.y - py);
+	const int d2 = adx * adx + ady * ady;
+	if (d2 > 2500 || !wet) {
+		const double dist = std::sqrt(double(d2));
+		int ax = 50 * adx;
+		int ay = 50 * ady;
+		for (int n = 50;;) {
+			const int rx = dist > 0.0 ? ftol(double(ax) / dist + 0.5) : 0;
+			px = int16_t(grab_.x < px ? grab_.x + rx : grab_.x - rx);
+			const int ry = dist > 0.0 ? ftol(double(ay) / dist + 0.5) : 0;
+			py = int16_t(grab_.y < py ? grab_.y + ry : grab_.y - ry);
+			wet = water(px, py);
+			if (!allowed(px, py)) {
+				return;
+			}
+			if (wet || --n <= -1) {
+				break;
+			}
+			ax -= adx;
+			ay -= ady;
+		}
+	}
+	bend_ = {0, 0};
+	if (!wet) {
+		return;
+	}
+	has_preview_ = false;
+	preview_.clear();
+	if (!ship.route || ship.route->empty()) {
+		return;
+	}
+	const p3::data::MapPoint points[3] = {{int16_t(ship.x() >> 16), int16_t(ship.y() >> 16)},
+		{int16_t(px), int16_t(py)}, ship.route->back()};
+	bend_ = points[1];
+	has_preview_ = true;
+	p3::data::MapPoint failed;
+	if (!nav->route_through(points, 3, preview_, failed)) {
+		preview_.clear();
+	}
+}
+
+// @fn 0x451EB0 let go ([+0x2B23] 0; 0x449F4B, 0x4538D5): the selection's ship with its [+0x30] above 0 and a point
+// kept (0x6CBDD0 and 0x6CBDD2 not 0): the four operations 0x0B (0x4524CD..0x4525B3: the steps 0, 1, 2 with its place,
+// the point and its route's last point, then −1); the route to be freed, no drag point.
+bool SeaMapLife::let_go_route(const p3::data::SaveGame& save, int& ship, p3::data::MapPoint points[3]) {
+	bool sail = false;
+	if (dragging_ && drag_ship_ >= 0 && size_t(drag_ship_) < save.ships.size()) {
+		const p3::data::SavedShip& s = save.ships[size_t(drag_ship_)];
+		if (s.speed() > 0 && bend_.x != 0 && bend_.y != 0 && s.route && !s.route->empty()) {
+			ship = drag_ship_;
+			points[0] = {int16_t(s.x() >> 16), int16_t(s.y() >> 16)};
+			points[1] = bend_;
+			points[2] = s.route->back();
+			sail = true;
+		}
+	}
+	drop_route();
+	return sail;
+}
+
+void SeaMapLife::drop_route() {
+	dragging_ = false;
+	grab_ = {-1, -1};
+	has_preview_ = false;
+	preview_.clear();
+}
+
+// The paint at 0x44ACE5..0x44AD86: while dragging, DragPointID's picture (TEX30022, DragPoint.bmp: a circle of 100
+// pixels, the 50 the point may go) in white at the alpha 0x64, centred on the drag point.
+void SeaMapLife::draw_drag_point(int camera_x, int camera_y) {
+	if (!dragging_ || grab_.x == -1) {
+		return;
+	}
+	SDL_Rect f;
+	SDL_Texture* t = tex_frame(drag_point_tex_, 0, f);
+	if (!t) {
+		return;
+	}
+	SDL_SetTextureAlphaMod(t, 0x64);
+	const SDL_Rect dst = {grab_.x - f.w / 2 - camera_x, grab_.y - f.h / 2 - camera_y, f.w, f.h};
+	SDL_RenderCopy(renderer_, t, &f, &dst);
+	SDL_SetTextureAlphaMod(t, 0xFF);
 }
 
 // The paint (0x44AB70) after the ships: the 2 whales, the 3 ice floes, the 4 fish, the first running way of the gull,

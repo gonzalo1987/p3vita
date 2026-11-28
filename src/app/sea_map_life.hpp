@@ -24,7 +24,9 @@
 
 namespace p3::data {
 class CprArchive;
+class Sailing;
 struct SaveGame;
+struct SavedShip;
 }  // namespace p3::data
 
 namespace p3::app {
@@ -55,6 +57,39 @@ public:
 	void draw_under(int camera_x, int camera_y);
 	// The paint's routes of the ships chosen (0x44B330, after the waves; `chosen` 0x4885A0's selection).
 	void draw_routes(const p3::data::SaveGame& save, const std::vector<uint16_t>& chosen, int camera_x, int camera_y);
+
+	// The route drag (the PC's left button on the one chosen ship's route: 0x449C57..0x449EB2, 0x451EB0, 0x44EB8D,
+	// 0x44E1B7; by the finger here, main.cpp). A route taken is bent through a point within 50 pixels of where it was
+	// taken (the drag point's circle), on water; let go, the ship sails the route by points of three: its place, that
+	// point and the old route's end (four operations 0x0B, main.cpp).
+	// The one ship chosen whose route may be taken at the map point (x, y), `room` pixels aside (the game's 2): one
+	// ship chosen, the local player's, moving ([+0x30]), with a route, not under (x, y) (its picture's box here) and
+	// that point on its route still ahead (0x446A00); -1 if none.
+	static int route_ship_at(const p3::data::SaveGame& save, const std::vector<uint16_t>& chosen, int x, int y,
+		int room);
+	// The routes drawn lit (0xFFA6B9C7, the frame's 0x44E1A6: the mouse over the route; the finger on it here).
+	void light_route(bool on) { route_lit_ = on; }
+	// The route of `ship` taken at the map point (x, y) ([+0x2B23] = 1 and 0x451EB0): the drag point there (on water,
+	// or the nearest water within 9 pixels; nothing taken without), the route to be made.
+	void grab_route(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int ship, int x, int y,
+		uint32_t now);
+	// The drag's frame (0x44EB8D: each 100 ms, 0x451EB0): the point the route goes through, the finger at (x, y).
+	void bend_route(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y, uint32_t now);
+	// Let go ([+0x2B23] = 0 and 0x451EB0): true with the route by points to sail (`ship`, its place, the point, the
+	// old route's end) if the ship moves and a point was found; the drag ended either way.
+	bool let_go_route(const p3::data::SaveGame& save, int& ship, p3::data::MapPoint points[3]);
+	// The drag ended without sailing (0x44E1C1: the mouse out of the window; the finger here).
+	void drop_route();
+	bool dragging_route() const { return dragging_; }
+	uint32_t route_bent_at() const { return drag_at_; }
+	// The paint's drag point (0x44ACE5: DragPointID's picture, white at the alpha 0x64, centred where the route was
+	// taken), right over the map.
+	void draw_drag_point(int camera_x, int camera_y);
+	// @fn 0x45BCF0: whether a ship of `type` may go to the map point (x, y).
+	static bool point_for_type(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y,
+		int type);
+	// @fn 0x45BDC0: whether the map point (x, y) isn't frozen.
+	static bool point_not_frozen(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y);
 	// The paint's icebergs (0x44B630's drawing: under the ships).
 	void draw_icebergs(int camera_x, int camera_y, int width, int height) const;
 	// The paint's animals over the ships (0x44AB70: the 2 whales, the 4 fish, the gull, the 2 roebucks).
@@ -214,6 +249,16 @@ private:
 	};
 	std::vector<RouteCopy> route_copies_;
 	int32_t route_budget_ = 0;  // 0x6CBDDC
+	// The route drag's state.
+	bool route_lit_ = false;  // [+0x2920] 0xFFA6B9C7
+	bool dragging_ = false;  // [+0x2B23]
+	int drag_ship_ = -1;  // The selection's ship (0x4885A0's first)
+	p3::data::MapPoint grab_{-1, -1};  // [+0x28F8], [+0x28FA]: −1 none
+	p3::data::MapPoint bend_{0, 0};  // 0x6CBDD0, 0x6CBDD2: 0 none
+	bool has_preview_ = false;  // [+0xA8] not null
+	std::vector<p3::data::MapPoint> preview_;  // [+0xA8]: the route to be (0x445010)
+	uint32_t drag_at_ = 0;  // [+0x2914]
+	int drag_point_tex_ = 30022;  // [Navmap0] DragPointID
 	std::vector<MinimapFlash> minimap_towns_;  // [+0xC0]: each town's point (its symbol's, 0x46D076) and flash
 	std::vector<MinimapFlash> minimap_alarms_;  // [+0xC4] ([+0xC8] of them)
 	std::vector<uint8_t> minimap_docked_;  // [+0xD4]

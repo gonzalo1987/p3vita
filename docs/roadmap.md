@@ -412,9 +412,18 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     vista de los tuyos, que se van desvaneciendo (0x452F60, avisado por 0x50D2B0 del motor; 0x4530B0); el minimapa del
     mar como el del juego (0x46DA60: las ciudades en rombo con la cruz de tus barcos atracados, tus barcos en azul y los
     que tienen a la vista con el color de su dueño, los elegidos con su brillo, los rombos que se apagan donde atraca un
-    barco tuyo y donde suena una alarma, el marco gris de la vista). Queda:
-    - Las cruces numeradas de la ruta por puntos, con la última animada ([ANIM18]), en vez de los cuadrados del visor;
-      las líneas de las rutas de los elegidos con sus colores (0x44B330).
+    barco tuyo y donde suena una alarma, el marco gris de la vista); las líneas de las rutas de los elegidos como las del
+    juego (29-11-2026, 0x44B330: la ruta entera, gris azulado con un borde azul a cada lado, con las esquinas recortadas
+    otra vez por 0x448D80); y el arrastre de una ruta para doblarla por un punto (29-11-2026: en el PC, el botón
+    izquierdo sobre la ruta del único barco elegido, 0x451EB0; en la Vita, el dedo: apoyado sobre la ruta la ilumina
+    como el ratón encima, y quieto lo que dura una pulsación larga la toma; arrastrado, la ruta nueva pasa por el dedo
+    dentro del círculo de 50 píxeles del juego, `DragPoint.bmp`, sobre el agua; al soltarlo, el barco navega la ruta por
+    puntos de tres: su sitio, ese punto y el final de la ruta de antes, como el juego; fuera del mapa se suelta sin
+    nada). Queda:
+    - Las cruces numeradas de la ruta por puntos, con la última animada ([ANIM18]), en vez de los cuadrados del visor
+      (como mucho 8 puntos, 0x4562D4; cada punto mirado con 0x45BDC0 y, al enviar sin puntos, el tipo del barco con
+      0x45BCF0, que el visor aún no mira); los nombres de las ciudades con la fuente 3 del juego, amarillo claro con
+      contorno (0x452600), y los números de los puertos con la fuente 0.
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
@@ -436,7 +445,8 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   usabilidad o una «UX 2.0»; mientras, las decisiones de manejo buscan lo más usable (por ejemplo, el mando imita al
   dedo). Ideas apuntadas para entonces: elegir varios barcos en el mapa del mar (el recuadro arrastrado del juego, 0x44D780;
   en la Vita arrastrar mueve el mapa, y tocar el mar vacío añade un punto de ruta en vez de vaciar la selección); ver
-  las teclas de la lista de barcos (X, Select) en pantalla.
+  las teclas de la lista de barcos (X, Select) en pantalla; doblar una ruta del mapa del mar con el mando (hoy solo
+  con el dedo: por ejemplo el joystick derecho moviendo el punto, como al colocar un edificio).
 
 #### Mirar en el juego original (el usuario, en su PC)
 
@@ -1057,6 +1067,18 @@ Nóvgorod), pero mira el bit de la helada (0x4000000) en la palabra de 16 bits `
 de StadtDaten.ini ([+0x2C]), donde no cabe, en vez de en la situación de la ciudad ([+0x2C8], el mismo desplazamiento
 con un 0 más): los témpanos no salen nunca. Solo es la vista. Reproducido; corregido detrás de `fix_game_bugs()` (la
 situación de la ciudad; `sea_map_life.cpp`, estado `frozen`).
+
+**Los ríos helados que el mapa del mar deja cruzar** (0x45BDC0; 29-11-2026, seguro, leído en el código): el mapa
+rechaza un punto de ruta en una ciudad helada o en la zona de un río (las de los témpanos) con una ciudad helada dentro,
+pero mira la helada en la misma palabra de 16 bits que los témpanos: nunca rechaza nada. Reproducido; corregido detrás
+de `fix_game_bugs()` con la situación de la ciudad, como los témpanos (`SeaMapLife::point_not_frozen`; hoy lo mira el
+arrastre de una ruta; los puntos tocados, con las cruces de la ruta por puntos).
+
+**El punto de un arrastre de ruta anterior** (0x451EB0; 29-11-2026, seguro, leído en el código): al soltar una ruta
+arrastrada, el barco navega por el último punto aceptado (0x6CBDD0), que el juego solo borra cuando un punto nuevo pasa
+las comprobaciones del tipo del barco y del hielo; si en todo un arrastre no pasa ninguno (una Kogge o una Holk dentro
+de la zona de un río), el barco navega por el punto de un arrastre anterior, quizá de otro barco. Reproducido; con
+`fix_game_bugs()`, el punto se borra al tomar la ruta (`SeaMapLife::grab_route`).
 
 **El capitán que el evento 0x28 busca al revés y sin fin** (0x4DDF40; 28-11-2026, seguro, leído y comprobado con el
 oráculo): cuando un comerciante quiere quitarle el capitán a un barco, el juego busca al capitán en el primer barco de
