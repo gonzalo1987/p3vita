@@ -141,6 +141,7 @@ struct GameSound::Stream {
 	int channels = 2;
 	bool loop = false;
 	bool done = false;  // Ended (the audio thread's; Miles' status 2).
+	bool paused = false;  // Miles' AIL_pause_stream (status 8): not heard, not moving on.
 	int volume = 0;  // 0..127
 	uint64_t played = 0;  // Frames since its start (or its last turn).
 	bool low_pass = false;
@@ -211,7 +212,7 @@ void GameSound::callback(void* self, Uint8* out, int bytes) {
 void GameSound::mix(int16_t* out, int frames) {
 	std::fill(sum_.begin(), sum_.begin() + 2 * frames, 0);
 	auto add = [&](Stream& s) {
-		if (s.done) {
+		if (s.done || s.paused) {
 			return;
 		}
 		// Decoded even at volume 0: it goes on playing, unheard.
@@ -446,6 +447,64 @@ uint32_t GameSound::play_atmo(const std::string& path, uint32_t start_ms, int lo
 	streams_[kAtmo] = std::move(s);
 	SDL_UnlockAudioDevice(device_);
 	return left;
+}
+
+void GameSound::play_video_music(const std::string& path, int loudness) {
+	if (!on() || video_volume_ == 0) {
+		return;
+	}
+	const int volume = std::clamp(int(int8_t(loudness)) * video_volume_ / 100, 0, 127);
+	stop_samples();
+	SDL_LockAudioDevice(device_);
+	for (Slot slot : {kMusic, kAtmo}) {
+		if (streams_[slot]) {
+			streams_[slot]->paused = true;
+		}
+	}
+	SDL_UnlockAudioDevice(device_);
+	close_slot(kMusicFading);
+	close_slot(kAtmoFading);
+	close_slot(kVideo);
+	auto s = open_stream(path);
+	if (!s) {
+		return;
+	}
+	s->volume = volume;
+	log("video's music", path, loudness, s->mp3->length_ms());
+	SDL_LockAudioDevice(device_);
+	streams_[kVideo] = std::move(s);
+	SDL_UnlockAudioDevice(device_);
+	video_music_ = true;
+}
+
+void GameSound::stop_video_music() {
+	if (!on()) {
+		return;
+	}
+	close_slot(kVideo);
+	SDL_LockAudioDevice(device_);
+	Stream* music = streams_[kMusic].get();
+	const bool music_back = music && music->paused;
+	if (music_back) {
+		music->volume = 0;
+		music->paused = false;
+	}
+	if (Stream* atmo = streams_[kAtmo].get(); atmo && atmo->paused) {
+		atmo->paused = false;
+	}
+	SDL_UnlockAudioDevice(device_);
+	if (music_back) {
+		music_fade_ = true;
+		fade_time_[kMusic] = now_;
+	}
+	video_music_ = false;
+	log("video's music stopped", "", 0, 0);
+}
+
+void GameSound::video_music_check() {
+	if (on() && streams_[kVideo] && streams_[kVideo]->done) {
+		stop_video_music();
+	}
 }
 
 void GameSound::stop_music() {

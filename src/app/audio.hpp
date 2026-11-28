@@ -71,6 +71,19 @@ public:
 	// played with the sound's volume at 0 or in a building. What is left of it
 	// from there (its length − `start_ms`), or 0.
 	uint32_t play_atmo(const std::string& path, uint32_t start_ms, int loudness);
+	// The videos' volume, 0..127 (P2.CFG LSVIDEO, [+0x1C0]; 80 without it).
+	void set_video_volume(int volume) { video_volume_ = volume < 0 ? 0 : volume > 127 ? 127 : volume; }
+	// @fn 0x442460: an event video's music (sound.ini [Videos]: its file, and its Volume as `loudness`): with the
+	// videos' volume not 0, every sample stopped (and the town view's sounds forgotten), the music and the atmosphere
+	// paused (those fading out closed), and it played once at loudness · the videos' volume / 100.
+	void play_video_music(const std::string& path, int loudness);
+	// @fn 0x4425D0: the video's music stopped and closed; the music paused comes back from 0 with its fade, the
+	// atmosphere paused goes on.
+	void stop_video_music();
+	// @fn 0x442690 (the music director's frame, instead of all else while it plays: 0x42C098): the video's music
+	// ended, stopped as above.
+	void video_music_check();
+	bool video_music() const { return video_music_; }  // [+0x1DF]
 	// @fn 0x442D10: every music and atmosphere stopped at once.
 	void stop_music();
 	// @fn 0x442230: whether a piece of music plays (the ended streams closed first).
@@ -131,7 +144,7 @@ public:
 
 private:
 	struct Stream;
-	enum Slot { kAtmo, kAtmoFading, kMusic, kMusicFading, kBuilding, kSlots };
+	enum Slot { kAtmo, kAtmoFading, kMusic, kMusicFading, kBuilding, kVideo, kSlots };  // ([+0x14] the video's music.)
 	static constexpr int kChannels = 20;  // The sound object's sample handles ([+0x18]).
 	static constexpr int kInterfaceChannels = 4;  // The interface's ([*0x6DCCDC + 0x4]).
 	// A channel of samples: what plays (the audio thread moves `at` and clears `playing`).
@@ -176,6 +189,8 @@ private:
 	std::vector<std::string> roots_;
 	int music_volume_ = 0;  // [+0x1B8]
 	int sound_volume_ = 0;  // [+0x1BC]
+	int video_volume_ = 80;  // [+0x1C0]
+	bool video_music_ = false;  // [+0x1DF]
 	std::vector<std::string> building_titles_;  // [+0xCC]
 	mutable std::map<std::string, uint32_t> lengths_;  // file_length_ms's, by the game's path.
 	std::unique_ptr<Stream> streams_[kSlots];

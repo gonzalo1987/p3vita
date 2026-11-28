@@ -17,6 +17,8 @@ constexpr const char* kTooltips = "tooltips";
 constexpr const char* kMusicVolume = "music_volume";
 constexpr const char* kSoundVolume = "sound_volume";
 constexpr const char* kSwapStereo = "swap_stereo";
+constexpr const char* kVideoVolume = "video_volume";
+constexpr const char* kEventVideos = "event_videos";
 // The new game window's choices, as P2.CFG's [SPIELEINST] keys (the names in UTF-8).
 constexpr const char* kFirstName = "new_game_first_name";
 constexpr const char* kFamilyName = "new_game_family_name";
@@ -90,15 +92,19 @@ AppSettings load_settings(const std::string& path) {
 			parse_bool(value, settings.fix_game_bugs);
 		} else if (key == kTooltips) {
 			parse_bool(value, settings.tooltips);
-		} else if (key == kMusicVolume || key == kSoundVolume) {
+		} else if (key == kMusicVolume || key == kSoundVolume || key == kVideoVolume) {
 			// 0..127; anything else leaves the default.
 			char* end = nullptr;
 			const long v = std::strtol(value.c_str(), &end, 10);
 			if (end != value.c_str() && v >= 0 && v <= 127) {
-				(key == kMusicVolume ? settings.music_volume : settings.sound_volume) = int(v);
+				(key == kMusicVolume ? settings.music_volume
+						: key == kSoundVolume ? settings.sound_volume
+											  : settings.video_volume) = int(v);
 			}
 		} else if (key == kSwapStereo) {
 			parse_bool(value, settings.swap_stereo);
+		} else if (key == kEventVideos) {
+			parse_bool(value, settings.event_videos);
 		} else if (key == kLanguage && (value == "es" || value == "en")) {
 			settings.spanish = value == "es";
 		} else if (key == kFirstName) {
@@ -151,6 +157,12 @@ bool save_settings(const std::string& path, const AppSettings& settings) {
 	std::fprintf(file, "%s = %s\n", kLanguage, settings.spanish ? "es" : "en");
 	std::fprintf(file, "# tooltips: 1 shows the buttons' tooltips under a finger held on them (the options' «Tooltips»)\n");
 	std::fprintf(file, "%s = %d\n", kTooltips, settings.tooltips ? 1 : 0);
+	std::fprintf(file, "# the options' volumes (0..127: music, sound, the videos'), «Invert stereo» and «Event videos»\n");
+	std::fprintf(file, "%s = %d\n", kMusicVolume, settings.music_volume);
+	std::fprintf(file, "%s = %d\n", kSoundVolume, settings.sound_volume);
+	std::fprintf(file, "%s = %d\n", kVideoVolume, settings.video_volume);
+	std::fprintf(file, "%s = %d\n", kSwapStereo, settings.swap_stereo ? 1 : 0);
+	std::fprintf(file, "%s = %d\n", kEventVideos, settings.event_videos ? 1 : 0);
 	const p3::data::NewGameChoices& g = settings.new_game;
 	std::fprintf(file, "# the new game window's last choices\n");
 	std::fprintf(file, "%s = %s\n", kFirstName, p3::data::latin1_to_utf8(g.first_name).c_str());

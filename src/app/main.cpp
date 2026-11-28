@@ -78,6 +78,7 @@
 #include "battle_view.hpp"
 #include "music_director.hpp"
 #include "sea_sounds.hpp"
+#include "video_player.hpp"
 #include "town_sounds.hpp"
 #include "debug_states.hpp"
 #include "debug_window.hpp"
@@ -21573,8 +21574,8 @@ enum class MenuAsk { None, Overwrite, Delete, Quit };
 // over the first at 488. The Vita's screen is lower: the screen drawn at its size into a texture and fitted to the
 // height, in the middle (as the start screen's book).
 // Adapted: the game's first two rows (its screen's resolution and colours) are the viewer's language and its fixes of
-// the game's bugs; the rows the viewer doesn't do yet (details, weather, the videos' volume, the event videos, the
-// convoys' ships, autosave) show their value with their buttons off. Its buttons and arrows click when pressed
+// the game's bugs; the rows the viewer doesn't do yet (details, weather, the convoys' ships, autosave) show their value
+// with their buttons off. «Event videos» says whether the event videos' window plays them (settings.event_videos). Its buttons and arrows click when pressed
 // (options.ini's PSoundID=1: alleButtons.WAV of the interface's sounds), not the sliders' ends. The values chosen apply with «OK». The music's
 // and the sound's volumes (0..127) are heard at once as they move, kept with «OK» and put back with «Cancel»: the ball
 // (27 × 25; lit, TEX18's frame 4) along the bar from 530 to 699; a tap on an end moves it by 8 (as ← and → of the pad),
@@ -21606,8 +21607,8 @@ struct OptionPlace {
 };
 constexpr OptionPlace kOptionPlaces[kOptionRows] = {{110, OptionKind::Steps, true}, {142, OptionKind::Steps, true},
 	{174, OptionKind::Steps, false}, {206, OptionKind::Steps, false}, {242, OptionKind::Slider, true},
-	{272, OptionKind::Slider, true}, {302, OptionKind::Slider, false}, {329, OptionKind::Switch, true},
-	{365, OptionKind::Steps, true}, {397, OptionKind::Switch, false}, {429, OptionKind::Switch, true},
+	{272, OptionKind::Slider, true}, {302, OptionKind::Slider, true}, {329, OptionKind::Switch, true},
+	{365, OptionKind::Steps, true}, {397, OptionKind::Switch, true}, {429, OptionKind::Switch, true},
 	{461, OptionKind::Switch, false}, {493, OptionKind::Steps, false}};
 constexpr int kOptionLabelX = 494;
 constexpr int kOptionValueX = 628;
@@ -21628,7 +21629,8 @@ constexpr int kScreenButtonW = 149;
 constexpr int kScreenButtonH = 36;
 // The pad's stops on the screen: the live rows, then «Quit» and the bottom line's buttons.
 constexpr OptionRow kOptionLiveRows[] = {OptionRow::Language, OptionRow::Fixes, OptionRow::MusicVolume,
-	OptionRow::SoundVolume, OptionRow::InvertStereo, OptionRow::GameSpeed, OptionRow::Tooltips};
+	OptionRow::SoundVolume, OptionRow::VideoVolume, OptionRow::InvertStereo, OptionRow::GameSpeed, OptionRow::EventVideos,
+	OptionRow::Tooltips};
 constexpr int kOptionLiveCount = int(sizeof(kOptionLiveRows) / sizeof(kOptionLiveRows[0]));
 constexpr OptionButton kOptionStopButtons[] = {OptionButton::Quit, OptionButton::Load, OptionButton::Save,
 	OptionButton::Cancel, OptionButton::Ok};
@@ -21663,13 +21665,18 @@ struct MenuUi {
 	int speed = 3;
 	int music = 48;  // 0..127
 	int sound = 80;
+	int video = 80;
 	bool swap_stereo = false;
+	bool event_videos = true;
 
 	bool open() const { return screen != MenuScreen::Closed; }
 	bool slot_screen() const { return screen == MenuScreen::Save || screen == MenuScreen::Load; }
-	// A slider row's value (the music's or the sound's volume), or nullptr.
+	// A slider row's value (the music's, the sound's or the videos' volume), or nullptr.
 	int* slider(OptionRow row) {
-		return row == OptionRow::MusicVolume ? &music : row == OptionRow::SoundVolume ? &sound : nullptr;
+		return row == OptionRow::MusicVolume ? &music
+			: row == OptionRow::SoundVolume  ? &sound
+			: row == OptionRow::VideoVolume  ? &video
+											 : nullptr;
 	}
 };
 
@@ -21721,8 +21728,7 @@ std::string option_label(OptionRow row) {
 }
 
 // A row's value: the language's and the switches' as chosen; the rows the viewer doesn't do yet, what it does (the
-// game's details high, weather low as its defaults; no sound; stereo as it is; no event videos; the convoys' ships all
-// shown; no autosave).
+// game's details high, weather low as its defaults; the convoys' ships all shown; no autosave).
 std::string option_value(const MenuUi& menu, OptionRow row) {
 	const std::string on = exe_text(0x69AE20, "Sí", "on");
 	const std::string off = exe_text(0x69AE24, "No", "off");
@@ -21740,7 +21746,7 @@ std::string option_value(const MenuUi& menu, OptionRow row) {
 	case OptionRow::GameSpeed:
 		return menu.speed < 6 ? speed_name(menu.speed) : tr(kGameSpeeds[menu.speed].name, kGameSpeeds[menu.speed].english);
 	case OptionRow::EventVideos:
-		return off;  // (No videos yet: the events' windows as the game's with them off, news lines.)
+		return menu.event_videos ? on : off;
 	case OptionRow::Tooltips:
 		return menu.tooltips ? on : off;
 	case OptionRow::ConvoyShips:
@@ -21861,8 +21867,10 @@ void draw_options_screen(SDL_Renderer* renderer, TextRenderer& fallback, const M
 		const std::string l = option_label(row);
 		label.draw(l, kOptionLabelX - label.measure(l), p.y + 6, white);
 		if (p.kind == OptionKind::Slider) {
-			// The ball at its value, lit under the pad; the videos' volume (no videos yet) off at its left.
-			const int v = row == OptionRow::MusicVolume ? menu.music : row == OptionRow::SoundVolume ? menu.sound : 0;
+			// The ball at its value, lit under the pad.
+			const int v = row == OptionRow::MusicVolume ? menu.music
+				: row == OptionRow::SoundVolume         ? menu.sound
+														: menu.video;
 			const uint8_t alpha = p.live ? 255 : 110;
 			gart.draw_tex(18, 2, kSliderLeftX, p.y, 0, alpha);
 			gart.draw_tex(17, 0, kSliderBarX, p.y, 0, alpha);
@@ -22543,6 +22551,7 @@ struct Options {
 	const char* exe = nullptr;
 	const char* save = nullptr;  // The save to start from (in the archive), instead of kStartSave.
 	bool start_screen = false;  // The start screen also with --steps (it opens without --save otherwise).
+	const char* video = nullptr;  // --video N: the event video N played over the screen at the start (to check it).
 };
 
 // The folders where the game's loose files (its Musik folder) may be: the data folder (on the Vita
@@ -22597,6 +22606,23 @@ bool player_at_town(const SaveGame& save, int town) {
 	return player_office(save, town) >= 0;
 }
 
+// The event videos' files by the window's index (animation.ini [Video] Name0..Name(Anims − 1), «Videos/Feuer.sks»;
+// the window *0x6CC7E8 keeps them at [+0x3B8], 0x469380), "" where it has none.
+std::vector<std::string> read_event_video_names(const CprArchive& archive) {
+	std::vector<uint8_t> file;
+	const CprEntry* entry = archive.find("scripts/animation.ini");
+	if (!entry || !archive.read(*entry, file)) {
+		return {};
+	}
+	const std::string_view text(reinterpret_cast<const char*>(file.data()), file.size());
+	const int count = ini_int(text, "Video", "Anims", 0);
+	std::vector<std::string> names;
+	for (int i = 0; i < count && i < 256; ++i) {
+		names.push_back(ini_text(text, "Video", "Name" + std::to_string(i)));
+	}
+	return names;
+}
+
 // scripts/sound.ini of the archive (the music and the sound effects), or nothing.
 SoundIni read_sound_ini(const CprArchive& archive) {
 	std::vector<uint8_t> file;
@@ -22611,7 +22637,7 @@ void print_usage() {
 	std::printf(
 		"usage: p3vita [DATA_DIR] [--cpr FILE] [--steps STEPS] [--screenshot FILE.png]\n"
 		"              [--debug-state STATES] [--exe Patrician3.exe] [--fix-game-bugs on|off]\n"
-		"              [--save missav/N.pat] [--start-screen]\n"
+		"              [--save missav/N.pat] [--start-screen] [--video N]\n"
 		"\n"
 		"Shows the towns of Patrician III. DATA_DIR is the folder with p2arch0_eng.cpr\n"
 		"(and p2arch0_spa.cpr for the Spanish version, optional); by default data/ and\n"
@@ -22655,6 +22681,7 @@ int parse_options(int argc, char** argv, Options& options) {
 			: arg == "--fix-game-bugs" ? &options.fix_game_bugs
 			: arg == "--exe" ? &options.exe
 			: arg == "--save" ? &options.save
+			: arg == "--video" ? &options.video
 			: nullptr;
 		if (arg == "--help" || arg == "-h") {
 			print_usage();
@@ -22780,6 +22807,7 @@ int main(int argc, char** argv) {
 		sound.open(sound_roots(options, data_dir));
 	}
 	sound.set_volumes(settings.music_volume, settings.sound_volume);
+	sound.set_video_volume(settings.video_volume);
 	sound.set_building_music(sound_ini.buildings, sound_ini.building_music_volume);
 	// The effects, read from the archive; the main menu's lists (0x42ED3C): the buttons' 8000 and the letters' 6000.
 	sound.set_effects(sound_ini, [&archive](const std::string& path, std::vector<uint8_t>& out) {
@@ -22789,6 +22817,24 @@ int main(int argc, char** argv) {
 	sound.set_swap_stereo(settings.swap_stereo);
 	sound.load_list(8000);
 	sound.load_list(6000);
+	// The event videos (video_player.hpp) beside the game (on the Vita in ux0:data/p3vita/Videos/): start_event_video
+	// for the event videos' window, as its show does (0x469AF0 at 0x46AA2F..0x46AAD3): the video of the window's index
+	// started (without its file the window goes on without it), then its music (sound.ini [Videos] Video%i at its
+	// Volume) whatever came of the video. True with the video.
+	const std::vector<std::string> event_video_names = read_event_video_names(*archive);
+	const std::vector<std::string> data_roots = sound_roots(options, data_dir);
+	p3::app::VideoPlayer event_video(renderer);
+	auto start_event_video = [&](int index) {
+		bool shown = false;
+		if (index >= 0 && size_t(index) < event_video_names.size()) {
+			const std::string file = p3::app::find_game_file(data_roots, event_video_names[size_t(index)]);
+			shown = !file.empty() && event_video.start(file, app_ticks());
+		}
+		if (index >= 0 && size_t(index) < sound_ini.videos.size()) {
+			sound.play_video_music(sound_ini.videos[size_t(index)], sound_ini.video_volume);
+		}
+		return shown;
+	};
 	// The town view's sounds (town_sounds.hpp): iso.ini's keys and its lists (the view made at the start, 0x588352).
 	p3::app::TownSounds town_sounds(sound);
 	{
@@ -23941,7 +23987,9 @@ int main(int argc, char** argv) {
 		menu.speed = game_speed;
 		menu.music = settings.music_volume;
 		menu.sound = settings.sound_volume;
+		menu.video = settings.video_volume;
 		menu.swap_stereo = settings.swap_stereo;
+		menu.event_videos = settings.event_videos;
 	};
 	const auto menu_game = [&]() { return has_save && save.player >= 0; };
 	// «OK»: the values chosen applied (the fixes, the tooltips, the speed and the volumes at once, the language at the
@@ -23960,13 +24008,17 @@ int main(int argc, char** argv) {
 		}
 		if (menu.fixes != settings.fix_game_bugs || menu.tooltips != settings.tooltips ||
 			menu.music != settings.music_volume || menu.sound != settings.sound_volume ||
-			menu.swap_stereo != settings.swap_stereo) {
+			menu.video != settings.video_volume || menu.swap_stereo != settings.swap_stereo ||
+			menu.event_videos != settings.event_videos) {
 			settings.fix_game_bugs = menu.fixes;
 			settings.tooltips = menu.tooltips;
 			settings.music_volume = menu.music;
 			settings.sound_volume = menu.sound;
+			settings.video_volume = menu.video;
 			settings.swap_stereo = menu.swap_stereo;
+			settings.event_videos = menu.event_videos;
 			sound.set_swap_stereo(settings.swap_stereo);
+			sound.set_video_volume(settings.video_volume);
 			p3::data::set_fix_game_bugs(settings.fix_game_bugs);
 			g_tooltips = settings.tooltips;
 			if (!script && !p3::app::save_settings(settings_file, settings)) {
@@ -23997,13 +24049,17 @@ int main(int argc, char** argv) {
 		case OptionRow::InvertStereo:
 			menu.swap_stereo = !menu.swap_stereo;
 			break;
+		case OptionRow::EventVideos:
+			menu.event_videos = !menu.event_videos;
+			break;
 		case OptionRow::GameSpeed:
 			// The game's six speeds (slowed down .. very fast); the viewer's fast forward, which has no name, goes down to
 			// very fast.
 			menu.speed = menu.speed > 5 ? (step < 0 ? 5 : menu.speed) : std::clamp(menu.speed + step, 0, 5);
 			break;
 		case OptionRow::MusicVolume:
-		case OptionRow::SoundVolume: {
+		case OptionRow::SoundVolume:
+		case OptionRow::VideoVolume: {
 			int& v = *menu.slider(row);
 			v = std::clamp(v + step * kSliderStep, 0, 127);
 			break;
@@ -31287,6 +31343,21 @@ int main(int argc, char** argv) {
 				draw_options_screen(renderer, *small_text, menu, menu_game());
 			} else {
 				draw_saves_screen(renderer, *small_text, menu, menu_game());
+			}
+		}
+		if (options.video && has_save) {
+			// --video N (to check the event videos, until their window is the game's): the video N over everything,
+			// in the middle, with its music, from the first frame of the game.
+			static bool video_started = false;
+			if (!video_started) {
+				video_started = true;
+				start_event_video(std::atoi(options.video));
+			}
+			if (event_video.playing() && event_video.step(app_ticks()) != p3::app::VideoPlayer::kEnd &&
+				event_video.texture()) {
+				const SDL_Rect dst = {(kScreenWidth - event_video.width()) / 2, (kScreenHeight - event_video.height()) / 2,
+					event_video.width(), event_video.height()};
+				SDL_RenderCopy(renderer, event_video.texture(), nullptr, &dst);
 			}
 		}
 		if (script && !script->screenshot().empty()) {

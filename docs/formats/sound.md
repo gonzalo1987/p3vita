@@ -18,9 +18,10 @@ what is done.
   mono, 6 stereo), about 10 minutes in all (54 MB as 16-bit samples). An IMA ADPCM block starts with a 4-byte head
   per channel (the first sample, int16, and the step index, a byte, then a byte 0) and then 4-bit codes, the low
   nibble first; with two channels, 4 bytes (8 samples) of each in turn. The `fact` chunk gives the samples' count.
-- **The event videos** (`Videos\*.sks`, «SK10»): JPEG pictures shown as a slide show with their music from
-  `Musik\Rendering` ([Videos] below). The introduction alone is a Bink video (`Intro_2.bik`; `Intro_1.bik` and
-  `Intro_3.bik` are empty, 5 frames; `sound.cp0` is also a Bink file).
+- **The event videos** (`Videos\*.sks` beside the game, «SK10», 142 MB, the same in both versions): videos of JPEG
+  frames with their music from `Musik\Rendering` ([Videos] below; «The event videos» below). The introduction is a
+  Bink video (`Intro_2.bik`; `Intro_1.bik` and `Intro_3.bik` are empty, 5 frames), and so is the Alderman's end
+  (`sound.cp0`, «BIKi», run by `binkplay.exe sound.cp0 /k /r /c /u1 /d508` from the event window's code 0x25).
 - `P2.CFG` [OPTIONS]: `LSMUSIK`, `LSSOUND`, `LSVIDEO` (0..127; read at 0x45CE70, kept if 0..255), `SWAPSPEAKER`,
   `VIDEOS`. Without them: LSMUSIK 80 % of the options screen's `[Screen0] Musik=60` (options.ini), so 48; LSSOUND 80;
   LSVIDEO 80.
@@ -195,6 +196,33 @@ taken) are the buildings' (0..3) and the ships' (14..16); 0x59C010 forgets them 
   kept; `TownSounds::collapse`, the living town's part 8; before it, 0x5990A2: the slots of a fire's sound on that
   building's cells stopped and cleared, `TownSounds::stop_fire`); the 4 special slots
   [+0xCB30] (0x594AA0, by an id; 0x594A20 stops it) only for the battles' (0x595B31).
+
+## The event videos
+
+**The files**: a head of 0x20 bytes («SK10», then the width, height, frames a second and frames' count as 32-bit
+numbers, then zeros), the frames' table (each frame's offset and size, 8 bytes), then each frame a JPEG (JFIF) picture.
+All 32 are 400 × 300 at 15 frames a second (1 to 371 frames; `schatz.sks` a single one). p3vita:
+`src/p3data/sks_video.hpp` (stb_image for the JPEG).
+
+**The player** is the game's Vto.dll (`SKDN_InitVideo`, `SKDN_GetVideoInfos`, `SKDN_StartVideo`,
+`SKDN_RenderVideoFrame`, `SKDN_CloseVideo`, the Intel JPEG library ijl11.dll), driven by the event videos' window
+*0x6CC7E8 (the game's end session's): its show 0x469AF0 opens the video of its index (animation.ini [Video] Name%i,
+«Videos/Feuer.sks»; [+0x3B8]), makes a texture of its size and, whatever came of the video, plays its music
+(0x46AAD3); each frame 0x46AD32 asks for a frame (0 a new one, 50 none due, 100 the end: closed, 0x46AD47) and draws it
+in the window 400 wide in its middle; its hide closes it (0x46AC6F). Vto.dll's timing (0x10001580): the frame due is
+(now − start) / (1000 / fps), the late ones skipped; past the last frame it shows the last one if it hadn't and then
+ends; its clock is put back when the frame due is past what its file has read. p3vita: `src/app/video_player.hpp`,
+`start_event_video` in main.cpp (`--video N` plays one at the start, to check it).
+
+**The music** (sound.ini [Videos] Video0..36, the files of `Musik\Rendering`, `Volume=60`): **0x442460** (file,
+loudness): with the sound and the videos' volume ([+0x1C0], P2.CFG LSVIDEO, 80 by default) not 0, every sample
+stopped (the town view's sounds forgotten, 0x59C010), the music and the atmosphere paused and those fading out
+closed, the video's music opened at `loudness · LSVIDEO / 100` (0..127) and played once ([+0x14], [+0x1DF] set).
+**0x442690**, the music director's frame instead of all else while [+0x1DF] is set (0x42C098), and the window's hide
+(0x469542): with the video's music ended, **0x4425D0**: it closed, the music paused back from 0 with its fade
+([+0x1C7]), the atmosphere paused going on, [+0x1DF] cleared. So the video's music plays on to its end after its
+window closes. The options' «Videos» volume and «Event videos» (P2.CFG VIDEOS, on by default: whether the window
+plays its videos) are p3vita's settings `video_volume` and `event_videos`.
 
 ## The battles' sounds
 

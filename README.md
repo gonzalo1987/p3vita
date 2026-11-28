@@ -101,6 +101,9 @@ To try it on the console (with HENkaku or Enso):
    version; its `Tutorial` folder isn't needed) to `ux0:data/p3vita/Musik/`.
    Without it there is no music. (On the PC the viewer looks for it in the data
    folder and beside the archive given with `--cpr`.)
+5. For the event videos, copy the game's `Videos` folder (142 MB, the same in
+   every version) to `ux0:data/p3vita/Videos/`. Without it the events show no
+   video. (`--video N` plays the event video N at the start, to check it.)
 
 ## The viewer
 
