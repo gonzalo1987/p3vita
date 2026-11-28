@@ -78,6 +78,7 @@
 #include "audio.hpp"
 #include "battle_view.hpp"
 #include "music_director.hpp"
+#include "sea_map_life.hpp"
 #include "sea_sounds.hpp"
 #include "video_player.hpp"
 #include "town_sounds.hpp"
@@ -4201,6 +4202,7 @@ public:
 		for (size_t i = 0; i < ships_.size(); ++i) {
 			ships_[i] = load_texture(renderer, archive, kShipSprites[i]);
 		}
+		life_ = std::make_unique<p3::app::SeaMapLife>(renderer, archive);
 	}
 
 	~SeaMapView() {
@@ -4213,6 +4215,16 @@ public:
 	}
 
 	bool ok() const { return map_ && !towns_.empty(); }
+	// The sea map's animations' frame (SeaMapLife::frame: 0x458050, 0x459380 and the paint's stepping), for the view
+	// at (camera_x, camera_y) of `width` × `height` (its sounds through `sounds`, when not null).
+	void life_frame(const SaveGame& save, p3::app::SeaSounds* sounds, int camera_x, int camera_y, int width, int height,
+		uint32_t now) {
+		life_->frame(save, sounds, camera_x, camera_y, width, height, now);
+	}
+	// What the paint draws last, over everything on the map (0x44B970: the storms and the calms).
+	void draw_over(int camera_x, int camera_y) const {
+		life_->draw_storms(camera_x, camera_y, kScreenWidth, kScreenHeight);
+	}
 	int width() const { return width_; }
 	int height() const { return height_; }
 	SDL_Texture* texture() const { return map_; }  // The whole map (the side panel's minimap of the sea).
@@ -4357,6 +4369,9 @@ public:
 			}
 			SDL_RenderDrawLines(renderer_, line.data(), int(line.size()));
 		}
+
+		// The icebergs, under the ships (0x44B630 at 0x44B0E6).
+		life_->draw_icebergs(camera_x, camera_y, kScreenWidth, kScreenHeight);
 
 		// Barcos: los que navegan, con su rumbo; los del jugador, con su marca
 		// (la de los atracados, sobre su ciudad).
@@ -4547,6 +4562,7 @@ private:
 	int marker_height_ = 0;
 	int battle_width_ = 45;
 	int battle_height_ = 45;
+	std::unique_ptr<p3::app::SeaMapLife> life_;  // The weather's objects (and the animals to come).
 };
 
 // Qué se ve: una ciudad de la partida de inicio, el mapa del mar, o una
@@ -23991,6 +24007,8 @@ int main(int argc, char** argv) {
 		options.debug_state && std::string(options.debug_state).find("nest-attack") != std::string::npos;
 	bool debug_sea_target =
 		options.debug_state && std::string(options.debug_state).find("sea-target") != std::string::npos;
+	bool debug_sea_weather =
+		options.debug_state && std::string(options.debug_state).find("sea-weather") != std::string::npos;
 	int battle_town_index = -1;  // That town, while its battle map is shown; −1.
 	// The town under that battle: where a ball splashes (0x60329B: a cell of the water, .let type 0xE, or a sand
 	// bank, 0x13; a puff on anything else); its drawing's parts are added where it is drawn.
@@ -26328,6 +26346,9 @@ int main(int argc, char** argv) {
 		}
 		if (debug_sea_target && has_save) {
 			debug_sea_target = p3::app::follow_sea_target(save);
+		}
+		if (debug_sea_weather && has_save) {
+			debug_sea_weather = p3::app::follow_sea_weather(save);
 		}
 		auto show_battle_town = [&](size_t b) {
 			TownMap map;
@@ -31835,23 +31856,27 @@ int main(int argc, char** argv) {
 				}
 			}
 		} else if (at_sea) {
-			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index,
-				course_ship >= 0 ? &save.ships[size_t(course_ship)] : nullptr);
+			const uint32_t now = app_ticks();
 			if (music_view == 1) {
 				// The sea map's sounds, once it is shown (its Show stops every sample first: 0x44F6B9): its frame updates
 				// them first (0x45A470, with the view moved in the frame before), then its ships drawn in view each ask
 				// for theirs (SeaMapView::ship_sounds).
-				const uint32_t now = app_ticks();
 				sea_sounds.update(now);
 				sea_sounds.set_view(camera_x, camera_y, town_width, kScreenHeight, 0);
 				SeaMapView::ship_sounds(save, sea_sounds, camera_x, camera_y, town_width, kScreenHeight, now);
 			}
+			// Then the animals and the weather (0x458050, 0x459380 with its sounds), and the paint.
+			sea->life_frame(save, music_view == 1 ? &sea_sounds : nullptr, camera_x, camera_y, town_width, kScreenHeight,
+				now);
+			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index,
+				course_ship >= 0 ? &save.ships[size_t(course_ship)] : nullptr);
 			if (course_ship >= 0 && !sea_route.empty()) {
 				sea->draw_route_points(save, save.ships[size_t(course_ship)], sea_route, camera_x, camera_y);
 			}
 			for (const SeaBattleIcon& icon : battle_icons) {
 				sea->draw_battle(icon.x, icon.y, camera_x, camera_y);
 			}
+			sea->draw_over(camera_x, camera_y);
 			if (panel_shown) {
 				// The side panel on the sea map: the sea's minimap, the icons, the ship buttons and the
 				// chosen ship's menu.

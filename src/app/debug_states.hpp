@@ -33,4 +33,8 @@ bool follow_nest_attack(p3::data::SaveGame& save);
 // printed when they (or its target) change; false once there is nothing more to follow.
 bool follow_sea_target(p3::data::SaveGame& save);
 
+// sea-weather: once its storm, calm and iceberg are made (the first tick), as though a ship of the player had seen
+// them (the sea map shows them for two days); false once done.
+bool follow_sea_weather(p3::data::SaveGame& save);
+
 }  // namespace p3::app

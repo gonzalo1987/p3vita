@@ -224,7 +224,53 @@ bool sea_target(SaveGame& save) {
 	return true;
 }
 
+// sea-weather: a storm, a calm and an iceberg (the operation 0x78 each, run at the first tick: the kinds 0, 1, 2, a
+// strength of 0x400) by the player's home town's approach on the sea map; then follow_sea_weather. Only for the eyes.
+int16_t sea_weather_places[3][2];  // Where the three are made; their kind is their index.
+int sea_weather_seen = -1;  // The ones found made, a bit each; -1 if not asked.
+
+void sea_weather(SaveGame& save, uint32_t town) {
+	const GlobalMemory& g = save.globals;
+	const uint32_t row = 0x6DDB90 + 0x34 * g.u8(0x6DE4B8 + town);
+	const int32_t x = g.s32(row + 0x20);
+	const int32_t y = g.s32(row + 0x24);
+	static constexpr int kPlaces[3][2] = {{80, -90}, {-60, -180}, {190, -140}};
+	for (uint32_t kind = 0; kind < 3; ++kind) {
+		std::vector<uint8_t> op(0x14, 0);
+		op[0] = 0x78;
+		op[4] = uint8_t(kind);
+		sea_weather_places[kind][0] = int16_t(x + kPlaces[kind][0]);
+		sea_weather_places[kind][1] = int16_t(y + kPlaces[kind][1]);
+		const uint16_t strength = 0x400;
+		std::memcpy(op.data() + 8, &strength, 2);
+		std::memcpy(op.data() + 0xC, &sea_weather_places[kind][0], 2);
+		std::memcpy(op.data() + 0x10, &sea_weather_places[kind][1], 2);
+		save.queued_operations.push_back(op);
+	}
+	sea_weather_seen = 0;
+}
+
 }  // namespace
+
+// Each of the three, once made, as though a ship of the player had seen it (0x50D2B0's [+0xA] = 0xFF): the sea map
+// shows it for the two days its countdown lasts.
+bool follow_sea_weather(SaveGame& save) {
+	if (sea_weather_seen < 0) {
+		return false;
+	}
+	GlobalMemory& g = save.globals;
+	const uint16_t ships = g.u16(global::kShipCount);
+	for (uint32_t k = 0; k < 16; ++k) {
+		const uint32_t e = global::kShips + 0x20 + 12 * k;
+		const uint16_t kind = g.u16(e + 8);
+		if (g.u16(e) < ships && kind < 3 && !(sea_weather_seen & (1 << kind)) &&
+			g.s16(e + 4) == sea_weather_places[kind][0] && g.s16(e + 6) == sea_weather_places[kind][1]) {
+			g.u16(e + 0xA) = 0xFF;
+			sea_weather_seen |= 1 << kind;
+		}
+	}
+	return sea_weather_seen != 7;
+}
 
 // Once that ship sails (0xF) half a day out of its port, the ship menu's «Pirate» for it (the operation 0x0D with 1,
 // queued as the button does): the computer's ships that sail by then come into its sight (0x50DC50) and the sea map
@@ -1647,6 +1693,8 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 				error = "the player's first ship isn't in a town with another of his ships, or the save has no events";
 				return false;
 			}
+		} else if (state == "sea-weather") {
+			sea_weather(save, m.u8(0x19));
 		} else if (state == "sea-target") {
 			if (!sea_target(save)) {
 				error = "the player's first ship isn't docked out of a convoy";

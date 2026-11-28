@@ -65,8 +65,8 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); queda lo de la red (apartado 8), lo que el juego no usa y comprobar más de 60 días |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan el mapa del mar y detalles (apartado 4) |
-| Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la tormenta y los icebergs del mapa del mar, con la parte 11 de la ciudad viva; la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan el mapa del mar (hecho su tiempo) y detalles (apartado 4) |
+| Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
 | Jugar en red con el juego de PC | 15 % | 5 % | 0,75 | solo la base (el motor idéntico) y unas operaciones de la red |
@@ -93,9 +93,9 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hecho el tiempo, quedan los animales, los témpanos y la ruta (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
-| Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la tormenta y los icebergs, la rendición) y probarlo en la Vita (apartado 5) |
+| Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
 | Los fallos del juego | el ajuste, con muchos ya corregidos | `fix_game_bugs()` y las correcciones de la lista «Corregidos con el ajuste» | decidir los reproducidos sin corregir; la pantalla para encender o apagar cada corrección (apartado 7) |
 | Jugar en red con el juego de PC | nada, salvo la base | el motor idéntico | todo lo demás: la red del juego, la sala, probarlo (apartado 8) |
@@ -392,8 +392,13 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     Quitados `SavedTown::drawn_lists` y `SavedTown::fixed`. Comprobado también: `world_tree.sh 7`, 0 diferencias. Leer
     el `sound.ini` al arrancar cuesta ~55 M instrucciones (el 7 % del arranque; no en cada fotograma, como se apuntó
     antes): para la sesión del sonido (`ENCARGO_SONIDO.md`).
-  - [ ] **Parte 11, las animaciones del mapa del mar** (`images/Animationen_Seekarte`, `scrollmaps.ini` [Wetter]:
-    tormentas, calma, icebergs, la sombra de la tormenta, ballena, peces, gaviotas, olas).
+  - [ ] **Parte 11, las animaciones del mapa del mar** (`images/Animationen_Seekarte`, `scrollmaps.ini` [Wetter] y
+    [ANIMn]; el inventario, en el README «Part 11, batch 1»). Hecho (28-11-2026, `sea_map_life.cpp`): el tiempo, las
+    tormentas con su sombra, las calmas y los icebergs de las 16 casillas del mundo que ha visto un barco del jugador
+    (0x459380, 0x44B630, 0x44B970), con su sonido; estado `sea-weather`. Quedan: las ballenas, los peces, las olas,
+    los destellos, la gaviota y los corzos (0x458050); los témpanos (0x459380 los busca en una palabra de 16 bits
+    con un bit que no cabe: nunca salen, un fallo del juego); las cruces numeradas de la ruta por puntos y la flecha
+    que sube y baja sobre los barcos elegidos.
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
     arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.
@@ -450,8 +455,8 @@ abajo, en «Hecho»). Falta:
   0x45A5F0): el clic al elegir un barco tocándolo (1000), los barcos a la vista (4000) y la alarma (2000) de 0x50D2B0
   (`fn_50d2b0`, con la casilla [+0x3B] del jugador local: una tormenta o un barco que huye a la vista, o los dos de un
   pirata), que gasta el `rand()` del mundo como el juego, en el motor y en el oráculo (`SaveGame::sea_alarm`; el
-  estado `event-notice` enciende la casilla). Falta la tormenta y los icebergs (3000, 3200) desde el dibujo del tiempo
-  del mapa del mar (0x459380), que es de la ciudad viva (apartado 4, parte 11). Las
+  estado `event-notice` enciende la casilla). La tormenta y los icebergs (3000, 3200), desde el dibujo del tiempo
+  del mapa del mar (0x459380, con la parte 11 de la ciudad viva, 28-11-2026). Las
   aves (5000) no las pide nadie. Hechas también las batallas en el mar y en las ciudades (28-11-2026,
   `TownSounds::battle_sound`, 0x595B00 y sus 4 huecos especiales 0x594AA0): el motor pregunta a la vista en el momento
   (`BattleSoundPlayer`: las variantes de cada lista, la lista de una bala según la casilla y la respuesta, que el
