@@ -86,12 +86,12 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Parte | Avance | Hecho | Lo que falta |
 |-|-|-|-|
 | La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea); los estados raros del barco y unas ramas sueltas (apartado 2) |
-| Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor | tres detalles (apartado 3) |
+| Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor; los barcos a la vista y el objetivo en el mar, la ventana de depuración de los desarrolladores (28-11-2026) | nada |
 | El final de la partida (llegar a Gobernador) | el motor, entero; la pantalla, por hacer | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida | la ventana de la clasificación como la del juego y el vídeo de Gobernador (apartado 1) |
 | Las misiones | enteras, salvo el sonido | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026) | la voz del tutorial y las ventanas con vídeo (apartado 5) |
 | Tipos de evento | 54 de 58 | todos los que se dan en una partida de un jugador | 4: el 0x14 (la sala de la partida en red) y 3 que nadie crea (0x0B, 0x28 y 0x29) |
 | Operaciones | 174 de 193 | las 37 de la simulación, las 106 del jugador, 12 de las 14 de las batallas, las 8 de la partida nueva que se usan, 9 de las 15 de la red (la 0xA8, con las campañas, 21-11-2026), la 0x8F (el impuesto extraordinario del asedio, sin quien la encole) y la 0xC0 (el arranque de las misiones) | 6 de la sala de la partida en red (0xA2..0xA6 y 0xA9; y la 0xA8 en la sala; apartado 8); la 0xBD (abre la ventana de la batalla: interfaz); sin uso, 6 que no hacen nada y 6 a las que no se les ha encontrado quien las encole |
-| Cartas (las llamadas del juego que mandan una) | 149 de 154 | todas las que se dan jugando | 5: 3 de un evento que nadie crea y 2 de una ventana de pruebas |
+| Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
 | La ciudad en pantalla (la ciudad viva) | 9 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego y el asedio | el coste en la Vita y el mapa del mar (apartado 4) |
@@ -188,6 +188,11 @@ operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_windo
   su primer edificio municipal y más de 1000 habitantes. En el emulador (`grow.sh`, partida 1) la ciudad se queda en
   272 habitantes hasta el día 520, y el plazo es de unos dos años. Medir más allá de 550 días (`--desde`) y ver si en
   el juego de verdad crece porque alguien le lleva mercancías. La ciudad nueva, sin probar en el visor de la Vita.
+- [ ] **Las llamadas de más a los barcos a la vista** (0x50DC50, `ships_in_sight.cpp`; pasado a la sesión del motor el
+  28-11-2026): p3vita la llama dos veces tras cada tick, como el código 0xC4; el juego, además, al arrancar la partida
+  (0xC1, 0x5469B9), al acabar la espera de una carga (0x549040, que reenvía con 0x548860 los avisos guardados y acaba
+  en 0x50DC50) y en el primer aviso con barco o ciudad tras la carga (0x548860, mientras [+0x92C] del objeto de tiempo
+  real es 1). Una llamada de más no cambia nada con las dos casillas guardadas, pero puede rehacer la búsqueda.
 - [ ] El objeto opcional del mundo (0x533DA0): ninguna partida lo tiene y p3vita lo rechaza al leer. Solo si aparece
   una partida que lo tenga.
 - [ ] Sin comprobar porque no se pueden preparar: las dos persecuciones que alcanzan sin hueco para la batalla (harían
@@ -195,13 +200,10 @@ operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_windo
 
 ### 3. Lo que queda de las acciones del jugador
 
-Detalles sueltos; los manejadores de todas las operaciones, en [formats/operations.md](formats/operations.md).
+Los manejadores de todas las operaciones, en [formats/operations.md](formats/operations.md).
 
-- [ ] Ver en el visor el objetivo de un barco que navega (0x0E: tocar uno de los dos barcos que la simulación le guarda
-  cerca, sus [+0x50] y [+0x52]): está hecho, pero cuesta preparar el momento.
-- [ ] La fila del ladrón en la taberna: la del juego lleva además un adjetivo del comerciante (de 0x4F9430), que falta.
-- [ ] La ventana de los desarrolladores 0x419EB0 encola de todo y manda dos cartas (0x45 y 0x21 con `rand()`): no hace
-  falta salvo que se quiera.
+Nada pendiente: las 106 operaciones del jugador, los barcos a la vista y la ventana de depuración de los
+desarrolladores están hechos (abajo, «Hecho»).
 
 ### 4. Las pantallas
 
@@ -479,7 +481,7 @@ estadísticas `.pst`, los guiones de las misiones `.p2m`, la música MP3 y los e
   la Hansa de los cinco tipos (fundar una ciudad, la carretera, cazar un pirata, la ciudad que crece, la guarida), las
   elecciones con el voto del jugador (0x3F), la reunión de la Hansa, la dieta con su caza de piratas y su carta final
   0x3D (21-11-2026) y la ventana del final;
-- **el buzón** ([formats/mail.md](formats/mail.md)): mandar y guardar las cartas como el juego (149 de las 154
+- **el buzón** ([formats/mail.md](formats/mail.md)): mandar y guardar las cartas como el juego (151 de las 154
   llamadas), el texto de cada carta (el compositor 0x47F3B0) y la crónica (0x47DD40) en los dos idiomas, las líneas de
   aviso (0x548CA0), leer, borrar y los ajustes (0x6E, 0x6F, 0x70, 0x71), las cartas con imagen y los botones de las
   cartas (0x4D6C90: la boda, 0x72 con el evento 0x17; la petición del príncipe, 0x8B y 0x8C; el embargo, 0x77; las
@@ -492,11 +494,23 @@ estadísticas `.pst`, los guiones de las misiones `.p2m`, la música MP3 y los e
   gremio (0x33..0x36 con el evento 0x2D), la herrería (0x50, 0x56 y la prioridad del alcalde, 0x57), la taberna (sus
   personas y la 0x52; el comerciante, 0x4D; el traficante de armas, 0x50; el viajero, 0x53 con el evento 0x10; el
   ladrón, 0x4F con el evento 0x0F; el pirata, 0x4E; el soplón, 0x4C y 0x55), las ofertas a otro comerciante (0x5F, 0x75
-  con el evento 0x13), la ruta por puntos (0x0B), dos barcos (0x0E, 0x0F, 0x10, 0x11), el transporte por tierra (0x3A
+  con el evento 0x13), la ruta por puntos (0x0B), dos barcos (0x0E, 0x0F, 0x10, 0x11; los dos barcos a la vista de cada
+  barco del jugador que navega, 0x50DC50 → 0x50D2B0, que el código 0xC4 llama dos veces tras cada avance del tiempo,
+  `ships_in_sight.cpp`, 28-11-2026: el objetivo se toma tocándolos en el mapa del mar, estado `sea-target`), el
+  transporte por tierra (0x3A
   con el evento 0x0C), el ayuntamiento (los pedidos, 0x3D con el evento 0x11 y la entrega 0x51; mudar la ciudad natal,
   0x3E; la milicia, 0x40 y 0x41; un barco al servicio de la ciudad, 0x44; la candidatura a alcalde, 0x45; las arcas,
   0x47; las propuestas y el voto en el consejo, 0x48 y 0x49; las herramientas de los desarrolladores de los encargos de
-  la Hansa, 0x4A), la fiesta (0x61), borrar un barco perdido (0x0A), los asedios (0x88, 0x89, 0x8A, 0x8D, 0x90 y la
+  la Hansa, 0x4A), la fiesta (0x61), borrar un barco perdido (0x0A), la ventana de depuración de los desarrolladores
+  (28-11-2026: `CDebugWnd`, «Patrizier 2 Debug Window», una ventana MFC que el juego tiene pero no abre nunca; en el
+  visor, oculta, con L + R mantenidos y Start, cinco toques en la fecha de la barra de arriba o F12 en el PC; sus
+  trucos idénticos a sus manejadores y comprobados en el oráculo, escenario `debug_cheats`: elegir ciudad, barco y
+  convoy, alcalde, calidad de vida, fuego, peste, capitán, armas nuevas, ataque pirata, asedio, cerveza, regalo,
+  construcción automática, acabar la muralla y el comercio por tierra, congelar el puerto, niebla, mapa del tesoro y la
+  carta del pretendiente, ciudad nueva, candidato a Gobernador, Gobernador, las 5 misiones; el paso del tiempo con las
+  velocidades del visor; y, por decisión del usuario, sus páginas de información sencillas y propias del visor, en su
+  idioma: mercancías, edificios y obras de la ciudad, tu oficina, habitantes, resumen, reputación, piratas, el barco
+  elegido, sucesos, convoyes, arcas, cartas y los rivales; `src/app/debug_window.cpp`, `src/p3data/debug_cheats.cpp`), los asedios (0x88, 0x89, 0x8A, 0x8D, 0x90 y la
   0x8F, que nadie encola) y los grupos de barcos de otro jugador (0xBF); y las reglas de las ventanas que las encolan
   (`player_actions.cpp` y los `*_window.cpp`: `building_windows.cpp`, `guild_window.cpp`, `office_window.cpp`,
   `offer_window.cpp`, `smithy_window.cpp`, `ship_pair_window.cpp`, `tavern_window.cpp`, `land_trade_window.cpp`,
@@ -657,6 +671,11 @@ Cada uno con su dirección, qué hace y su estado. «Seguro»: leído en el cód
 ser a propósito. El detalle, en el comentario del código y en [oracle.md](oracle.md).
 
 ### Reproducidos, sin corregir aún
+
+- **El granero de «acabar el comercio por tierra»** (la ventana de depuración de los desarrolladores, que el juego no
+  abre, 0x41BCE0; 28-11-2026, seguro, leído): busca el solar del granero en espiral alrededor de (el número de la otra
+  ciudad, una variable que nunca pone), así que la «y» es lo que quedara en la pila. p3vita y el oráculo la toman como
+  0 (`ZEROED_FRAMES`). Se podría corregir buscando desde la estatua (como el juego al empezar la partida, 0x533510).
 
 - **Los bancos de niebla sin dibujar** (la ciudad viva, 0x590543..0x5905BA; 22-11-2026, parece, leído en el código):
   el juego hace 20 filas de 5 bancos, pero dibuja de cada fila solo los 3 primeros, y deja sin dibujar la última fila

@@ -27,6 +27,7 @@
 
 #include "p3data/aim.hpp"
 #include "p3data/cpr.hpp"
+#include "p3data/debug_cheats.hpp"
 #include "p3data/font.hpp"
 #include "p3data/game_fixes.hpp"
 #include "p3data/game_texts.hpp"
@@ -79,6 +80,7 @@
 #include "sea_sounds.hpp"
 #include "town_sounds.hpp"
 #include "debug_states.hpp"
+#include "debug_window.hpp"
 #include "game_window.hpp"
 #include "script.hpp"
 #include "savegames.hpp"
@@ -17156,6 +17158,436 @@ TownListTap town_list_tap(const TownListFrame& f, int x, int y) {
 	return row >= 0 ? TownListTap{TownListHit::Row, row} : TownListTap{};
 }
 
+// --- The developers' debug window (debug_window.hpp: the game's CDebugWnd, which the game itself never opens), in the
+// game's selection list over the view: its groups, then a group's entries in the menu's order (dimmed those the viewer
+// doesn't do yet; «Current place» with the window's town), and for that town the towns' list. Opened hidden: L and R
+// held and Start, five taps on the top bar's date, F12. ---
+struct DebugWindowUi {
+	enum class Pick { None, Town, Ship, Convoy, Time, Page };
+	bool open = false;
+	int group = -1;      // The group shown; -1: the groups.
+	int row = 0;         // The pad's row.
+	int first = 0;       // The first row shown.
+	int town = -1;       // The window's town ([+0xC0]); -1 until one is chosen: the town on the screen.
+	int ship = -1;       // Its ship ([+0xC2]) and convoy ([+0xC4]); choosing one forgets the other, as the game's.
+	int convoy = -1;
+	// A list open to choose its town (0x41A410), ship (0x41A6E0) or convoy (0x41A590), or the time flow's (0x41A4E0:
+	// the dialog 0x8E's «Vorlauf», «Normal» and «Pause», which queue the real-time codes 0xC8 with 1 and 0, and 0xCA;
+	// the viewer's own speeds instead: fast forward, normal and the slowed down of the game's Pause key; its «Autosave»
+	// box left out).
+	Pick pick = Pick::None;
+	uint16_t page = 0;  // With Pick::Page, the page shown (its menu command: debug_page).
+	int pick_row = 0;
+	int pick_first = 0;
+	std::vector<uint32_t> taps;  // The times of the last taps on the top bar's date.
+};
+constexpr uint32_t kDebugDimmed = 0xFF8C7B68;  // An entry the viewer doesn't do yet.
+constexpr int kDebugDateTaps = 5;              // Taps on the date, each within 0.8 s of the one before, to open it.
+constexpr uint32_t kDebugTapGap = 800;
+
+TownListFrame debug_window_frame(const SaveGame& save, const DebugWindowUi& ui, int town, int view_right) {
+	const std::vector<p3::app::DebugGroup>& groups = p3::app::debug_groups();
+	std::vector<int> items;
+	std::vector<std::string> words;
+	std::vector<uint32_t> inks;
+	std::string title = "Patrizier 2 Debug Window";  // The window's caption (0x694A1C).
+	if (ui.group < 0 || size_t(ui.group) >= groups.size()) {
+		for (size_t g = 0; g < groups.size(); ++g) {
+			items.push_back(int(g));
+			words.push_back(tr(groups[g].es, groups[g].en));
+		}
+	} else {
+		const p3::app::DebugGroup& g = groups[size_t(ui.group)];
+		title = tr(g.es, g.en);
+		for (size_t k = 0; k < g.entries.size(); ++k) {
+			const p3::app::DebugEntry& e = g.entries[k];
+			std::string w = tr(e.es, e.en);
+			if (e.id == 0x801F && town >= 0) {
+				w += ": " + window_town_name(save, town);
+			} else if (e.id == 0x8021 && ui.ship >= 0 && size_t(ui.ship) < save.ships.size()) {
+				w += ": " + save.ships[size_t(ui.ship)].name();
+			} else if (e.id == 0x8023 && ui.convoy >= 0 && size_t(ui.convoy) < save.convoys.size()) {
+				w += ": " + convoy_label(save, ui.convoy);
+			}
+			items.push_back(int(k));
+			words.push_back(w);
+			const DebugWindowState state{uint16_t(town), uint16_t(ui.ship < 0 ? 0xFFFF : ui.ship),
+				uint16_t(ui.convoy < 0 ? 0xFFFF : ui.convoy)};
+			const bool on = p3::app::debug_entry_done(e.id) && debug_command_on(save, e.id, state);
+			inks.push_back(on ? kShipListInk : kDebugDimmed);
+		}
+	}
+	TownListFrame f = selection_list_frame(title, items, words, inks, std::string(), ui.first, view_right);
+	f.layout.x = std::max(0, (view_right - f.layout.window_w()) / 2);  // Centred on the view (the game's list sits
+	return f;                                                          // by its buttons, over the panel).
+}
+
+}  // namespace
+namespace p3::data::tick {
+int32_t game_buy_price(const SaveGame& save, int ware, int town, int32_t amount);  // town_tick/prices
+int32_t game_sell_price(const SaveGame& save, int ware, int town, int32_t amount);
+namespace events_detail {
+int16_t fn_4f9580(const SaveGame& save, int merchant, uint32_t town);  // town_tick/events.cpp: reputation in a town
+}  // namespace events_detail
+}  // namespace p3::data::tick
+namespace {
+
+// The debug window's pages (Ansicht, and «Opponents' info»): the viewer's own, simplified at the user's word
+// (2026-11-28): useful facts of the game in the viewer's language, one per row, for the window's town, the player or
+// the chosen ship. `title` gets the page's title.
+std::vector<std::string> debug_page(const SaveGame& save, const DebugWindowUi& ui, int town, std::string& title) {
+	std::vector<std::string> rows;
+	const GlobalMemory& g = save.globals;
+	const int player = save.player;
+	const uint32_t towns = uint32_t(save.towns.size());
+	const bool town_ok = town >= 0 && uint32_t(town) < towns;
+	const std::string here = town_ok ? window_town_name(save, town) : std::string("?");
+	auto join = [](std::initializer_list<std::string> parts) {
+		std::string s;
+		for (const std::string& p : parts) {
+			s += (s.empty() ? "" : "   ") + p;
+		}
+		return s;
+	};
+	auto ships_of = [&](int merchant) {
+		int n = 0;
+		for (const SavedShip& s : save.ships) {
+			n += s.in_use() && s.status() != kShipSunk && s.owner() == merchant ? 1 : 0;
+		}
+		return n;
+	};
+	switch (ui.page) {
+	case 0x8006: {  // The town's wares: stock, buy and sell prices of a unit.
+		title = tr("Mercancías de", "Wares of") + " " + here;
+		for (int w = 0; town_ok && w < 20; ++w) {
+			const WareUnit unit = kWares[size_t(w)].unit;
+			const int32_t one = ware_scale(unit);
+			rows.push_back(join({capitalized(ware_name(w)), amount_label(units(int32_t(save.towns[size_t(town)].stock(w)), unit), unit),
+				tr("compra", "buy") + " " + format_money(tick::game_buy_price(save, w, town, one)),
+				tr("venta", "sell") + " " + format_money(tick::game_sell_price(save, w, town, one))}));
+		}
+		break;
+	}
+	case 0x8009:    // The town's buildings, how many of each type (its list [+0x764]).
+	case 0x804D: {  // Its works (the list [+0x762]): each with its place and the days left ([+0x6]).
+		const bool works = ui.page == 0x804D;
+		title = (works ? tr("Obras en", "Works in") : tr("Edificios de", "Buildings of")) + " " + here;
+		if (!town_ok) {
+			break;
+		}
+		const SavedTown& st = save.towns[size_t(town)];
+		const uint16_t count = st.memory.u16(0x776);
+		std::map<int, int> by_type;
+		std::vector<std::pair<std::string, int>> by_name;  // The types with one name (the houses' variants) together.
+		size_t steps = 0;
+		for (uint32_t i = st.memory.u16(works ? 0x762 : 0x764); i < count && i < st.records.size() && steps++ < st.records.size();
+			 i = st.records[i].next) {
+			const BuildingRecord& r = st.records[i];
+			if (works) {
+				rows.push_back(join({building_name(r.type), "(" + std::to_string(r.x) + ", " + std::to_string(r.y) + ")",
+					std::to_string(r.pending) + " " + tr("días", "days"),
+					r.owner < save.merchants.size() ? merchant_name(save, r.owner) : tr("la ciudad", "the town")}));
+			} else {
+				++by_type[r.type];
+			}
+		}
+		for (const auto& [type, n] : by_type) {
+			const std::string name = building_name(type);
+			auto it = std::find_if(by_name.begin(), by_name.end(), [&](const auto& e) { return e.first == name; });
+			if (it == by_name.end()) {
+				by_name.push_back({name, n});
+			} else {
+				it->second += n;
+			}
+		}
+		for (const auto& [name, n] : by_name) {
+			rows.push_back(join({name, std::to_string(n)}));
+		}
+		if (rows.empty()) {
+			rows.push_back(tr("Ninguno", "None"));
+		}
+		break;
+	}
+	case 0x800F: {  // Your office's wares in the town.
+		title = tr("Tu oficina en", "Your office in") + " " + here;
+		const int office = town_ok ? player_office(save, town) : -1;
+		if (office < 0) {
+			rows.push_back(tr("No tienes oficina en esta ciudad", "You have no office in this town"));
+			break;
+		}
+		for (int w = 0; w < 20; ++w) {
+			const WareUnit unit = kWares[size_t(w)].unit;
+			rows.push_back(join({capitalized(ware_name(w)),
+				amount_label(units(int32_t(save.offices[size_t(office)].stock(w)), unit), unit)}));
+		}
+		break;
+	}
+	case 0x8011: {  // The world's inhabitants: each town's, by class.
+		title = tr("Habitantes del mundo", "The world's inhabitants");
+		uint64_t all = 0;
+		for (uint32_t t = 0; t < towns; ++t) {
+			const TownMemory& m = save.towns[t].memory;
+			all += m.u32(0x2D4);
+			rows.push_back(join({window_town_name(save, int(t)), std::to_string(m.u32(0x2D4)),
+				tr("ricos", "rich") + " " + std::to_string(m.u32(0x2D8)), tr("acomodados", "wealthy") + " " +
+					std::to_string(m.u32(0x2DC)), tr("pobres", "poor") + " " + std::to_string(m.u32(0x2E0)),
+				tr("mendigos", "beggars") + " " + std::to_string(m.u32(0x2E4))}));
+		}
+		rows.push_back(join({tr("Total", "Total"), std::to_string(all)}));
+		break;
+	}
+	case 0x8015: {  // Overview of the player.
+		title = tr("Resumen", "Overview");
+		if (player < 0 || size_t(player) >= save.merchants.size()) {
+			break;
+		}
+		const MerchantMemory& m = save.merchants[size_t(player)].memory;
+		int offices = 0;
+		for (const SavedOffice& o : save.offices) {
+			offices += o.used() && o.owner() == player ? 1 : 0;
+		}
+		rows.push_back(merchant_name(save, player));
+		rows.push_back(tr("Dinero", "Money") + ": " + format_money(m.s32(0)));
+		rows.push_back(tr("Ciudad natal", "Home town") + ": " + window_town_name(save, m.u8(0x19)));
+		rows.push_back(tr("Rango en ella", "Rank there") + ": " + std::to_string(m.u8(0x39C + m.u8(0x19))));
+		rows.push_back(tr("Barcos", "Ships") + ": " + std::to_string(ships_of(player)));
+		rows.push_back(tr("Oficinas", "Offices") + ": " + std::to_string(offices));
+		rows.push_back(tr("Fecha", "Date") + ": " + top_bar_date(save.day(), save.month(), save.year()));
+		break;
+	}
+	case 0x803B: {  // My reputation in each town (0x4F9580, as the guild's and the lender's).
+		title = tr("Mi reputación", "My reputation");
+		if (player < 0 || size_t(player) >= save.merchants.size()) {
+			break;
+		}
+		for (uint32_t t = 0; t < towns; ++t) {
+			rows.push_back(join({window_town_name(save, int(t)),
+				std::to_string(tick::events_detail::fn_4f9580(save, player, t))}));
+		}
+		break;
+	}
+	case 0x8039: {  // The pirates: each pirate's ships (its list [+0xC], by [+0x4]).
+		title = tr("Piratas", "Pirates");
+		for (size_t k = 0; k < save.pirates.size(); ++k) {
+			if (!save.pirates[k]) {
+				continue;
+			}
+			std::vector<std::string> names;
+			size_t steps = 0;
+			for (uint32_t s = save.pirates[k]->u16(0xC); s < save.ships.size() && steps++ < save.ships.size();
+				 s = save.ships[s].memory.u16(0x4)) {
+				names.push_back(save.ships[s].name());
+			}
+			rows.push_back(tr("Pirata", "Pirate") + " " + std::to_string(k + 1) + ": " + std::to_string(names.size()) + " " +
+				tr("barcos", "ships"));
+			for (const std::string& n : names) {
+				rows.push_back("   " + n);
+			}
+		}
+		if (rows.empty()) {
+			rows.push_back(tr("Ninguno", "None"));
+		}
+		break;
+	}
+	case 0x8030: {  // The chosen ship.
+		title = tr("Barco elegido", "Chosen ship");
+		if (ui.ship < 0 || size_t(ui.ship) >= save.ships.size()) {
+			rows.push_back(tr("Elige un barco en Ajustes", "Choose a ship in Settings"));
+			break;
+		}
+		const SavedShip& s = save.ships[size_t(ui.ship)];
+		const ShipMemory& m = s.memory;
+		auto other = [&](uint16_t i) {
+			return i < save.ships.size() ? save.ships[i].name() : std::string("-");
+		};
+		char state[16];
+		std::snprintf(state, sizeof(state), "0x%X", unsigned(s.status()));
+		rows.push_back(ship_label(s));
+		rows.push_back(tr("Dueño", "Owner") + ": " + merchant_name(save, s.owner()));
+		rows.push_back(tr("Estado", "State") + ": " + state);
+		rows.push_back(tr("Posición", "Position") + ": " + std::to_string(m.s16(0x1E)) + ", " + std::to_string(m.s16(0x22)));
+		rows.push_back(tr("Ciudad", "Town") + ": " + (m.u8(0x39) < towns ? window_town_name(save, m.u8(0x39)) : "-"));
+		rows.push_back(tr("Casco", "Hull") + ": " + std::to_string(hull_percent(s)) + " %");
+		rows.push_back(tr("Marineros", "Sailors") + ": " + std::to_string(s.sailors()));
+		rows.push_back(tr("Bodega", "Hold") + ": " + std::to_string(s.used() / 2000) + " / " + std::to_string(s.capacity() / 2000) +
+			" " + tr("cargas", "loads"));  // (In loads, as the game's «a 15-load snaikka».)
+		rows.push_back(tr("A la vista", "In sight") + ": " + other(m.u16(0x50)) + ", " + other(m.u16(0x52)));
+		rows.push_back(tr("Objetivo", "Target") + ": " + other(m.u16(0x3A)));
+		break;
+	}
+	case 0x8036: {  // The events' queue, in its order: type (its name, the known ones) and time left.
+		title = tr("Sucesos", "Events");
+		struct EventName {
+			uint16_t type;
+			const char* es;
+			const char* en;
+		};
+		static constexpr EventName kNames[] = {{0x00, "grano", "grain"}, {0x01, "deuda", "debt"},
+			{0x02, "elección del alcalde", "mayor's election"}, {0x03, "cada 10 días", "every 10 days"},
+			{0x04, "IA de un comerciante", "a merchant's AI"}, {0x05, "encargo", "order"}, {0x07, "fiesta", "feast"},
+			{0x0A, "subasta de barco", "ship auction"}, {0x0C, "convoy por tierra", "land convoy"},
+			{0x0D, "estación y hielo", "season and ice"}, {0x0E, "final de la partida", "game's end"},
+			{0x0F, "ladrón", "burglar"}, {0x10, "viajero", "traveller"}, {0x11, "pedido del ayuntamiento", "town hall order"},
+			{0x12, "expedición", "expedition"}, {0x13, "oferta", "offer"}, {0x15, "boda", "wedding"},
+			{0x16, "aviso", "notice"}, {0x18, "acciones", "shares"}, {0x1A, "reputación entre marineros", "sailors' reputation"},
+			{0x1B, "guion de misión", "mission script"}, {0x1C, "peste", "plague"}, {0x1D, "incendio", "fire"},
+			{0x1E, "piratas", "pirates"}, {0x20, "elección del Gobernador", "Alderman's election"},
+			{0x22, "pedidos de mercancía", "ware orders"}, {0x27, "capitán que se retira", "captain retiring"},
+			{0x2C, "IA: qué empresa construir", "AI: which business"}, {0x2D, "puja automática", "automatic bid"},
+			{0x2E, "votación del consejo", "council vote"}, {0x31, "impuesto extraordinario", "extra tax"},
+			{0x32, "encargo de la Hansa", "Hanse task"}, {0x33, "robo en una oficina", "office theft"},
+			{0x34, "caza de piratas", "pirate hunt"}, {0x36, "subasta de edificios", "building auction"},
+			{0x38, "monumento", "monument"}};
+		auto event_name = [&](uint16_t type) {
+			for (const EventName& n : kNames) {
+				if (n.type == type) {
+					return tr(n.es, n.en);
+				}
+			}
+			return std::string();
+		};
+		const uint32_t now = g.u32(global::kWorldTick);
+		size_t steps = 0;
+		for (uint32_t i = g.u16(0x6DD744); i < g.u16(0x6DD748) && i < save.events.size() && steps++ < 200;
+			 i = save.events[i].u16(4)) {
+			const GameMemory<0x18>& e = save.events[i];
+			char line[96];
+			const int32_t left = int32_t(e.u32(0) - now);
+			std::snprintf(line, sizeof(line), "0x%02X", unsigned(e.u16(6)));
+			const std::string name = event_name(e.u16(6));
+			rows.push_back((name.empty() ? std::string(line) : name + " (" + line + ")") + "   " + tr("en", "in") + " " +
+				std::to_string(left / 256) + " " + tr("días y", "days and") + " " + std::to_string(left % 256) + " " +
+				tr("ticks", "ticks"));
+		}
+		break;
+	}
+	case 0x803E: {  // The convoys: guide, owner, state and ships.
+		title = tr("Convoyes", "Convoys");
+		for (size_t c = 0; c < save.convoys.size() && c < save.convoy_count(); ++c) {
+			const GameMemory<0x3C>& v = save.convoys[c];
+			if (v.u16(0x10) >= save.ships.size()) {
+				continue;
+			}
+			int n = 0;
+			size_t steps = 0;
+			for (uint32_t s = v.u16(0xA); s < save.ships.size() && steps++ < save.ships.size(); s = save.ships[s].memory.u16(0x6)) {
+				++n;
+			}
+			char state[16];
+			std::snprintf(state, sizeof(state), "0x%X", unsigned(v.u16(0x12)));
+			rows.push_back(join({convoy_label(save, int(c)), merchant_name(save, v.u8(0)),
+				std::to_string(n) + " " + tr("barcos", "ships"), tr("estado", "state") + " " + state}));
+		}
+		if (rows.empty()) {
+			rows.push_back(tr("Ninguno", "None"));
+		}
+		break;
+	}
+	case 0x804C: {  // The town's treasury and this month's balance.
+		title = tr("Arcas de", "Treasury of") + " " + here;
+		if (!town_ok) {
+			break;
+		}
+		rows.push_back(tr("En las arcas", "In the treasury") + ": " + format_money(save.towns[size_t(town)].memory.s32(0x700)));
+		const std::array<int32_t, 8> b = coffers_balance(save, uint32_t(town), false);
+		static const char* const kEs[8] = {"Impuestos", "Impuestos extraordinarios", "Donativos", "Guardia",
+			"Murallas y torres", "Barcos de la ciudad", "Asedios", "Otros"};
+		static const char* const kEn[8] = {"Taxes", "Extra taxes", "Donations", "Guard", "Walls and towers",
+			"Town ships", "Sieges", "Other"};
+		for (size_t k = 0; k < 8; ++k) {
+			rows.push_back(join({tr(kEs[k], kEn[k]), format_money(b[k])}));
+		}
+		break;
+	}
+	case 0x805C: {  // The player's letters, newest first: date, title (as the mailbox's rows) and unread ones.
+		title = tr("Cartas", "Letters");
+		if (player < 0 || size_t(player) >= save.merchants.size() || !g_texts) {
+			break;
+		}
+		int unread = 0;
+		size_t steps = 0;
+		for (uint32_t i = save.merchants[size_t(player)].memory.u16(0xA); i < save.mail.size() && steps++ < save.mail.size();
+			 i = save.mail[i].u16(6)) {
+			const LetterRow r = letter_row(save, *g_texts, uint16_t(i));
+			unread += r.unread ? 1 : 0;
+			char type[24];
+			std::snprintf(type, sizeof(type), "%s 0x%02X", tr("tipo", "type").c_str(), unsigned(save.mail[i].u8(4)));
+			const std::string what = clean_game_text(r.title);
+			rows.push_back(clean_game_text(r.date) + "   " + (what.empty() ? std::string(type) : what) +
+				(r.unread ? "   (" + tr("sin leer", "unread") + ")" : std::string()));
+		}
+		rows.insert(rows.begin(), tr("Cartas", "Letters") + ": " + std::to_string(rows.size()) + ", " + tr("sin leer", "unread") +
+			": " + std::to_string(unread));
+		break;
+	}
+	case 0x8032: {  // The computer's merchants: home, money and ships.
+		title = tr("Información de los rivales", "Opponents' info");
+		for (uint32_t k = 0; k < g.u16(global::kWorldMerchantCount) && k < save.merchants.size(); ++k) {
+			const MerchantMemory& m = save.merchants[k].memory;
+			if (int(k) == player || m.u16(0x8) == 0) {
+				continue;
+			}
+			rows.push_back(join({merchant_name(save, int(k)), window_town_name(save, m.u8(0x19)), format_money(m.s32(0)),
+				std::to_string(ships_of(int(k))) + " " + tr("barcos", "ships")}));
+		}
+		break;
+	}
+	default:
+		break;
+	}
+	return rows;
+}
+
+// Its list to choose from, centred too, over the window: every town sorted by name; the player's ships; his convoys.
+// (The game's dialogs: 0x49CF50 for the town; 0x420400 in its modes 0 and 2, with the local player, for a ship or a
+// convoy. The window never opens in the game, so only the choice matters: the viewer lists the player's.)
+TownListFrame debug_pick_list(const SaveGame& save, const DebugWindowUi& ui, int town, int view_right) {
+	TownListFrame f;
+	if (ui.pick == DebugWindowUi::Pick::Page) {
+		std::string title;
+		const std::vector<std::string> rows = debug_page(save, ui, town, title);
+		std::vector<int> items;
+		for (size_t k = 0; k < rows.size(); ++k) {
+			items.push_back(int(k));
+		}
+		f = selection_list_frame(title, items, rows, {}, std::string(), ui.pick_first, view_right);
+	} else if (ui.pick == DebugWindowUi::Pick::Time) {
+		f = selection_list_frame(tr("Paso del tiempo", "Time flow"), {0, 1, 2},
+			{tr("Avance rápido", "Fast forward"), tr("Normal", "Normal"), tr("Pausa", "Pause")}, {}, std::string(),
+			ui.pick_first, view_right);
+	} else if (ui.pick == DebugWindowUi::Pick::Town) {
+		std::vector<uint8_t> towns;
+		for (size_t t = 0; t < save.towns.size() && t < 0x100; ++t) {
+			towns.push_back(uint8_t(t));
+		}
+		f = town_list_frame(save, towns, false, ui.pick_first, view_right);
+	} else {
+		std::vector<int> items;
+		std::vector<std::string> words;
+		const bool ships = ui.pick == DebugWindowUi::Pick::Ship;
+		if (ships) {
+			for (size_t s = 0; s < save.ships.size(); ++s) {
+				const SavedShip& ship = save.ships[s];
+				if (ship.in_use() && ship.status() != kShipSunk && ship.owner() == save.player) {
+					items.push_back(int(s));
+					words.push_back(ship_label(ship));
+				}
+			}
+		} else {
+			for (size_t c = 0; c < save.convoys.size() && c < save.convoy_count(); ++c) {
+				if (save.convoys[c].u8(0x0) == save.player && save.convoys[c].u16(0x10) < save.ships.size()) {
+					items.push_back(int(c));
+					words.push_back(convoy_label(save, int(c)));
+				}
+			}
+		}
+		f = selection_list_frame(ships ? tr("Elegir barco", "Choose ship") : tr("Elegir convoy", "Choose convoy"), items,
+			words, {}, std::string(), ui.pick_first, view_right);
+	}
+	f.layout.x = std::max(0, (view_right - f.layout.window_w()) / 2);
+	return f;
+}
+
 // --- The game's convoy window («form convoy»: ship_menu_window.hpp, convoy_window_layout; re/emu/sesion42/README.md):
 // a parchment over the view that the ship menu's button opens (its slot 0x120, 0x40C470) for the ships chosen when
 // 0x40C170 has something to offer (convoy_choices; else the message «Convoy cannot be formed»): «Chooses an action»,
@@ -22843,6 +23275,8 @@ int main(int argc, char** argv) {
 		options.debug_state && std::string(options.debug_state).find("nest-fire") != std::string::npos;
 	bool debug_nest_attack =
 		options.debug_state && std::string(options.debug_state).find("nest-attack") != std::string::npos;
+	bool debug_sea_target =
+		options.debug_state && std::string(options.debug_state).find("sea-target") != std::string::npos;
 	int battle_town_index = -1;  // That town, while its battle map is shown; −1.
 	// The town under that battle: where a ball splashes (0x60329B: a cell of the water, .let type 0xE, or a sand
 	// bank, 0x13; a puff on anything else); its drawing's parts are added where it is drawn.
@@ -22855,6 +23289,189 @@ int main(int argc, char** argv) {
 	battle_sounds.splash = [&](int x, int y) { return battle_town_index < 0 || battle_town_layer.splash(x, y); };
 	bool running = true;
 	MenuUi menu;  // Start: the menu (saving and loading, the options, quitting).
+	// The developers' debug window (DebugWindowUi): its town until one is chosen, the town on the screen.
+	DebugWindowUi debug_ui;
+	auto debug_town = [&]() {
+		return debug_ui.town >= 0 ? debug_ui.town : int(selection.saved_index);
+	};
+	auto debug_toggle = [&]() {
+		debug_ui.open = !debug_ui.open;
+		debug_ui.group = -1;
+		debug_ui.row = 0;
+		debug_ui.first = 0;
+		debug_ui.pick = DebugWindowUi::Pick::None;
+	};
+	// A cheat done (debug_cheats.hpp) on the window's choices, its operations run at once (as the viewer runs the
+	// player's: run_operations).
+	auto debug_cheat = [&](uint16_t id) {
+		const DebugWindowState w{uint16_t(debug_town()), uint16_t(debug_ui.ship < 0 ? 0xFFFF : debug_ui.ship),
+			uint16_t(debug_ui.convoy < 0 ? 0xFFFF : debug_ui.convoy)};
+		if (!debug_command_on(save, id, w)) {
+			return;  // Off in the game's menu.
+		}
+		switch (id) {
+		case 0x8035: fn_41ad50(save, w); break;
+		case 0x8042: fn_41aeb0(save, w); break;
+		case 0x8050: fn_41af90(save, w); break;
+		case 0x8046: fn_41b1a0(save, w); break;
+		case 0x804A: fn_41b230(save, w); break;
+		case 0x804B: fn_41b290(save); break;
+		case 0x804E: fn_41b310(save); break;
+		case 0x8041: fn_41ae10(save, w); break;
+		case 0x8043: fn_41ae60(save, w); break;
+		case 0x8044: fn_41b090(save, w); break;
+		case 0x8045: fn_41b0e0(save, w); break;
+		case 0x803F: fn_41b3d0(save, w); break;
+		case 0x8053: fn_41b420(save); break;
+		case 0x8052: fn_41b520(save); break;
+		case 0x8057: fn_41b5d0(save); break;
+		case 0x8054: fn_41b660(save, w); break;
+		case 0x8056: fn_41bab0(save, w); break;
+		case 0x8058: fn_41bb00(save, w); break;
+		case 0x8059: fn_41bb80(save, w); break;
+		case 0x805A: fn_41bce0(save, w); break;
+		case 0x8055: fn_41b6d0(save, sailing.get(), w); break;
+		case 0x805B: fn_41be70(save, 4); break;
+		case 0x805F: fn_41be70(save, 0x16); break;
+		case 0x805D: fn_41be70(save, 0xA); break;
+		case 0x8062: fn_41be70(save, 7); break;
+		case 0x8063: fn_41be70(save, 0x15); break;
+		default: return;  // (0x8065, «Councillors»: its handler 0x41BFC0 does nothing.)
+		}
+		if (sailing) {
+			run_queued_operations(save, *sailing);
+		} else {
+			std::vector<std::vector<uint8_t>> ops;
+			ops.swap(save.queued_operations);
+			for (const std::vector<uint8_t>& op : ops) {
+				run_operation(save, nullptr, op.data());
+			}
+		}
+	};
+	// A row done: a group opens its entries; «Current place», «Choose ship» and «Choose convoy» their lists; a cheat is
+	// done; the others aren't done yet.
+	auto debug_activate = [&](int row) {
+		const std::vector<p3::app::DebugGroup>& groups = p3::app::debug_groups();
+		if (debug_ui.group < 0) {
+			if (row >= 0 && size_t(row) < groups.size()) {
+				debug_ui.group = row;
+				debug_ui.row = 0;
+				debug_ui.first = 0;
+			}
+			return;
+		}
+		const std::vector<p3::app::DebugEntry>& entries = groups[size_t(debug_ui.group)].entries;
+		if (row < 0 || size_t(row) >= entries.size()) {
+			return;
+		}
+		const uint16_t id = entries[size_t(row)].id;
+		const DebugWindowUi::Pick pick = id == 0x801F ? DebugWindowUi::Pick::Town
+			: id == 0x8021                            ? DebugWindowUi::Pick::Ship
+			: id == 0x8023                            ? DebugWindowUi::Pick::Convoy
+			: id == 0x8017                            ? DebugWindowUi::Pick::Time
+													  : DebugWindowUi::Pick::None;
+		if (p3::app::debug_entry_done(id) && (debug_ui.group == 0 || debug_ui.group == 1) && id != 0x8017) {
+			debug_ui.pick = DebugWindowUi::Pick::Page;  // A page («?» and Ansicht).
+			debug_ui.page = id;
+			debug_ui.pick_row = 0;
+			debug_ui.pick_first = 0;
+		} else if (pick != DebugWindowUi::Pick::None) {
+			debug_ui.pick = pick;
+			debug_ui.pick_row = 0;
+			debug_ui.pick_first = 0;
+		} else {
+			debug_cheat(id);
+		}
+	};
+	// Back: the list shut, the entries back to the groups, the groups shut the window.
+	auto debug_back = [&]() {
+		if (debug_ui.pick != DebugWindowUi::Pick::None) {
+			debug_ui.pick = DebugWindowUi::Pick::None;
+		} else if (debug_ui.group >= 0) {
+			debug_ui.row = debug_ui.group;
+			debug_ui.group = -1;
+			debug_ui.first = 0;
+		} else {
+			debug_ui.open = false;
+		}
+	};
+	// A town, ship or convoy chosen in its list (a ship forgets the convoy and a convoy the ship: 0x41A6E0, 0x41A590).
+	auto debug_choose = [&](int item) {
+		if (debug_ui.pick == DebugWindowUi::Pick::Page) {
+			return;  // A page's rows only show.
+		}
+		if (item >= 0) {
+			if (debug_ui.pick == DebugWindowUi::Pick::Town) {
+				debug_ui.town = item;
+			} else if (debug_ui.pick == DebugWindowUi::Pick::Ship) {
+				debug_ui.ship = item;
+				debug_ui.convoy = -1;
+			} else if (debug_ui.pick == DebugWindowUi::Pick::Convoy) {
+				debug_ui.convoy = item;
+				debug_ui.ship = -1;
+			} else if (debug_ui.pick == DebugWindowUi::Pick::Time && item < 3) {
+				static constexpr int kTimeSpeeds[3] = {kGameSpeedCount - 1, kNormalSpeed, 0};
+				game_speed = kTimeSpeeds[item];
+				notify_speed();
+			}
+		}
+		debug_ui.pick = DebugWindowUi::Pick::None;
+	};
+	// The pad on it: Up and Down its row, X does it, Circle back; the other buttons do nothing while it is open.
+	auto debug_button = [&](Uint8 button) {
+		const bool picking = debug_ui.pick != DebugWindowUi::Pick::None;
+		const TownListFrame f = picking ? debug_pick_list(save, debug_ui, debug_town(), g_town_right)
+										: debug_window_frame(save, debug_ui, debug_town(), g_town_right);
+		int& row = picking ? debug_ui.pick_row : debug_ui.row;
+		int& first = picking ? debug_ui.pick_first : debug_ui.first;
+		const int n = int(f.towns.size());
+		if ((button == SDL_CONTROLLER_BUTTON_DPAD_UP || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) && n > 0) {
+			row = (row + n + (button == SDL_CONTROLLER_BUTTON_DPAD_UP ? -1 : 1)) % n;
+			first = f.shown_from(row);
+		} else if (button == SDL_CONTROLLER_BUTTON_A && row >= 0 && row < n) {
+			if (picking) {
+				debug_choose(f.towns[size_t(row)]);
+			} else {
+				debug_activate(row);
+			}
+		} else if (button == SDL_CONTROLLER_BUTTON_B) {
+			debug_back();
+		}
+	};
+	// A tap on it: a row done (and pointed), the scroll bar's halves a page, the close button or out of it back.
+	auto debug_tap = [&](int x, int y) {
+		const bool picking = debug_ui.pick != DebugWindowUi::Pick::None;
+		const TownListFrame f = picking ? debug_pick_list(save, debug_ui, debug_town(), g_town_right)
+										: debug_window_frame(save, debug_ui, debug_town(), g_town_right);
+		const TownListTap t = town_list_tap(f, x, y);
+		int& first = picking ? debug_ui.pick_first : debug_ui.first;
+		if (t.hit == TownListHit::Row) {
+			if (picking) {
+				debug_choose(f.towns[size_t(t.row)]);
+			} else {
+				debug_ui.row = t.row;
+				debug_activate(t.row);
+			}
+		} else if (t.hit == TownListHit::Close) {
+			debug_back();
+		} else if (t.hit == TownListHit::PageUp || t.hit == TownListHit::PageDown) {
+			first += (t.hit == TownListHit::PageUp ? -1 : 1) * f.layout.rows;
+		}
+	};
+	// The top bar's date tapped: five taps in a row open it.
+	auto debug_date_tap = [&]() {
+		const uint32_t now = app_ticks();
+		if (!debug_ui.taps.empty() && now - debug_ui.taps.back() > kDebugTapGap) {
+			debug_ui.taps.clear();
+		}
+		debug_ui.taps.push_back(now);
+		if (int(debug_ui.taps.size()) >= kDebugDateTaps) {
+			debug_ui.taps.clear();
+			if (!debug_ui.open) {
+				debug_toggle();
+			}
+		}
+	};
 	const std::string saves_dir = p3::app::savegames_dir(options.data_dir);  // The player's saved games.
 	// Saves the game in play at the path (as the game: it expires the old
 	// letters and updates the settings first).
@@ -24863,6 +25480,9 @@ int main(int argc, char** argv) {
 		// town, the town view shows the town's battle map under it (BattleTown).
 		if (debug_nest_attack && has_save) {
 			debug_nest_attack = p3::app::follow_nest_attack(save);
+		}
+		if (debug_sea_target && has_save) {
+			debug_sea_target = p3::app::follow_sea_target(save);
 		}
 		auto show_battle_town = [&](size_t b) {
 			TownMap map;
@@ -27998,6 +28618,16 @@ int main(int argc, char** argv) {
 				}
 				break;
 			case SDL_CONTROLLERBUTTONDOWN:
+				if (event.cbutton.button == SDL_CONTROLLER_BUTTON_START && controller && has_save && !in_menu &&
+					SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) &&
+					SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) {
+					debug_toggle();  // L and R held and Start: the debug window (Start alone, the menu).
+					break;
+				}
+				if (debug_ui.open) {
+					debug_button(event.cbutton.button);
+					break;
+				}
 				if (in_menu) {
 					menu_button(event.cbutton.button);
 					break;
@@ -28261,6 +28891,19 @@ int main(int argc, char** argv) {
 				}
 				break;
 			case SDL_KEYDOWN:
+				if (event.key.keysym.sym == SDLK_F12 && has_save && !in_menu) {
+					debug_toggle();  // F12: the debug window.
+					break;
+				}
+				if (debug_ui.open) {
+					const SDL_Keycode key = event.key.keysym.sym;
+					debug_button(key == SDLK_UP ? SDL_CONTROLLER_BUTTON_DPAD_UP
+						: key == SDLK_DOWN ? SDL_CONTROLLER_BUTTON_DPAD_DOWN
+						: key == SDLK_RETURN || key == SDLK_c ? SDL_CONTROLLER_BUTTON_A
+						: key == SDLK_ESCAPE ? SDL_CONTROLLER_BUTTON_B
+						: SDL_CONTROLLER_BUTTON_INVALID);
+					break;
+				}
 				if (menu.open() && menu.typing) {
 					const SDL_Keycode key = event.key.keysym.sym;
 					if (key == SDLK_BACKSPACE && !menu.name.empty()) {
@@ -28475,6 +29118,12 @@ int main(int argc, char** argv) {
 				stop_repeats = 0;
 				side.route_drag = -1;
 				side.stop_drag = -1;
+				if (debug_ui.open) {
+					touch_on_side = false;  // Under the debug window nothing moves: the touch is its.
+					touch_on_panel = true;
+					touch_building = false;
+					break;
+				}
 				if (battle_popup() || messages.open) {
 					// Under the battles' window (or the game's messages) nothing moves: the touch is the window's.
 					touch_on_side = false;
@@ -28773,6 +29422,17 @@ int main(int argc, char** argv) {
 				break;
 			case SDL_FINGERUP:
 				finger_down = false;
+				if (debug_ui.open) {
+					touch_on_panel = false;
+					if (touch_moved < kTapDistance) {
+						debug_tap(touch_start.x, touch_start.y);
+					}
+					break;
+				}
+				if (touch_moved < kTapDistance && has_save && !in_menu &&
+					inside({kHourglassButton.x - 100, 0, 102, kBarHeight}, touch_start.x, touch_start.y)) {
+					debug_date_tap();  // The top bar's date: five taps open the debug window.
+				}
 				if (tutorial.touch) {
 					tutorial.touch = false;
 					touch_on_panel = false;
@@ -29845,7 +30505,7 @@ int main(int argc, char** argv) {
 			// In the mailbox both sticks move the letter.
 			mail_scroll(stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY)) +
 				stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY)));
-		} else if (controller && !ship_list.open && !convoy_window.open) {  // Nothing moves under those windows.
+		} else if (controller && !ship_list.open && !convoy_window.open && !debug_ui.open) {  // Nothing moves under those.
 			camera_x += stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX));
 			camera_y += stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY));
 			if (in_place && place_now.page && place_now.page->scroll && place_now.page->scroll->bar.w > 0) {
@@ -29915,12 +30575,12 @@ int main(int argc, char** argv) {
 			}
 		}
 		if (!trading && !in_mail && !in_place && side.focus < 0 && side.menu == PanelMenu::None &&
-			!battle_popup() && !in_battle && !ship_list.open && !convoy_window.open) {  // Nor under the battles' window.
+			!battle_popup() && !in_battle && !ship_list.open && !convoy_window.open && !debug_ui.open) {  // Nor the battles'.
 			// (On the battle's screen the pad's up and down are the sails: part 2.)
 			camera_x += kPadSpeed * (pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) - pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT));
 			camera_y += kPadSpeed * (pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN) - pad(SDL_CONTROLLER_BUTTON_DPAD_UP));
 		}
-		if (!trading && !in_mail && !in_place && !ship_list.open && !convoy_window.open) {
+		if (!trading && !in_mail && !in_place && !ship_list.open && !convoy_window.open && !debug_ui.open) {
 			const Uint8* keys = SDL_GetKeyboardState(nullptr);
 			camera_x += kPadSpeed * (keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT]);
 			camera_y += kPadSpeed * (keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP]);
@@ -30604,6 +31264,16 @@ int main(int argc, char** argv) {
 			// The battles' window over the others: the question (or an end), else a battle icon's window, else leaving.
 			const BattlePopup box = popup_box();
 			draw_screen_message(renderer, *small_text, box.m, box.bar);
+		}
+		if (debug_ui.open && has_save && g_game_art && small_text) {
+			// The developers' debug window over the others, and its towns' list over it.
+			if (debug_ui.pick == DebugWindowUi::Pick::None) {  // (Under a page or a list, only it.)
+				draw_town_list(renderer, *g_game_art, *small_text,
+					debug_window_frame(save, debug_ui, debug_town(), town_width), debug_ui.row);
+			} else {
+				draw_town_list(renderer, *g_game_art, *small_text, debug_pick_list(save, debug_ui, debug_town(), town_width),
+					debug_ui.pick_row);
+			}
 		}
 		if (in_menu) {  // The menu, on top of everything.
 			if (menu.screen == MenuScreen::Options) {

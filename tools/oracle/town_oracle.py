@@ -199,6 +199,14 @@ EXECUTOR_TRAMPOLINE = SENTINEL + 0x140  # tras los de REST; 0x23 bytes: ver exec
 STATISTICS = 0x54DE90
 STATISTICS_OBJECT = 0x6DFC90
 STATISTICS_TRAMPOLINE = SENTINEL + 0x170
+# The ships in sight (0x50DC50 on the ships object, src/p3data/ships_in_sight.hpp; unless --no-sight): the game's code
+# 0xC4 runs it twice after its advance_time (0x546A43, 0x546A87), before the queue goes on, with its sea map
+# (*0x6CBDD8) and *0x6CC940, which the emulator doesn't have: during the call they point at a stand-in (the sentinel)
+# and the sea map's notices are silenced (SIGHT_QUIET). Not in a long advance_time (a new game's 0xC4, `defer`).
+SIGHT = 0x50DC50
+SIGHT_TRAMPOLINE = SENTINEL + 0x178  # 8 bytes, before retouch_pirates.py's trampolines
+SIGHT_POINTERS = (0x6CBDD8, 0x6CC940)
+SIGHT_QUIET = {0x452F60: 4, 0x46F340: 8, 0x459790: 0x14}
 # Actualización de barcos (ver sail_oracle.py): saltos por estado y convoyes.
 DOCKED_DISPATCH = 0x5067C0
 DOCKED_SKIP = 0x5068C6
@@ -515,6 +523,9 @@ MAIL_CALLS = (
     # events_towns.cpp: the dividends of company shares (event 0x18, 0x4E8804:
     # 0x62 to the owner, 0x28 when he can't pay, 0x27 to the holder).
     0x4E8975, 0x4E8A49, 0x4E8AD2,
+    # debug_cheats.cpp: the developers' debug window's treasure map (0x41B0E0: 0x45) and suitor's letter (0x41B420:
+    # 0x21), to the local player.
+    0x41B16D, 0x41B4D3,
 )
 MAIL_CALLS += (
     # The trade routes (trade_routes.cpp): the report 0x07 of a ship alone (0x4D5200) and of a convoy (0x503230).
@@ -625,6 +636,8 @@ ZEROED_FRAMES = {
     # 0x60BCDA left (its ship's block + 0x27 + a direction): it changes with the heap's addresses, so no run of the
     # game gives the same (save 4, tick 126953125: 0xBF in the emulator).
     0x608F70: 0x44,
+    # The debug window's «Landhandel fertigstellen» (debug_cheats.cpp, fn_41bce0): the y of its barn's site [esp+0x10].
+    0x41BCE0: 0x8,
 }
 # Los mensajes llevan textos (CString de MFC, sprintf del CRT) que usan unas
 # pocas funciones de KERNEL32: se hacen aquí (ver TownOracle.setup_imports).
@@ -761,7 +774,7 @@ def executor_trampoline(at):
 class TownOracle(SaveOracle):
     def __init__(self, exe, save, seed=1, navdata=None, ai=True, convoys=True, merchants=True, rest=(), cpr=None,
                  operations=OPERATIONS, storms=True, pirates=True, statistics=False, last_steps=True,
-                 disband=True, battles=False, letters='connected', missions=False):
+                 disband=True, battles=False, letters='connected', missions=False, sight=True):
         # missions: the load runs 0x511270 (the missions' list) and 0x511690 (each script's program) as the game's,
         # reading scripts/missions_eng.ini and missions_addon/ (DATOS or --cpr); without it (as before 2026-11-19)
         # 0x511270 is skipped and the scripts in the events 0x1B have no program (the interpreter ends them).
@@ -789,6 +802,9 @@ class TownOracle(SaveOracle):
         self.last_steps = last_steps
         _, build = trampoline(STATISTICS, 0)
         self.uc.mem_write(STATISTICS_TRAMPOLINE, build(STATISTICS_TRAMPOLINE))
+        self.sight = sight and navdata is not None
+        _, build = trampoline(SIGHT, 0)
+        self.uc.mem_write(SIGHT_TRAMPOLINE, build(SIGHT_TRAMPOLINE))
         self.rand_state = seed
         self.queued = []  # para las muestras
         self.tick_operations = []  # las órdenes que se ejecutan al final del tick
@@ -796,6 +812,8 @@ class TownOracle(SaveOracle):
         quiet = {**QUIET, ENQUEUE: 4}
         if self.ships:
             quiet.update(QUIET_SHIPS)
+            if self.sight:
+                quiet.update(SIGHT_QUIET)
             if self.pirates:
                 del quiet[PIRATE_UPDATE]
             self.uc.hook_add(UC_HOOK_CODE, self._docked, begin=DOCKED_DISPATCH, end=DOCKED_DISPATCH)
@@ -871,6 +889,10 @@ class TownOracle(SaveOracle):
             if self._arg(0) & 0xFFFF == self.u32(PLAYER) and kind not in TICKER_SILENT:
                 e = 0 if kind in TICKER_FIXED else self._arg(5) & 0xFFFF
                 self.__dict__.setdefault('ticker', []).append(struct.pack('<BH', kind, e))
+        if address == ENQUEUE and getattr(self, 'enqueue_runs', None):
+            # A scenario's «run it now» (retouch_unchecked.py debug_cheats): the operation to the executor at once.
+            uc.reg_write(UC_X86_REG_EIP, self.enqueue_runs)
+            return
         if address == ENQUEUE:
             op = bytes(uc.mem_read(self._arg(0), OPERATION_SIZE))
             self.queued.append(op)
@@ -1488,6 +1510,9 @@ class TownOracle(SaveOracle):
             if defer:
                 return tick
             self.cap_money()
+            if self.sight:
+                self.ships_in_sight()
+                self.ships_in_sight()
             # Las operaciones encoladas en este tick, al final y en su orden,
             # con el ejecutor del juego: las de self.operations (las demás,
             # como las obras de las ciudades, se descartan).
@@ -1506,6 +1531,15 @@ class TownOracle(SaveOracle):
             self.uc.mem_write(buffer, op)
             self.call(EXECUTOR_TRAMPOLINE, list(struct.unpack('<5I', op)) + [EXECUTOR_MAGIC], ecx=buffer)
         return tick
+
+    def ships_in_sight(self):
+        """0x50DC50 on the ships object (SIGHT), with the sea map's pointers set to a stand-in for the call."""
+        kept = [self.u32(p) for p in SIGHT_POINTERS]
+        for p in SIGHT_POINTERS:
+            self.write_u32(p, SENTINEL)
+        self.call(SIGHT_TRAMPOLINE, [], ecx=SHIPS)
+        for p, v in zip(SIGHT_POINTERS, kept):
+            self.write_u32(p, v)
 
     def run_rest(self, target, args, ecx):
         if target in self.rest:
@@ -2110,6 +2144,9 @@ def main():
     p.add_argument('--no-statistics', action='store_true',
                    help='without the daily statistics (0x54DE90, after 0x5315C0; regions S0..S4), which run by default')
     p.add_argument('--statistics', action='store_true', help='on by default now; kept for older scripts')
+    p.add_argument('--no-sight', action='store_true',
+                   help='with --barcos, without the ships in sight (0x50DC50 twice after each tick, as the code 0xC4; '
+                        'SIGHT), which run by default and are recorded')
     p.add_argument('--resto', help='con --barcos, solo estas piezas del resto de advance_time (5315c0,535450,...); '
                    'por omisión, todas')
     p.add_argument('--sin-resto', action='store_true', help='con --barcos, sin el resto de advance_time')
@@ -2137,7 +2174,7 @@ def main():
     o = TownOracle(a.exe, open(a.save, 'rb').read(), a.semilla, a.barcos, not a.sin_ia, not a.sin_convoyes,
                    not a.sin_comerciantes, rest, a.cpr, [int(x, 16) for x in a.operaciones.split(',') if x], not a.no_storms,
                    not a.no_pirates, not a.no_statistics, disband=not a.no_disband, battles=a.battles,
-                   letters=a.letters, missions=bool(a.cpr) and not a.sin_misiones)
+                   letters=a.letters, missions=bool(a.cpr) and not a.sin_misiones, sight=not a.no_sight)
     o.load()
     if a.pst:
         # The .pst next to the save (uncompressed), as 0x5476E0 reads it.
@@ -2148,6 +2185,9 @@ def main():
         # tick_probe --continuo repeats only what is recorded: with the
         # statistics, 0x54DE90 always is (it changes towns and merchants).
         functions.append(STATISTICS)
+    if o.sight and SIGHT not in functions:
+        # The same with the ships in sight (they change the player's ships and the storms' slots).
+        functions.append(SIGHT)
     with open(a.out, 'wb') as f:
         f.write(b'P3PROBE1')
         rec = Recorder(o, functions, f, a.max)

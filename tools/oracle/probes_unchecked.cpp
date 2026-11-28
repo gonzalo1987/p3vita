@@ -7,6 +7,7 @@
 
 #include "p3data/building_windows.hpp"
 #include "p3data/campaigns.hpp"
+#include "p3data/debug_cheats.hpp"
 #include "p3data/guild_window.hpp"
 #include "p3data/land_trade_window.hpp"
 #include "p3data/mail.hpp"
@@ -15,6 +16,7 @@
 #include "p3data/game_texts.hpp"
 #include "p3data/player_actions.hpp"
 #include "p3data/sailing.hpp"
+#include "p3data/ships_in_sight.hpp"
 #include "p3data/smithy_window.hpp"
 #include "p3data/statistics_window.hpp"
 #include "p3data/tavern_window.hpp"
@@ -160,6 +162,9 @@ constexpr uint32_t kGuildMembers = 0x030003B0;
 constexpr uint32_t kGuardTerms = 0x030003C8;
 // GUILD_CONVOYS (stdcall): the guild's convoys 0x50A340 sorted by 0x5C6A30, the count and the convoys (u16).
 constexpr uint32_t kGuildConvoys = 0x030003B8;
+// DEBUG_CHEAT (stdcall town, ship, convoy, handler): a stand-in of the debug window with those [+0xC0], [+0xC2] and
+// [+0xC4], and the handler called on it (debug_cheats.hpp).
+constexpr uint32_t kDebugCheat = 0x030001D0;
 // Its copiers of the convoy window's choices (0x40C170) and of the market
 // window's convoy (0x4AA4A0) (CONVOY_CHOICES, CONVOY_SUMMARY).
 constexpr uint32_t kConvoyChoices = 0x03000E80;
@@ -325,6 +330,50 @@ void register_probes_unchecked(ProbeRegistry& r) {
 	};
 	r[0x52E1D0] = [](SaveGame& s, const ProbeCall& c) -> std::optional<uint32_t> {
 		return uint32_t(tick::game_sell_price(s, int(c.args[0]), int(c.args[1]), int32_t(c.args[2])));
+	};
+	// The ships in sight (ships_in_sight.cpp), thiscall on the ships object: 0x50DC50 (no arguments), as the oracle
+	// runs it after each tick, and 0x50D2B0 (the ship, the flag).
+	r[0x50DC50] = [](SaveGame& s, const ProbeCall&) -> std::optional<uint32_t> {
+		fn_50dc50(s);
+		return std::nullopt;
+	};
+	r[0x50D2B0] = [](SaveGame& s, const ProbeCall& c) -> std::optional<uint32_t> {
+		fn_50d2b0(s, uint16_t(c.args[0]), c.args[1] != 0);
+		return std::nullopt;
+	};
+	// The debug window's cheats (debug_cheats.cpp), through DEBUG_CHEAT.
+	r[kDebugCheat] = [](SaveGame& s, const ProbeCall& c) -> std::optional<uint32_t> {
+		const DebugWindowState w{uint16_t(c.args[0]), uint16_t(c.args[1]), uint16_t(c.args[2])};
+		switch (c.args[3]) {
+		case 0x41AD50: fn_41ad50(s, w); break;
+		case 0x41AEB0: fn_41aeb0(s, w); break;
+		case 0x41AF90: fn_41af90(s, w); break;
+		case 0x41B1A0: fn_41b1a0(s, w); break;
+		case 0x41B230: fn_41b230(s, w); break;
+		case 0x41B290: fn_41b290(s); break;
+		case 0x41B310: fn_41b310(s); break;
+		case 0x41AE10: fn_41ae10(s, w); break;
+		case 0x41AE60: fn_41ae60(s, w); break;
+		case 0x41B090: fn_41b090(s, w); break;
+		case 0x41B0E0: fn_41b0e0(s, w); break;
+		case 0x41B3D0: fn_41b3d0(s, w); break;
+		case 0x41B420: fn_41b420(s); break;
+		case 0x41B520: fn_41b520(s); break;
+		case 0x41B5D0: fn_41b5d0(s); break;
+		case 0x41B660: fn_41b660(s, w); break;
+		case 0x41BAB0: fn_41bab0(s, w); break;
+		case 0x41BB00: fn_41bb00(s, w); break;
+		case 0x41BB80: fn_41bb80(s, w); break;
+		case 0x41BCE0: fn_41bce0(s, w); break;
+		case 0x41BF70: fn_41be70(s, 4); break;
+		case 0x41BF80: fn_41be70(s, 0x16); break;
+		case 0x41BF90: fn_41be70(s, 0xA); break;
+		case 0x41BFA0: fn_41be70(s, 7); break;
+		case 0x41BFB0: fn_41be70(s, 0x15); break;
+		case 0x41B6D0: fn_41b6d0(s, probe_sailing(), w); break;
+		default: c.skip = true; break;
+		}
+		return std::nullopt;
 	};
 	namespace ad = tick::alderman_detail;
 	r[0x51A4E0] = [](SaveGame& s, const ProbeCall& c) -> std::optional<uint32_t> {

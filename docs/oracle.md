@@ -2901,6 +2901,48 @@ read and written with the events (savegame.cpp, savegame_write.cpp); the scripts
   scenarios through those places (`diet_branches`, `battle_branches`, `convoy_ship_branches`, `trade_route_release`):
   as before; `world.sh 7`: 0; the 12 saves' events and operations 60 days: 0; the letters' check in both languages.
 
+## The ships in sight of the players' ships (2026-11-28)
+
+0x50DC50 → 0x50D2B0 (`ships_in_sight.cpp`): the two ships each human ship at sea keeps ([+0x50], [+0x52]: the sea
+map's targets for the operation 0x0E, and what makes the ship menu's «Pirate» off) and the storm slots' sea map
+countdown. Not part of advance_time: the real-time loop's code 0xC4 runs it twice after its advance_time, which
+`advance_game_tick` does now before the queue. The oracle does the same by default (town_oracle.py `SIGHT`,
+`--no-sight`): during the call its sea map's pointers (*0x6CBDD8, *0x6CC940) point at a stand-in and the sea map's
+notices (0x452F60, 0x46F340, 0x459790) are silenced; `main` records 0x50DC50 as it does the statistics, so
+`tick_probe --continuo` repeats it. Probes 0x50DC50 and 0x50D2B0 (`probes_unchecked.cpp`).
+
+- Each call from the game's state, 2 days in the 12 saves: 1024 calls each, equal (trivial: no human ship sails in
+  the saves).
+- `retouch_unchecked.py ships_in_sight` (saves 1, 3): the player's ships sent to sea, then 0x50DC50 on the first one's
+  neighbours in the list by x retouched into every case (fleeing ships with and without a wait on both sides, into
+  the first place, the second or neither; sailing ones scored; storms of a slot and past the slots; the places kept,
+  dropped for another state, a wait, the distance or the list, the second moved up; a pirate's; the sea map told; the
+  ship as its convoy's guide sailing or docked, in another merchant's convoy, in its own; docked; a network game), all
+  put back, then a day: 38 of 38 targets, 0x50D2B0 524 and 2595 calls equal, 0x50DC50 527.
+- The whole world 7 days in the 12 saves (`re/emu/sesion55/sight.sh 7 <world.sh's functions> continuo`): 0x50DC50
+  3584 calls each, nothing different.
+- Left (roadmap, section 2): the extra calls at a game's start (0xC1), at a load's end (0x549040) and on the first
+  ticker line after a load (0x548860).
+
+## The developers' debug window's cheats (2026-11-28)
+
+The game's CDebugWnd (never opened by the game: roadmap, section 3), its menu's handlers that queue an operation
+(`debug_cheats.cpp`): `retouch_unchecked.py debug_cheats` calls each through DEBUG_CHEAT (SENTINEL + 0x1D0, stdcall
+town, ship, convoy, handler: a stand-in window with those [+0xC0], [+0xC2], [+0xC4]) on the loaded world, the
+operations queued (0x54AA70) recorded with each sample: the mayor (the player's home town, a town past the towns, a
+network game, the local player past the merchants), the fire in every town and past them, the plague (rand()), the
+pirate attack with and without a ship, the siege (modulo the towns), the new town (as loaded and with the numbers
+retouched), the beer convoy (rand()); then the ones that write directly: the quality of life up and down (the town's
+four values retouched to both sides), the new weapons, the treasure map's letter 0x45 (eight times, rand()), the
+captain, the suitor's letter 0x21, the Alderman candidate (its 0x46 run inside), the Alderman, the gift, the frozen
+port and the fog (on and off), each also past the towns or without a local player (their two letters let through:
+`MAIL_CALLS` 0x41B16D, 0x41B4D3). Saves 1 and 3: 41 of 41 targets, 70 calls equal each (the queued operations and the
+letters too). Then the ones that build or start again: the five missions (with the missions loaded), the land trade
+in every town (its unset local zeroed: `ZEROED_FRAMES` 0x41BCE0), the wall in every town, the automatic building
+(the home town wanting two businesses, and a town without an office) with the queued operations run at once
+(`TownOracle.enqueue_runs`: 0x54AA70 sent to the executor, 0x546870 silenced, as the handler runs its queue right
+after each): save 1, 57 of 57 targets, 125 calls equal; save 3, 125 equal (55 of 57: no town without its wall begun).
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:

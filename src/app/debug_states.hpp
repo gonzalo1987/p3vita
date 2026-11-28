@@ -29,4 +29,8 @@ bool nest_tower_fire(p3::data::SaveGame& save, size_t battle);
 // nest's place is moved to the ship (each frame); false once there is nothing more to do.
 bool follow_nest_attack(p3::data::SaveGame& save);
 
+// sea-target: each frame, the player's first ship turned pirate half a day after it sails, then the ships in its sight
+// printed when they (or its target) change; false once there is nothing more to follow.
+bool follow_sea_target(p3::data::SaveGame& save);
+
 }  // namespace p3::app
