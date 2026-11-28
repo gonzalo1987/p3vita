@@ -53,10 +53,10 @@ void sort_ship_list(const SaveGame& save, ShipList& list, int sort);
 // The kind 2 draws a line under a row whose next ship of its table is in another convoy (0x473B99, 0x474471).
 bool ship_list_convoy_line(const SaveGame& save, const ShipList& list, uint32_t row, int sort);
 
-// What the rows show of a ship: its own figures for the player's ([0x6DFC14]); others' off by their number n (0x51A3A0)
-// as a part of the figure: the hull 0x495340 (100 · [+0x18] / [+0x14], off by (n % 20 − 10) %, 0..100), the cargo
-// 0x4954C0 ([+0x118] off by (n % 70 − 35) % of its 200s, in 200s, from 0), the sailors 0x4953C0 ([+0x40] off by
-// (n % 40 − 20) %, 1..the most it takes) and the firepower 0x495450 ([+0x120] off by (n % 20 − 10) %, from 0).
+// What the rows show of a ship: its own figures for the player's ([0x6DFC14]); others' off by their number n
+// (@fn 0x51A3A0) as a part of the figure: the hull 0x495340 (100 · [+0x18] / [+0x14], off by (n % 20 − 10) %, 0..100),
+// the cargo 0x4954C0 ([+0x118] off by (n % 70 − 35) % of its 200s, in 200s, from 0), the sailors 0x4953C0 ([+0x40] off
+// by (n % 40 − 20) %, 1..the most it takes) and the firepower 0x495450 ([+0x120] off by (n % 20 − 10) %, from 0).
 int32_t shown_hull(const SaveGame& save, uint16_t ship);
 // What a figure is off by: ((n % k) − k / 2) % of it, as the game works it (the figure << 16 times that in 32 bits, by
 // 100 with the compiler's 0x51EB851F, shifted back by 16); the shown figure is the figure less this.

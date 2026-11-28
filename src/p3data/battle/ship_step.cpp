@@ -36,6 +36,7 @@ constexpr uint32_t kTurn[4] = {0x100, 0xE6, 0x100, 0xCD};
 // ship) and its hull ([+0x18] of [+0x14]): to it if it is closer than the
 // rate; else the way round with less to avoid in its directions (each at
 // least 8), or the short way when none is to be avoided.
+// (@fn 0x621760: an entry of 16 bytes by its number, [ecx] + 16 · n, inlined.)
 void Sailing::fn_6271d7(size_t e, uint8_t dir) {
 	BattleGraph& g = save_.battles;
 	const ShipMemory& s = scene_ship(e);

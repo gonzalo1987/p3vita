@@ -6,7 +6,7 @@
 namespace p3::data {
 
 // Precios del mercado de una ciudad: reproducción exacta de get_buy_price
-// (0x52E430) y get_sell_price (0x52E1D0) de Patrician3.exe, incluidas sus
+// (@fn 0x52E430) y get_sell_price (@fn 0x52E1D0) de Patrician3.exe, incluidas sus
 // operaciones en float de 32 bits y el truncado final. Cantidades en unidades
 // internas (barril = 200, carga = 2000); precios en monedas.
 

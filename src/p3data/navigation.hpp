@@ -11,7 +11,9 @@ namespace p3::data {
 
 // Navegación por el mar: reproducción del objeto de navegación de
 // Patrician3.exe (*0x6CBDC8) y de cómo calcula una ruta entre dos puntos del
-// mapa (0x445D50). Ver docs/formats/navigation.md.
+// mapa (@fn 0x445D50). Ver docs/formats/navigation.md. @fn 0x444BA0: the object emptied at a load (NavData is
+// loaded once, its routes by town in Sailing); @skip 0x444C10, @skip 0x444C90, @skip 0x448C40 (its destructor): its
+// tables freed (heap memory only: the vectors here).
 
 // Punto del mapa del mar en píxeles (las coordenadas de barcos y ciudades).
 struct MapPoint {
@@ -33,13 +35,13 @@ public:
 	// Vacía si alguno de los dos no tiene agua cerca.
 	std::vector<MapPoint> route(MapPoint start, MapPoint end) const;
 
-	// 0x445010 with three points or more (operation 0x0B, the sea map's route by points): each stretch between two
+	// @fn 0x445010 with three points or more (operation 0x0B, the sea map's route by points): each stretch between two
 	// of the `count` points straight if they see each other, else through the navigation points; then the corners
 	// of the whole route cut and the repeated points removed. False if a stretch's end has no water near: `failed`
 	// is then that stretch's first point (the game writes it into the route of the matrix's element 6 · n).
 	bool route_through(const MapPoint* points, size_t count, std::vector<MapPoint>& route, MapPoint& failed) const;
 
-	// Visión directa entre dos celdas de la rejilla (0x4445A0); el juego recorre
+	// Visión directa entre dos celdas de la rejilla (@fn 0x4445A0); el juego recorre
 	// la línea desde `b` hacia `a`.
 	bool line_of_sight(MapPoint a, MapPoint b) const;
 

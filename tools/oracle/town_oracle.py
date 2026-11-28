@@ -453,6 +453,11 @@ QUIET = {
     0x48FD90: 0,  # the trade route window after operation 0x6B (*0x6CE6D0)
     0x6141D0: 8,  # the port scene shows another town (operations 0x16, 0x17)
     0x4D6530: 8,  # mensaje a uno o varios comerciantes (buzón 0x6DD730)
+    # The game screen's news line (on *0x6CBB40, a CString by value, left unreleased here), which the events write
+    # themselves: an auction tomorrow in the time mode 0 (0x4E2FA9; p3vita's send_ticker_text, not in the region TK),
+    # a port frozen (0x4E492C) and thawed (0x4E9538). With the town view (the pirates) it would stop the emulator in
+    # the view's vtable (0x42B531); first seen in save 5 past 90 days (2026-11-28).
+    0x42B4C0: 4,
 }
 # Sending a letter (0x4D6530 on the mailbox 0x6DD730, docs/formats/mail.md)
 # runs only from the calls p3vita has connected (`letters='connected'`, the
@@ -551,6 +556,9 @@ MAIL_CALLS = (
     # debug_cheats.cpp: the developers' debug window's treasure map (0x41B0E0: 0x45) and suitor's letter (0x41B420:
     # 0x21), to the local player.
     0x41B16D, 0x41B4D3,
+    # events_towns.cpp: a captain hired away (event 0x28, 0x4DDF40, which no code of the game makes): 0x51 to the
+    # merchant who hires him, 0x50 to the ship's owner, 0x4E (or 0x4F, the same call) when he stays.
+    0x4DE32B, 0x4DE394, 0x4DE485,
 )
 MAIL_CALLS += (
     # The trade routes (trade_routes.cpp): the report 0x07 of a ship alone (0x4D5200) and of a convoy (0x503230).

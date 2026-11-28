@@ -16,7 +16,7 @@ namespace p3::data {
 // window and executor do.
 
 // Rounds the cargo of each ware down to whole units and computes the hold
-// used and the equipment's weight again (0x5182B0). Returns the free room in
+// used and the equipment's weight again (@fn 0x5182B0). Returns the free room in
 // internal units; it may be negative.
 int32_t recalculate_cargo(SavedShip& ship);
 

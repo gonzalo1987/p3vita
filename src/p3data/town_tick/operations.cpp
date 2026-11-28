@@ -1274,6 +1274,85 @@ void fn_53d5c0(SaveGame& save, const uint8_t* operation) {
 	o.u8(0x2D6) &= 0xFC;
 }
 
+// The operation 0x5C (0x53629F → 0x53D6D0; queued by no code): {0x5C, s32 money, u16 merchant, u16 town, u16 kind,
+// u16 amount, u8 buy}: the merchant's office in the town trades weapons with the town: the kinds 0..5 the six pieces
+// ([+0x124 + 4 · kind], by their weights 0x672CB4), the others the cutlasses ([+0x2BC]). Buying, the town's go down
+// and the office's up unless the town hasn't them, the office's would pass 2³² or the merchant hasn't the money
+// (signed), which he pays ([+0x4A0] up); selling, the office's go down (unless it hasn't them) and the town's up, to
+// 10⁹ at most, and he gets the money ([+0x49C] up). The pieces' checks signed, the cutlasses' unsigned, as the game's.
+// A merchant or town past theirs, or no office there: nothing. Checked with the oracle: scenario unused_operations.
+void fn_53d6d0(SaveGame& save, const uint8_t* operation) {
+	const GlobalMemory& g = save.globals;
+	const uint16_t merchant = field16(operation, 8);
+	const uint16_t town = field16(operation, 0xA);
+	if (merchant >= g.u16(global::kWorldMerchantCount) || town >= g.u32(global::kWorldTownCount)) {
+		return;
+	}
+	OfficeMemory* o = office_of(save, merchant, town);
+	if (!o) {
+		return;
+	}
+	MerchantMemory& m = save.merchants[merchant].memory;
+	TownMemory& t = save.towns[town].memory;
+	const int32_t money = int32_t(field(operation, 4));
+	const uint16_t kind = field16(operation, 0xC);
+	const uint32_t amount = field16(operation, 0xE);
+	const bool buy = operation[0x10] != 0;
+	auto pay = [&](bool buying) {
+		if (buying) {
+			m.u32(0) -= uint32_t(money);
+			m.u32(0x4A0) += uint32_t(money);
+		} else {
+			m.u32(0) += uint32_t(money);
+			m.u32(0x49C) += uint32_t(money);
+		}
+	};
+	if (kind >= 6) {
+		uint32_t& theirs = t.u32(0x2BC);
+		uint32_t& mine = o->u32(0x2BC);
+		if (buy) {
+			if (amount > theirs || amount > 0xFFFFFFFFu - mine || m.s32(0) < money) {
+				return;
+			}
+			theirs -= amount;
+			mine += amount;
+		} else {
+			if (amount > mine) {
+				return;
+			}
+			theirs = 1000000000u - amount >= theirs ? theirs + amount : 1000000000u;
+			mine -= amount;
+		}
+		pay(buy);
+		return;
+	}
+	static constexpr int32_t kWeight[6] = {1000, 1000, 2000, 2000, 2000, 1000};  // 0x672CB4 (u16)
+	const int32_t w = kWeight[kind];
+	uint32_t& theirs = t.u32(0x124 + 4 * size_t(kind));
+	uint32_t& mine = o->u32(0x124 + 4 * size_t(kind));
+	if (buy) {
+		if (int32_t(amount) > int32_t(theirs) / w || amount > 0xFFFFFFFFu - mine * uint32_t(w) || m.s32(0) < money) {
+			return;
+		}
+		theirs -= uint32_t(w) * amount;
+		mine += uint32_t(w) * amount;
+	} else {
+		const int32_t total = w * int32_t(amount);
+		if (total > int32_t(mine)) {
+			return;
+		}
+		theirs = 1000000000 - total >= int32_t(theirs) ? theirs + uint32_t(total) : 1000000000u;
+		mine -= uint32_t(total);
+	}
+	pay(buy);
+}
+
+// The operation 0x3C (0x535ECA, in the executor; queued by no code): {0x3C, u8 town, -, u16 record}: the merchant's
+// building there on sale (0x4DAB00: an auction). Checked with the oracle: scenario unused_operations.
+void fn_535eca(SaveGame& save, const uint8_t* operation) {
+	events_detail::fn_4dab00(save, operation[4], half(operation, 8));
+}
+
 // The operation 0x5E (0x53D990): {0x5E, u16 merchant, -, u16 town, -, u32 0 hire / 1 dismiss}: the administrator of
 // the merchant's office in the town. Hired (without one): a new captain (0x5097C0 with 0), its [+0xA] 0 and its
 // [+0xC] 10 (0x4FE160). Dismissed (with one): back to the free captains (0x5098B0) and the orders [+0x2D6] lose the
@@ -1293,7 +1372,7 @@ void fn_53d990(SaveGame& save, const uint8_t* operation) {
 		o->u16(0x2F2) = c;
 		CaptainMemory& captain = save.captains[c];
 		captain.u8(0xA) = 0;
-		captain.u16(0xC) = uint16_t((captain.u8(0xA) / 43) * 20 + 10);  // 0x4FE160
+		captain.u16(0xC) = uint16_t((captain.u8(0xA) / 43) * 20 + 10);  // @fn 0x4FE160
 		return;
 	}
 	case 1:
@@ -1711,7 +1790,7 @@ void fn_53ddf0(SaveGame& save, const uint8_t* operation) {
 	c.u8(0xA) = operation[0x10];
 	c.u16(0xC) = uint16_t(c.u8(0xA) / 43 * 20 + 10);
 	// The letter 0x7C to the merchant (0x53DE9D..0x53DED7): [+0x5] the town,
-	// u16 [+0x8] the office's wages (0x500F10: the administrator's [+0xC]
+	// u16 [+0x8] the office's wages (@fn 0x500F10: the administrator's [+0xC]
 	// plus the office's u16 [+0x2D2]), [+0xA], [+0xC] the administrator's
 	// first name and surname.
 	const OfficeMemory& o = save.offices[size_t(office)].memory;

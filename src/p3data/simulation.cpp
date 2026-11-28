@@ -702,6 +702,22 @@ void run_operation(SaveGame& save, Sailing* sailing, const uint8_t* operation) {
 		fn_542a30(save, copy);
 		break;
 	}
+	// The ones no code queues (ENCARGO_MOTOR.md part 3; scenario unused_operations).
+	case 0x3C:  // A building on sale (0x535ECA → 0x4DAB00; town_tick/operations.cpp).
+		tick::fn_535eca(save, operation);
+		break;
+	case 0x5C:  // An office's weapons traded with its town (0x53629F → 0x53D6D0; town_tick/operations.cpp).
+		tick::fn_53d6d0(save, operation);
+		break;
+	case 0xAE:  // A town's node (0x536E2B → 0x5424D0; new_game.cpp).
+		fn_5424d0(save, operation);
+		break;
+	case 0xB2:  // The merchant of a town with no office (0x536E5F → 0x542980; new_game.cpp).
+		fn_542980(save, operation);
+		break;
+	case 0xB6:  // A merchant's names back to his players' names slot (0x536EBE; new_game.cpp).
+		fn_536ebe(save, operation);
+		break;
 	case 0xB7:  // The new game starts: the resets and the first events (0x536F0E → 0x5434E0; new_game.cpp).
 		fn_5434e0(save, operation);
 		break;

@@ -58,7 +58,7 @@ size_t place_saved_buildings(const SavedTown& saved, int merchant_count, int reg
 	const TownMap* editor, TownMap& town, const KontorView* kontors = nullptr, CellBuildings* cells = nullptr,
 	const std::vector<uint16_t>& office_heads = {}, int dx = 0, int dy = 0, const TownPlaceCache* cache = nullptr);
 
-// A building site's progress now, as the engine gives it to the view (0x521310 → 0x5891C0 when the town is shown,
+// A building site's progress now, as the engine gives it to the view (@fn 0x521310 → 0x5891C0 when the town is shown,
 // then each day of the works, 0x5204D7): a record (`source`, its index) whose [+0x6] isn't 0, but the road's (type
 // 0x28), its works, the days of its type (0x672BB4) less those left, of the type's days; in the burning list [0x76A]
 // instead its fire, its life [+0x6] of 50 (`fire`: the events 0x25, 0x26 call it each time it burns, 0x4E1CFA, also

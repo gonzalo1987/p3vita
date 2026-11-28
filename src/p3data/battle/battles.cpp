@@ -382,7 +382,9 @@ void Sailing::fn_611e50(uint8_t player) {
 // battle on the screen ([0x6E59CC], the battles' [+0x3FC]). Then the
 // interface (the town view centred on [+0xA7C], [+0xA80] and shown, the sea
 // map hidden, a window of 0x6DA5F0 closed, its clouds 0x6107B9 and rocks
-// 0x610379): the viewer's.
+// 0x610379): the viewer's. A town battle's method +0x24, @fn 0x5FFFA0, does the same with its town's view
+// (0x58A310 on its town [+0x1E98]): also this function; its interface (@skip 0x4B8380, @skip 0x4B7240,
+// @skip 0x4B9730) the viewer's.
 void Sailing::fn_6102a9(size_t b) {
 	BattleGraph& g = save_.battles;
 	const uint32_t player = save_.globals.u32(0x6DFC14);

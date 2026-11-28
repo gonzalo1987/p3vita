@@ -122,10 +122,10 @@ void update_settings(SaveGame& save) {
 
 // --- The world (0x52F870) ---
 
-// 0x52DE90 (storage) and 0x527910 (part 1): the town memory [0x0, 0x6D4).
-// 0x525D80 (part 2): [0x82C, 0x840). 0x51EA30 (part 3) with 0x4FE1E0 (church)
-// and 0x4F9680 (town_class1). 0x52A200 (part 4, without [0x822]), 0x5287A0
-// (part 5: [0x6D4, 0x75C)), 0x50FFF0 (facilities) and 0x50FCE0 (nodes).
+// @fn 0x52DE90 (storage) and @fn 0x527910 (part 1): the town memory [0x0, 0x6D4).
+// @fn 0x525D80 (part 2): [0x82C, 0x840). @fn 0x51EA30 (part 3) with @fn 0x4FE1E0 (church)
+// and @fn 0x4F9680 (town_class1). @fn 0x52A200 (part 4, without [0x822]), @fn 0x5287A0
+// (part 5: [0x6D4, 0x75C)), @fn 0x50FFF0 (facilities) and @fn 0x50FCE0 (nodes).
 // @fn 0x51B330: a town's write (called by the world's 0x52F870 at 0x52F9CA), the marker 0x7F before each part.
 void write_town(Writer& w, const SavedTown& town) {
 	const TownMemory& m = town.memory;
@@ -180,7 +180,7 @@ void write_town(Writer& w, const SavedTown& town) {
 	}
 }
 
-// 0x6335A0 (siege of a town) and 0x627920 (its army).
+// @fn 0x6335A0 (siege of a town) and @fn 0x627920 (its army).
 void write_siege(Writer& w, const SiegeMemory& m, const SiegeExtras& extras) {
 	chunks(w, m, {{0x0, 4}, {0x4, 1}, {0x1018, 2}, {0x101A, 1}, {0x101B, 1}});
 	for (size_t k = 0; k < 4; ++k) {
@@ -216,7 +216,7 @@ void write_siege(Writer& w, const SiegeMemory& m, const SiegeExtras& extras) {
 	}
 }
 
-// 0x4FED50: an office; the free ones only [0x2C4], [0x2C8] and [0x2CA].
+// @fn 0x4FED50: an office; the free ones only [0x2C4], [0x2C8] and [0x2CA].
 void write_office(Writer& w, const SavedOffice& office) {
 	const OfficeMemory& m = office.memory;
 	w.from(m, 0x2C4, 2);
@@ -233,7 +233,9 @@ void write_office(Writer& w, const SavedOffice& office) {
 			{0x430, 8}, {0x438, 8}, {0x440, 8}, {0x448, 2}, {0x44A, 2}, {0x2E8, 4}});
 }
 
-// 0x4F4010 → 0x4F6CF0 → 0x4F6090 and 0x5347F0: a merchant and its ten lists.
+// @fn 0x4F4010 → @fn 0x4F6CF0 → @fn 0x4F6090 and @fn 0x5347F0: a merchant and its ten lists. (Only for LastWon.eld,
+// 0x5499F0, which nobody reads: @skip 0x4F3FE0, @skip 0x4F6CE0, @skip 0x4F6080, a merchant's written size, and
+// @skip 0x54C3F0, @skip 0x54C400, its file buffer's constructor and destructor.)
 void write_merchant(Writer& w, const SavedMerchant& merchant, const std::array<std::vector<uint16_t>, 10>& lists) {
 	const MerchantMemory& m = merchant.memory;
 	chunks(w, m, {{0x0, 4}, {0x4, 4}, {0x8, 2}, {0xA, 2}, {0xC, 2}, {0xE, 2}, {0x10, 4}, {0x14, 2}, {0x16, 2}});
@@ -287,6 +289,8 @@ void free_unused_player_slots(SaveGame& save) {
 	}
 }
 
+// @fn 0x52F870: the world's write (on 0x6DE4A0): its header, the towns, offices and merchants, the records, the
+// object 0x6DE588, the 15 world objects and the offers.
 void write_world(Writer& w, SaveGame& save) {
 	const GlobalMemory& g = save.globals;
 	constexpr uint32_t W = global::kWorld;
@@ -315,7 +319,7 @@ void write_world(Writer& w, SaveGame& save) {
 			i < save.siege_extras.size() ? save.siege_extras[i] : kNoExtras);
 	}
 	for (const GameMemory<0x14>& record : save.world_records) {
-		w.from(record, 0, 0x14);  // 0x4D3250
+		w.from(record, 0, 0x14);  // @fn 0x4D3250
 	}
 	free_listed_offices(save);
 	for (const SavedOffice& office : save.offices) {
@@ -326,7 +330,7 @@ void write_world(Writer& w, SaveGame& save) {
 		write_merchant(w, save.merchants[i],
 			i < save.opaque.merchant_lists.size() ? save.opaque.merchant_lists[i] : kNoLists);
 	}
-	// 0x535160 on 0x6DE588: 0xA08 bytes and 40 for each used slot.
+	// @fn 0x535160 on 0x6DE588: 0xA08 bytes and 40 for each used slot.
 	free_unused_player_slots(save);
 	w.from(g, 0x6DE588, 0xA08);
 	for (size_t i = 0; i < save.player_towns.size(); ++i) {
@@ -336,7 +340,7 @@ void write_world(Writer& w, SaveGame& save) {
 			}
 		}
 	}
-	// 0x52BB30: the 15 world objects of [+0xB10]: their first 0x1C bytes,
+	// @fn 0x52BB30: the 15 world objects of [+0xB10]: their first 0x1C bytes,
 	// the u16 [+0x1C] (not the length of the list) and the records of the list.
 	for (uint32_t i = 0; i < 15; ++i) {
 		const uint32_t object = W + 0xB10 + 0x2C * i;
@@ -345,7 +349,7 @@ void write_world(Writer& w, SaveGame& save) {
 			w.from(record, 0, 0x10);
 		}
 	}
-	// The offers between merchants, the list of [+0xE4] = *0x6DE584 (SaveGame::offers): 1 and its nodes (0x533D10,
+	// The offers between merchants, the list of [+0xE4] = *0x6DE584 (SaveGame::offers): 1 and its nodes (@fn 0x533D10,
 	// each: [+0x4], [+0x8], the four bytes [+0xC..+0xF], [+0x10], a u16 0 (the length of what follows, nothing), and
 	// 1 if another follows, 0 after the last), or 0 without any.
 	w.u8(save.offers.empty() ? 0 : 1);
@@ -360,7 +364,7 @@ void write_world(Writer& w, SaveGame& save) {
 
 // --- The ships (0x504010) ---
 
-// 0x5177D0 → 0x5162D0: a ship; the free slots, their state, [+0x6] and
+// @fn 0x5177D0 → @fn 0x5162D0: a ship; the free slots, their state, [+0x6] and
 // [+0x137] (from version 0x83). Its own route's flag [+0x36] is written as 0
 // without a route, 1 when its origin or destination is no town (0x5163F2:
 // then the points are written even for a route of the matrix, and the load
@@ -402,6 +406,8 @@ void write_ship(Writer& w, const SavedShip& ship, uint32_t towns) {
 	w.from(m, 0x160, 32);
 }
 
+// @fn 0x504010: the ships object's write (on 0x6DD7A0): its header, the captains, the ships, the convoys and the
+// 5 pirates.
 void write_ships(Writer& w, const SaveGame& save) {
 	const GlobalMemory& g = save.globals;
 	w.u16(uint16_t(kWrittenSaveVersion));
@@ -410,7 +416,7 @@ void write_ships(Writer& w, const SaveGame& save) {
 	for (uint32_t field : kHeaderFields) {
 		w.from(g, global::kShips + field, 2);
 	}
-	for (const CaptainMemory& c : save.captains) {  // 0x4FDE30
+	for (const CaptainMemory& c : save.captains) {  // @fn 0x4FDE30
 		chunks(w, c, {{0x0, 2}, {0x2, 1}, {0x3, 1}, {0x4, 4}, {0xC, 2}, {0x8, 1}, {0x9, 1}, {0xA, 1}, {0xB, 1}});
 		w.u8(c.u8(0xE) != 0 ? 1 : 0);  // as a bool (a free captain's 0xFF, a new game's, is written 1)
 		w.from(c, 0xF, 1);
@@ -418,11 +424,11 @@ void write_ships(Writer& w, const SaveGame& save) {
 	for (const SavedShip& ship : save.ships) {
 		write_ship(w, ship, g.u32(global::kWorldTownCount));
 	}
-	for (const GameMemory<0x3C>& convoy : save.convoys) {  // 0x5013D0
+	for (const GameMemory<0x3C>& convoy : save.convoys) {  // @fn 0x5013D0
 		w.from(convoy, 0, 0x3A);
 	}
 	w.from(g, global::kShips + 0x20, 0xC0);
-	// The 5 pirates of [+0xC] (0x5137E0), each after a byte 0 or 0x7F.
+	// The 5 pirates of [+0xC] (@fn 0x5137E0), each after a byte 0 or 0x7F.
 	for (size_t i = 0; i < 5; ++i) {
 		if (!save.pirates[i]) {
 			w.u8(0);
@@ -446,7 +452,7 @@ bool notice_with_block(uint8_t type) {
 	return (type >= 0x3C && type <= 0x40) || type == 0x71;
 }
 
-// 0x4D62B0 (version 5) and 0x51A8D0 for each notice: its 8 bytes and, for
+// @fn 0x4D62B0 (version 5) and @fn 0x51A8D0 for each notice: its 8 bytes and, for
 // the types with a buffer, the pointer, [+0xC] and the [+0xC] bytes of the
 // buffer; for the types with a record, the 16 bytes of the record
 // (SaveGame::mail_records, which the simulation changes) and its [+0x0] bytes
@@ -486,7 +492,7 @@ void write_mail(Writer& w, const SaveGame& save) {
 	}
 }
 
-// 0x4F39E0: the node list of an event 0x34 (SaveGame::hunt_notices): each
+// @fn 0x4F39E0: the node list of an event 0x34 (SaveGame::hunt_notices): each
 // node u8 [+0x4] the kind, u8 [+0x5] the merchant and two bytes of the u16
 // [+0x6], 0x7F before each next one, 0 at the end. GAME BUG (looks like one):
 // those two bytes are the sign of the name's low byte (`sar dl, 8` on a byte
@@ -512,7 +518,7 @@ void write_event_nodes(Writer& w, const std::vector<SaveGame::HuntNotice>& list)
 	w.u8(0);
 }
 
-// 0x4D80F0: the event queue and, after the records, the extras of the types
+// @fn 0x4D80F0: the event queue and, after the records, the extras of the types
 // 0x1B (4 bytes an entry) and 0x34 (0x4F39E0).
 void write_events(Writer& w, const SaveGame& save) {
 	const GlobalMemory& g = save.globals;
@@ -651,7 +657,7 @@ std::vector<size_t> battle_padding(const std::vector<uint8_t>& b) {
 	return p == b.size() ? padding : std::vector<size_t>();
 }
 
-// 0x511C60: the names. The 40 town names go as "A"; each list of names
+// @fn 0x511C60: the names. The 40 town names go as "A"; each list of names
 // written by the players, its 20 slots (the game puts a 0 in the last byte
 // of each slot of 24 bytes before copying it: 23 characters at most) and
 // '#'; then the ship names the players wrote during the game (the names
@@ -711,6 +717,8 @@ void prepare_save(SaveGame& save) {
 	}
 }
 
+// @fn 0x549CC0: the save of a game (version 0x85): the settings, the world 0x52F870, the ships 0x504010, the
+// mailbox 0x4D62B0, the trade routes 0x4D4B60, the events 0x4D80F0, the battles 0x611950 and the names 0x511C60.
 std::vector<uint8_t> write_savegame(SaveGame& save) {
 	std::vector<uint8_t> out;
 	out.reserve(1 << 20);
@@ -728,7 +736,7 @@ std::vector<uint8_t> write_savegame(SaveGame& save) {
 	w.separator();
 	write_mail(w, save);
 	w.separator();
-	// 0x4D4B60 on 0x6DD728.
+	// @fn 0x4D4B60 on 0x6DD728.
 	w.from(save.globals, 0x6DD728, 2);
 	w.u16(uint16_t(save.trade_routes.size()));
 	for (const GameMemory<0xDC>& record : save.trade_routes) {
@@ -737,7 +745,7 @@ std::vector<uint8_t> write_savegame(SaveGame& save) {
 	w.separator();
 	write_events(w, save);
 	w.separator();
-	// 0x611950: the battles, as they were read (fixed: the padding of the
+	// @fn 0x611950: the battles, as they were read (fixed: the padding of the
 	// table at their end at 0, battle_padding).
 	if (save.opaque.battles.empty()) {
 		battles_before_write(save.battles);  // The game changes a battle in memory as it writes it (0x5FBEA6).

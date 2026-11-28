@@ -314,7 +314,8 @@ int main() {
 			check(map.fog.size() == 400u * 150u && h == fc.fnv && zeros == fc.zeros && untouched == fc.untouched,
 				"the trading map's fog as the game's");
 		}
-		// A member: the members' finds too (0x6DF278 and every member's own), a merchant past the count only those.
+		// A member: the members' finds too (0x6DF278, as the load's 0x5348B0 leaves it: here merchant 0's and 2's,
+		// both members, and a centre), a merchant past the count only those.
 		SaveGame save;
 		save.globals.u16(global::kWorldMerchantCount) = 3;
 		save.merchants.resize(3);
@@ -324,6 +325,8 @@ int main() {
 		save.merchants[1].memory.u32(0x538) = 4;
 		save.merchants[2].memory.u32(0x468) = 4;
 		save.merchants[2].memory.u32(0x50C) = 8;
+		save.globals.u32(0x6DF278) = 1;
+		save.globals.u32(0x6DF278 + 0x34) = 8;
 		save.globals.u32(0x6DF278 + 0x60) = 0x10;
 		ExpeditionFinds f = guild_map_finds(save, 1);
 		check(f.points[0] == 2 && f.wide[1] == 0 && f.centres == 4, "not a member: his own finds");

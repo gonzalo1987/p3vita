@@ -158,10 +158,8 @@ struct ExpeditionFinds {
 	uint32_t centres = 0;
 };
 // 0x4F7490 (on the merchant, as the page opens for the player): his own finds ([+0x4D8]) with, if he is a member of
-// any guild ([+0x468] not 0), the guild members' 0x6DF278. The game keeps that one as the save loads it (0x5348B0: the
-// finds of every merchant with a guild's bit), with what members find (0x4F93C0, 0x4F9400) and a new member's own
-// (0x4F8560) added; p3vita's loader doesn't make the first part, so here it is the members' finds now with what the
-// engine added to 0x6DF278 (the same but for a merchant who left every guild since the load).
+// any guild ([+0x468] not 0), the guild members' 0x6DF278, as the save loads it (0x5348B0: the finds of every merchant
+// with a guild's bit) with what members find (0x4F93C0, 0x4F9400) and a new member's own (0x4F8560) added.
 ExpeditionFinds guild_map_finds(const SaveGame& save, uint32_t merchant);
 
 constexpr int kTradingMapWidth = 400;  // 0x673AD8

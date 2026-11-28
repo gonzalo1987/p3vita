@@ -781,7 +781,7 @@ void fn_4ebf54(SaveGame& save, uint32_t index) {
 // cumplido. El comerciante sube su [+0x37] (2 si ha fundado una ciudad), and
 // the letter 0x6F (hanse_task_letter; [+0x8] with 0x80 when [+0x37] reaches
 // 4) goes to the chronicle and to a human merchant; the ticker line (0x548CA0)
-// is the interface's.
+// is the interface's (and @skip 0x5E94B0, a window's on *0x6E558C after the event video's window).
 void fn_4ec354(SaveGame& save) {
 	const GameMemory<0x18>& e = save.events[save.globals.u16(kEventHead)];
 	const uint32_t merchant = e.u8(0xD);

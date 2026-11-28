@@ -258,7 +258,7 @@ void Sailing::fn_600770(size_t b, uint16_t place) {
 
 // 0x60130B (on a town battle; tower k, a damage): the tower is hit. Above
 // the damage, its strength [+0x1EC4 + 4k] goes down (a nest's pool entry of
-// the tower's cell then gets 0x515D90, which does nothing). Else it falls:
+// the tower's cell then gets @fn 0x515D90, which does nothing). Else it falls:
 // the town's buildings (a nest's pool) are walked for a tower at its cell
 // (kind 0x30 or 0x31, up to 4 others counted) and, found, an event 0x25 for
 // it now (0x4D8CF0: [+0x8] 0xFFFF, [+0xA] 0, its cell, the town, [+0x11] 1;
@@ -525,7 +525,7 @@ bool Sailing::fn_60117b(size_t b, uint8_t k, uint8_t slot) const {
 // tower is hit (0x60130B with the ball's damage); the music (0xE) when
 // [+0xAD2] is 1; on the screen an animation (the interface's), a sound
 // (0xEEA2) and smoke, damage / 2800 puffs (at least 1, a byte), a rand()
-// each; then the ball goes (0x602DA0) and is freed.
+// each; then the ball goes (@fn 0x602DA0) and is freed.
 void Sailing::fn_5ff8e0(size_t b, uint16_t a, uint16_t other) {
 	BattleGraph& g = save_.battles;
 	const size_t kinds = size_t(g.ptr(b, 0x18)), places = size_t(g.ptr(b, 0x1C));

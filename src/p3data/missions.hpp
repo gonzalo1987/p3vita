@@ -66,7 +66,7 @@ void load_mission_files(const CprArchive& archive, SaveGame& save);
 // without its name or its file.
 MissionProgram mission_file(const SaveGame& save, uint16_t number);
 
-// What a load does with the missions (0x4D81E0: 0x511270 with 0, then 0x511690 for each event 0x1B by its index):
+// What a load does with the missions (@fn 0x4D81E0: 0x511270 with 0, then 0x511690 for each event 0x1B by its index):
 // the list of the game's mode and each script's program. After parse_savegame and load_mission_files.
 void attach_mission_programs(SaveGame& save);
 

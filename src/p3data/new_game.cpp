@@ -92,7 +92,7 @@ void fn_4d4c60(SaveGame& save) {
 void fn_504750(SaveGame& save, uint16_t first, uint16_t second) {
 	GlobalMemory& g = save.globals;
 	for (size_t k = 0; k < 5; ++k) {
-		// 0x513760 and delete.
+		// @fn 0x513760 and delete.
 		save.pirates[k].reset();
 		save.pirate_nests[k] = {};
 		g.u32(kShips + 0xC + 4 * uint32_t(k)) = 0;
@@ -157,7 +157,7 @@ void fn_530230(SaveGame& save, uint32_t tick) {
 	g.u32(kWorld + 0x78) = 0;
 	g.u16(kWorld + 0xA) = 0;
 	g.u16(kWorld + 0x80) = 0;
-	g.u32(kWorld + 0xE4) = 0;  // 0x533E80: a list freed.
+	g.u32(kWorld + 0xE4) = 0;  // @fn 0x533E80: a list freed.
 	// The towns' destructor (0x51B290) for each.
 	save.towns.clear();
 	g.u32(kWorld + 0x68) = 0;
@@ -376,6 +376,22 @@ uint16_t fn_530470(SaveGame& save, uint8_t home, uint16_t kind, uint8_t a2, uint
 	return index;
 }
 
+// A running seed of 0x542560: the u32 at `at`. 0xB1's are its locals; 0xB2's the operation's own u32 [+0xC] and
+// [+0x10], which 0x542560 also reads as words ([+0xC..+0x12]) while it changes them: read and written as bytes.
+struct Seed {
+	uint8_t* at;
+	operator uint32_t() const {
+		uint32_t v;
+		std::memcpy(&v, at, 4);
+		return v;
+	}
+	Seed& operator+=(uint32_t d) {
+		const uint32_t v = uint32_t(*this) + d;
+		std::memcpy(at, &v, 4);
+		return *this;
+	}
+};
+
 // 0x542560 (on the operation 0xB1: the town, two running seeds and the
 // family names already used): the town's merchant (kind 7, a Hanse town's
 // 5) with an event 0x04, a new life (0x4F68D0), a first name and an unused
@@ -383,8 +399,7 @@ uint16_t fn_530470(SaveGame& save, uint8_t home, uint16_t kind, uint8_t a2, uint
 // towns drawn with the seeds (cogs while fewer than the operation's [+0x6]
 // and his home town isn't on a river, snaikkas after), then his day
 // (0x4F7BB0).
-void fn_542560(SaveGame& save, const uint8_t* op, uint32_t town, uint32_t& pa, uint32_t& pb,
-		std::vector<uint8_t>& used) {
+void fn_542560(SaveGame& save, const uint8_t* op, uint32_t town, Seed pa, Seed pb, std::vector<uint8_t>& used) {
 	static constexpr uint8_t kCrew[4] = {5, 8, 10, 12};  // 0x673660
 	GlobalMemory& g = save.globals;
 	const uint32_t families = g.u16(0x6DDB74);
@@ -506,6 +521,29 @@ void fn_533510(SaveGame& save) {
 	}
 }
 
+// @fn 0x512BA0 (on the names object 0x6DDAA0: &[+0x1C], &[+0x1D], `slot`, `man`): a merchant's names a slot of the
+// players' names (after each of the game's lists): his first name the men's count [+0xD0] (with `man`) or the
+// women's [+0xD2] (and the bit 0x80) plus the slot, his family name [+0xD6] plus it (byte sums), and those slots'
+// strings emptied.
+void fn_512ba0(SaveGame& save, MerchantMemory& m, uint8_t slot, bool man) {
+	const GlobalMemory& g = save.globals;
+	if (man) {
+		m.u8(0x1C) = uint8_t(g.u16(0x6DDB70) + slot);
+		if (save.custom_names[0].size() > slot) {
+			save.custom_names[0][slot].clear();
+		}
+	} else {
+		m.u8(0x1C) = uint8_t(uint8_t(g.u16(0x6DDB72) + slot) | 0x80);
+		if (save.custom_names[1].size() > slot) {
+			save.custom_names[1][slot].clear();
+		}
+	}
+	m.u8(0x1D) = uint8_t(g.u16(0x6DDB76) + slot);
+	if (save.custom_names[2].size() > slot) {
+		save.custom_names[2][slot].clear();
+	}
+}
+
 }  // namespace
 
 void fn_5434e0(SaveGame& save, const uint8_t* operation) {
@@ -532,12 +570,58 @@ void fn_542860(SaveGame& save, const uint8_t* operation) {
 	uint32_t pa = uint32_t(op_u16(operation, 0x10)) * op_u16(operation, 0xC);
 	uint32_t pb = uint32_t(op_u16(operation, 0x12)) * op_u16(operation, 0xE);
 	for (uint32_t i = 0; i < g.u32(kWorldTownCount); ++i) {
-		fn_542560(save, operation, i, pa, pb, used);
+		fn_542560(save, operation, i, Seed{reinterpret_cast<uint8_t*>(&pa)}, Seed{reinterpret_cast<uint8_t*>(&pb)}, used);
 	}
 	// The navigation object (0x444BA0, 0x444D30) and the routes between the
 	// towns (0x4482C0) are Sailing's, not the game's memory.
 	fn_531ba0(save);
 	fn_533510(save);
+}
+
+void fn_542980(SaveGame& save, const uint8_t* operation) {
+	GlobalMemory& g = save.globals;
+	const uint32_t town = op_u16(operation, 0x4);
+	if (town >= g.u32(kWorldTownCount) || town >= save.towns.size() ||
+		save.towns[town].memory.u16(0x784) < g.u16(kWorldOfficeCount)) {
+		return;
+	}
+	const uint32_t families = g.u16(0x6DDB74);
+	std::vector<uint8_t> used(families, 0);
+	for (uint32_t k = g.u16(kWorldMerchantCount); k > 0;) {
+		const uint32_t f = save.merchants[--k].memory.u8(0x1D);
+		if (f < families) {
+			used[f] = 1;
+		}
+	}
+	uint8_t op[0x14];
+	std::memcpy(op, operation, sizeof(op));
+	fn_542560(save, op, town, Seed{op + 0xC}, Seed{op + 0x10}, used);
+}
+
+void fn_5424d0(SaveGame& save, const uint8_t* operation) {
+	const uint32_t town = op_u32(operation, 0x4);
+	if (town >= save.towns.size()) {
+		return;  // The game writes past its towns.
+	}
+	TownNode node;  // 0x50FCA0: 0 but [+0x10] and [+0x11] (0xFF), set next.
+	node.u8(0x10) = op_u8(operation, 0x8);
+	node.u8(0x11) = op_u8(operation, 0x4);
+	const uint16_t amount = op_u16(operation, 0xC);
+	node.u16(0xC) = amount > 0x400 ? 0x400 : amount;
+	node.u16(0xE) = node.u16(0xC);
+	save.towns[town].nodes.insert(save.towns[town].nodes.begin(), node);
+}
+
+void fn_536ebe(SaveGame& save, const uint8_t* operation) {
+	const uint32_t merchant = op_u32(operation, 0x4);
+	if (merchant >= save.globals.u16(kWorldMerchantCount) || merchant >= save.merchants.size()) {
+		return;
+	}
+	MerchantMemory& m = save.merchants[merchant].memory;
+	if (m.u8(0x8) & 4) {
+		return;
+	}
+	fn_512ba0(save, m, uint8_t(merchant), m.u8(0x1A) != 0);
 }
 
 void fn_542420(SaveGame& save, const uint8_t* operation) {
@@ -1044,22 +1128,7 @@ void fn_541d70(SaveGame& save, Sailing* sailing, uint8_t* op) {
 		// 0x512BA0: the player's names are a slot of the players' names (after
 		// each list of the game's), emptied.
 		MerchantMemory& m = save.merchants[index].memory;
-		const uint8_t slot = uint8_t(uint8_t(index) - uint8_t(g.u32(kWorldTownCount)) - 0xC);
-		if (op[0xC] != 0) {
-			m.u8(0x1C) = uint8_t(g.u16(0x6DDB70) + slot);
-			if (save.custom_names[0].size() > slot) {
-				save.custom_names[0][slot].clear();
-			}
-		} else {
-			m.u8(0x1C) = uint8_t(uint8_t(g.u16(0x6DDB72) + slot) | 0x80);
-			if (save.custom_names[1].size() > slot) {
-				save.custom_names[1][slot].clear();
-			}
-		}
-		m.u8(0x1D) = uint8_t(g.u16(0x6DDB76) + slot);
-		if (save.custom_names[2].size() > slot) {
-			save.custom_names[2][slot].clear();
-		}
+		fn_512ba0(save, m, uint8_t(uint8_t(index) - uint8_t(g.u32(kWorldTownCount)) - 0xC), op[0xC] != 0);
 		m.u8(0x1C) = m.u8(0x1A) ? uint8_t(m.u8(0x1C) & 0x7F) : uint8_t(m.u8(0x1C) | 0x80);  // 0x4F6420
 	}
 	if (op_u32(op, 0x4) == g.u32(0x6DF31C)) {

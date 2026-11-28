@@ -593,7 +593,7 @@ void BattleView::draw_reefs(const SaveGame& save, size_t battle, int camera_x, i
 
 // The battle's minimap as the game's town minimap «CTownMap» (0x59C590): its image painted cell by cell from the town
 // view's map (0x59CA00, the layers 0 then 1: the water 0xFF226192; with no town shown, a sea battle, a reef, the type
-// 0x12 of the battle's list [+0x872] (0x610379 → 0x5944E0), grey 0xFF828282 and a sand bank, 0x13 of [+0x672]
+// 0x12 of the battle's list [+0x872] (@fn 0x610379 → 0x5944E0), grey 0xFF828282 and a sand bank, 0x13 of [+0x672]
 // (0x594640), yellow 0xFFFFFF00; drawn here as one box each, by eye), a town battle's the town's minimap (its battle
 // map's 128.aim..); the view's frame in grey 0xFF646464; each object a 3 · 3 dot of its colour [+0x34] (the ships': the
 // local player's 0xFF0000FF, a pirate's in the state 0x12 0xFF282828, another human's 0xFFFF0000, else white:
@@ -1139,7 +1139,8 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 		draw_towers(save, battle, camera_x, camera_y, top, now);
 	}
 
-	// The order lines (0x56DD20, from method +0x20 while [+0xAE0] isn't −1): from where each chosen ship of
+	// (Their lines' drawing under it, @skip 0x585A90, @skip 0x585BD0, @skip 0x585DC0: SDL's here.)
+	// The order lines (@fn 0x56DD20, from method +0x20 while [+0xAE0] isn't −1): from where each chosen ship of
 	// the player was when the order to go went ([+0xAE0 + 8 · i], [+0xAE4 + 8 · i], y · 22 / 34) to its point
 	// ([+0x12D8], [+0x12DC]); the game clears them after a frame once the order is let go ([+0x12E0] 0: the
 	// viewer, clear_order_lines). And the marker of the last order (mark_order).
@@ -1208,7 +1209,8 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 
 	draw_splinters(camera_x, camera_y, top, now);
 
-	// The cannon balls (0x6038C0): drawn ahead of their place by their speed, raised by their arc.
+	// (The game's sprite of a ball and its cells under it, @skip 0x568840, @skip 0x559810: SDL's here.)
+	// The cannon balls (@fn 0x6038C0): drawn ahead of their place by their speed, raised by their arc.
 	const int list = g.ptr(battle, 0x668);
 	const size_t slots = g.get<uint16_t>(battle, 0xACC);
 	for (size_t k = 0; k < slots && list >= 0 && ball_; ++k) {
@@ -1250,7 +1252,7 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 	SDL_RenderSetClipRect(renderer_, nullptr);
 }
 
-// 0x6018DB (a town battle's method +0x20, before the sea's): for each standing tower ([+0x1EC4 + 4k] its
+// @fn 0x6018DB (a town battle's method +0x20, before the sea's): for each standing tower ([+0x1EC4 + 4k] its
 // strength, [+0x1E9E + 2k], [+0x1EA6 + 2k] its place in the area), at 391000 / 3 or less a puff of the burning
 // smoke (0x12/0x24) about it each 200 + 1200 · strength / 196000 ms (the game's first wait is a wrapped number
 // that its next frame brings down to that), drifting with the wind; below 196000 / 3, a fire on it (0x12/0xB0)
@@ -1471,8 +1473,8 @@ void BattleView::ripple_draw(int camera_x, int camera_y, int top) {
 	SDL_RenderCopy(renderer_, ripple_texture_, nullptr, &dst);
 }
 
-// The clouds (battle_clouds.hpp): made once for the battle (0x6107B9 fills its empty slots: 56 at a town, 224 at sea,
-// the wind's of then their speed), each stepped every frame by the frame's time (0x580520, from the view's list of
+// The clouds (battle_clouds.hpp): made once for the battle (@fn 0x6107B9 fills its empty slots: 56 at a town, 224 at
+// sea, the wind's of then their speed), each stepped every frame by the frame's time (0x580520, from the view's list of
 // creatures) and drawn by 0x610709 after the rest (0x588C6C): first every cloud's shadow, its picture black at alpha 50
 // down to 40 by its slot, 30 pixels right and 150 down (0x5802F0: P2.cfg's DETAILS 2 or more, the game's 3), then the
 // clouds white at alpha 128 down to 100. Their places are the view's pixels, wrapped in the area and 200 more (so that at

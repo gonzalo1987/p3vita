@@ -115,12 +115,12 @@ float as_float(uint32_t bits) {
 	return f;
 }
 
-// 0x4F3610 (sobre la ciudad): ¿el bit 0x10 de [0x2C8] (asedio)?
+// @fn 0x4F3610 (sobre la ciudad): ¿el bit 0x10 de [0x2C8] (asedio)?
 bool besieged(const TownMemory& t) {
 	return (t.u32(0x2C8) & 0x10) == 0x10;
 }
 
-// 0x4FCBA0 (town_class1 [0x7A4]): ¿la celda (a, b) de la rejilla tiene los
+// @fn 0x4FCBA0 (town_class1 [0x7A4]): ¿la celda (a, b) de la rejilla tiene los
 // bits 0x30? Índice a·alto + b. Las búsquedas de 0x500F50 leen a veces fuera
 // de la rejilla: el juego lee la memoria de al lado; aquí cuenta como 0.
 bool site_cell(const SavedTown& st, uint8_t a, uint8_t b) {
@@ -321,7 +321,8 @@ void fn_500f50(const SaveGame& save, int office, uint8_t& x, uint8_t& y, int32_t
 // trabajadores) y, para el aceite de ballena (una del tipo 5 de la ciudad
 // misma) o los cinco tipos que más valen, busca en cada ciudad una oficina de
 // un comerciante de la IA con más de 40000 y un solar (0x500F50, 0x4F9C80):
-// la primera que lo encuentra encola la operación 0x22 (construir).
+// la primera que lo encuentra encola la operación 0x22 (construir). The accessors it calls, inlined: @fn 0x4F3630
+// (a town's u16 [+0x762]), @fn 0x4F3640 (an object's u16 [+0xC]) and @fn 0x4F3650 (its u8 [+0x10]).
 void fn_4deba0(SaveGame& save) {
 	const GlobalMemory& g = save.globals;
 	Operation op;

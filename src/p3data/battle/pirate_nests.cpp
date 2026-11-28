@@ -182,8 +182,8 @@ void fn_514530_map(SaveGame& save, size_t k) {
 		return;
 	}
 	PirateNest& nest = save.pirate_nests[k];
-	// 0x4F95C0 (the ctor: [+0x4], [+0x8], [+0x68] 0, the anchors 0xFF) and
-	// 0x4F9B40 (the template iso/towns/stadtplatz%.2u.tow by the number; the
+	// @fn 0x4F95C0 (the ctor: [+0x4], [+0x8], [+0x68] 0, the anchors 0xFF) and
+	// @fn 0x4F9B40 (the template iso/towns/stadtplatz%.2u.tow by the number; the
 	// four of the nests, 251..254, are in the game's data: without one the
 	// game makes an empty map, 0x4F99B0).
 	GameMemory<0x6C>& m = nest.map.emplace();

@@ -837,9 +837,9 @@ the oracle lets the call run (`MAIL_CALLS` in `tools/oracle/town_oracle.py`,
 | p3data/town_tick/events_towns.cpp | 0x4E8804 | 0x4E8975 | 0x62 | Dividend | 2 | one merchant | event 0x18 | yes |
 | p3data/town_tick/events_towns.cpp | 0x4E8804 | 0x4E8A49 | 0x28 | Dividend | 2 | one merchant | event 0x18 | yes |
 | p3data/town_tick/events_towns.cpp | 0x4E8804 | 0x4E8AD2 | 0x27 | Dividend | 3 | one merchant | event 0x18 | yes |
-| — event 0x28 | 0x4DDF40 | 0x4DE32B | 0x51 | Captain | 2 | one merchant |  | |
-| — event 0x28 | 0x4DDF40 | 0x4DE394 | 0x50 | Captain | 2 | one merchant |  | |
-| — event 0x28 | 0x4DDF40 | 0x4DE485 | 0x4E | Captain | 2 | one merchant |  | |
+| p3data/town_tick/events_towns.cpp | 0x4DDF40 | 0x4DE32B | 0x51 | Captain | 2 | one merchant | event 0x28 (only dead code makes it) | yes |
+| p3data/town_tick/events_towns.cpp | 0x4DDF40 | 0x4DE394 | 0x50 | Captain | 2 | one merchant | event 0x28 (only dead code makes it) | yes |
+| p3data/town_tick/events_towns.cpp | 0x4DDF40 | 0x4DE485 | 0x4E | Captain | 2 | one merchant | event 0x28 (only dead code makes it); 0x4F too (the same call) | yes |
 | p3data/debug_cheats.cpp | 0x41B0E0 | 0x41B16D | 0x45 | — | 4 | player (0x6DFC14) | the debug window CDebugWnd's «Schatzkarte» (rand; the game never opens it) | yes |
 | p3data/debug_cheats.cpp | 0x41B420 | 0x41B4D3 | 0x21 | Suitor | 2 | player (0x6DFC14) | the debug window CDebugWnd's «Werberbrief» (rand; the game never opens it) | yes |
 | p3data/new_game.cpp | 0x530470 | 0x530625 | 0x0E | Move | 4 | -2 (chronicle) | new game (0x541DC4, 0x5425D1, 0x542B9D) | yes |

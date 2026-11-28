@@ -106,6 +106,7 @@ struct SavedTown {
 		state.taxed = taxed_ware() == ware;
 		return state;
 	}
+	// A record by its number (@fn 0x51F1F0: the town's [+0x75C] + 8 · n while n < [+0x776], else none): records[n].
 	std::vector<BuildingRecord> records;
 };
 
@@ -395,9 +396,13 @@ struct SaveGame {
 	// Cambia lo que paga una ciudad cuando tiene poco almacén (ver sell_price).
 	TradeDifficulty trade_difficulty = TradeDifficulty::Normal;
 	int merchant_count = 0;
+	// A town by its number (@fn 0x4F3660: the world's [+0x68] + 0x9F8 · n): towns[n].
 	std::vector<SavedTown> towns;
 	std::vector<SavedOffice> offices;
+	// A merchant by his number (@fn 0x5303C0: the world's [+0x78] + 0x650 · n): merchants[n]; a
+	// merchant's number from his address (@fn 0x5303E0): the index here.
 	std::vector<SavedMerchant> merchants;
+	// A ship by its number (@fn 0x46CC00: the ships object's [+0x4] + 0x180 · n): ships[n].
 	std::vector<SavedShip> ships;
 	// Listas de barcos que recorre la actualización de cada tick (0x506720),
 	// enlazadas por SavedShip::next_in_list: en puerto y en el mar. Están en el
@@ -418,6 +423,7 @@ struct SaveGame {
 	GlobalMemory globals;  // Mundo, objeto de los barcos, jugador...
 	SettingsMemory settings;  // Ajustes de la partida (*0x6CC3E8).
 	std::vector<CaptainMemory> captains;  // Capitanes y administradores (*0x6DD7A0).
+	// A record by its number (@fn 0x5303B0: the world's [+0x70] + 0x14 · n): world_records[n].
 	std::vector<GameMemory<0x14>> world_records;  // Registros de 0x14 bytes del mundo (*0x6DE510).
 	std::vector<SiegeMemory> sieges;  // Uno por ciudad (*0x6DF270); vacío si no existen.
 	std::vector<SiegeExtras> siege_extras;  // Lo que cuelga de cada uno de sieges (mismo índice).

@@ -193,7 +193,7 @@ struct Chunk {
 	size_t size;
 };
 
-// Cabecera del mundo (0x52FB60) en el objeto del mundo (0x6DE4A0).
+// Cabecera del mundo (@fn 0x52FB60) en el objeto del mundo (0x6DE4A0).
 //
 // Before it, what the world's constructor (0x52F520, one of the static
 // initializers the CRT runs at the game's start) leaves and nothing else
@@ -222,7 +222,7 @@ void load_world_header(Reader r, GlobalMemory& g) {
 	}
 }
 
-// Capitán o administrador (0x4FDEB0), versión 0x82.
+// Capitán o administrador (@fn 0x4FDEB0), versión 0x82.
 void load_captain(Reader& r, CaptainMemory& m) {
 	for (Chunk c : {Chunk{0x0, 2}, {0x2, 1}, {0x3, 1}, {0x4, 4}, {0xC, 2}, {0x8, 1}, {0x9, 1}, {0xA, 1}, {0xB, 1}}) {
 		r.to(m, c.offset, c.size);
@@ -253,7 +253,7 @@ uint16_t take_free_record(SavedTown& town) {
 	return index;
 }
 
-// Lo que hace el juego con los registros al terminar la parte 3 (0x51EC10):
+// Lo que hace el juego con los registros al terminar la parte 3 (@fn 0x51EC10):
 // marca los libres con x = y = 0xFF y, si la ciudad tiene estatua
 // ([0x76C] & 1) y no hay ningún registro del tipo 0x2D en la lista [0x764],
 // añade uno al principio en su sitio ([0x800]).
@@ -277,20 +277,21 @@ void fix_loaded_records(SavedTown& town) {
 	m.u16(0x764) = index;
 }
 
-// Bloque de una ciudad (0x51B520), versión 0x82.
+// Bloque de una ciudad (@fn 0x51B520), versión 0x82.
 void load_town_memory(Reader r, int month, SavedTown& town, GlobalMemory& globals) {
 	TownMemory& m = town.memory;
 	r.skip(1);
-	r.to(m, 0x000, 0x2C0);  // Almacén (0x52DF20).
-	r.to(m, 0x2C0, 0x414);  // Parte 1 (0x527AC0).
+	r.to(m, 0x000, 0x2C0);  // Almacén (@fn 0x52DF20).
+	r.to(m, 0x2C0, 0x414);  // Parte 1 (@fn 0x527AC0).
 	// El lector apunta en las tablas del mundo el id y la plantilla de la ciudad.
 	globals.u8(global::kWorld + 0x18 + m.u8(0x2C0)) = m.u8(0x2C1);
 	globals.u8(global::kWorld + 0x40 + m.u8(0x2C0)) = m.u8(0x2C2);
 	recompute_thresholds(m, month);
 	r.skip(1);
-	r.to(m, 0x82C, 20);  // Parte 2 (0x525E30).
+	r.to(m, 0x82C, 20);  // Parte 2 (@fn 0x525E30).
 	r.skip(1);
-	// Parte 3 (0x51EC10): cabecera, iglesia, registros y town_class1.
+	// Parte 3 (@fn 0x51EC10): cabecera, iglesia, registros y town_class1. The 16 bytes of [0x794] (@fn 0x4FE240: three
+	// u32, a fourth skipped by the versions 0xC..0x30, and four bytes).
 	for (Chunk c : {Chunk{0x776, 2}, {0x760, 2}, {0x762, 2}, {0x764, 2}, {0x76A, 2}, {0x768, 2}, {0x766, 2},
 			 {0x774, 1}, {0x771, 1}, {0x770, 1}, {0x76C, 4}, {0x784, 2}, {0x773, 1}, {0x772, 1}, {0x789, 1},
 			 {0x788, 1}, {0x78A, 1}, {0x78C, 2}, {0x78E, 2}, {0x786, 2}, {0x790, 2}, {0x792, 2}, {0x775, 1},
@@ -298,7 +299,7 @@ void load_town_memory(Reader r, int month, SavedTown& town, GlobalMemory& global
 		r.to(m, c.offset, c.size);
 	}
 	r.skip(size_t(m.u16(0x776)) * 8);  // Registros de edificio: SavedTown::records.
-	m.u32(0x7A4) = 1;  // town_class1 (0x4F9770).
+	m.u32(0x7A4) = 1;  // town_class1 (@fn 0x4F9770).
 	r.to(m, 0x7A8, 4);
 	r.to(m, 0x7AC, 4);
 	r.to(m, 0x7B0, 0x5C);
@@ -307,20 +308,20 @@ void load_town_memory(Reader r, int month, SavedTown& town, GlobalMemory& global
 		cell = r.u8();
 	}
 	r.skip(1);
-	// Parte 4 (0x52A2B0): los 2 bytes de 0x822 no se guardan.
+	// Parte 4 (@fn 0x52A2B0): los 2 bytes de 0x822 no se guardan.
 	for (Chunk c : {Chunk{0x810, 4}, {0x814, 4}, {0x818, 4}, {0x81C, 2}, {0x81E, 2}, {0x820, 2}, {0x824, 4},
 			 {0x828, 4}}) {
 		r.to(m, c.offset, c.size);
 	}
 	r.skip(1);
-	// Parte 5 (0x528870): dinero y sus 11 movimientos ([0x704], [0x730]).
+	// Parte 5 (@fn 0x528870): dinero y sus 11 movimientos ([0x704], [0x730]).
 	for (Chunk c : {Chunk{0x6D4, 0x14}, {0x6E8, 8}, {0x6F0, 4}, {0x6F4, 4}, {0x6F8, 4}, {0x6FC, 4}, {0x700, 4},
 			 {0x704, 0x2C}, {0x730, 0x2C}}) {
 		r.to(m, c.offset, c.size);
 	}
 	r.skip(1);
 	for (size_t k = 0; k < 21; ++k) {
-		r.to(m, 0x840 + 16 * k, 16);  // Instalaciones (0x510070).
+		r.to(m, 0x840 + 16 * k, 16);  // Instalaciones (@fn 0x510070).
 	}
 	r.to(m, 0x9A4, 16);
 	r.to(m, 0x990, 4);
@@ -334,7 +335,7 @@ void load_town_memory(Reader r, int month, SavedTown& town, GlobalMemory& global
 			 {0x9C6, 18}, {0x9D8, 18}}) {
 		r.to(m, c.offset, c.size);
 	}
-	// Nodos (0x50FD40): cada uno se pone el primero de la lista [0x9B4].
+	// Nodos (@fn 0x50FD40): cada uno se pone el primero de la lista [0x9B4].
 	const uint16_t count = r.u16();
 	town.nodes.assign(count, TownNode());
 	for (size_t k = count; k-- > 0;) {
@@ -352,7 +353,7 @@ void load_town_memory(Reader r, int month, SavedTown& town, GlobalMemory& global
 	}
 }
 
-// Oficina (0x4FEFF0), versión 0x82, sobre lo que deja su constructor (0x4FEBD0).
+// Oficina (@fn 0x4FEFF0), versión 0x82, sobre lo que deja su constructor (0x4FEBD0).
 void load_office_memory(Reader r, SavedOffice& office) {
 	OfficeMemory& m = office.memory;
 	for (size_t o : {0x2C4, 0x2C8, 0x2CA, 0x2CC, 0x2CE, 0x2D0, 0x2F2}) {
@@ -367,7 +368,7 @@ void load_office_memory(Reader r, SavedOffice& office) {
 		r.to(m, 0x2CA, 2);
 		return;
 	}
-	r.to(m, 0x000, 0x2C0);  // Almacén (0x52DF20).
+	r.to(m, 0x000, 0x2C0);  // Almacén (@fn 0x52DF20).
 	for (Chunk c : {Chunk{0x2C0, 4}, {0x2C8, 2}, {0x2C6, 1}, {0x2C7, 1}, {0x2CA, 2}, {0x2CC, 2}, {0x2D2, 2},
 			 {0x2D4, 2}, {0x2CE, 2}, {0x2DE, 6}, {0x2D8, 6}, {0x2E4, 4}, {0x2D0, 2}, {0x2D6, 2}, {0x2EC, 2},
 			 {0x2EE, 2}, {0x2F0, 2}, {0x2F2, 2}, {0x2F4, 0x60}, {0x354, 0x60}, {0x3B8, 0x60}, {0x3B4, 4},
@@ -377,7 +378,7 @@ void load_office_memory(Reader r, SavedOffice& office) {
 	}
 }
 
-// Comerciante (0x4F4100 → 0x4F6FA0 → 0x4F6240), versión 0x82. Las diez
+// Comerciante (@fn 0x4F4100 → @fn 0x4F6FA0 → @fn 0x4F6240), versión 0x82. Las diez
 // listas del final ([0x624], punteros) no van a la memoria.
 void load_merchant_memory(Reader r, SavedMerchant& merchant) {
 	MerchantMemory& m = merchant.memory;
@@ -405,7 +406,7 @@ void load_merchant_memory(Reader r, SavedMerchant& merchant) {
 	for (size_t o = 0x480; o <= 0x4D4; o += 4) {
 		r.to(m, o, 4);
 	}
-	// 0x534830 sobre [0x4D8].
+	// @fn 0x534830 sobre [0x4D8].
 	for (Chunk c : {Chunk{0x538, 4}, {0x4D8, 0x30}, {0x508, 0x30}, {0x53C, 4}, {0x540, 4}, {0x544, 2}, {0x546, 1},
 			 {0x547, 1}, {0x608, 4}, {0x548, 0x60}, {0x5A8, 0x60}, {0x60C, 0x14}}) {
 		r.to(m, c.offset, c.size);
@@ -484,7 +485,7 @@ bool parse_town(Reader& r, int month, SavedTown& town, GlobalMemory& globals, st
 	return r.ok() || fail(error, kTruncated + where);
 }
 
-// Objeto de asedio de la ciudad `town` (0x633730, versión 0x82). 0x6339C0
+// Objeto de asedio de la ciudad `town` (@fn 0x633730, versión 0x82). @fn 0x6339C0
 // deja a 0 lo que no se lee. Si lleva ejército, este (0x627880 y 0x627AD0)
 // queda como lo deja el juego tras leerlo (tick::load_siege_army).
 void parse_siege(Reader& r, SaveGame& out, size_t town) {
@@ -510,12 +511,12 @@ void parse_siege(Reader& r, SaveGame& out, size_t town) {
 	if (r.u8() == 0) {
 		return;
 	}
-	// 0x627880 y 0x627F70: todo a 0 salvo [+0x6F] = 0xFF; [+0x5D3] la ciudad.
+	// @fn 0x627880 y @fn 0x627F70: todo a 0 salvo [+0x6F] = 0xFF; [+0x5D3] la ciudad.
 	SiegeArmyMemory& a = extras.army.emplace();
 	a.u8(0x6F) = 0xFF;
 	a.u8(0x5D3) = m.u8(0x4);
 	m.u32(0x8) = 1;
-	// 0x627AD0, versión 0x82.
+	// @fn 0x627AD0, versión 0x82.
 	for (Chunk c : {Chunk{0x4, 4}, {0x0, 4}, {0x57C, 4}, {0x580, 4}, {0x584, 4}, {0x42, 2}, {0x66, 2}, {0x3C, 2},
 			 {0x68, 2}, {0x3A, 2}, {0x6A, 2}, {0x44, 2}, {0x78, 1}, {0x6D, 1}, {0x5D4, 1}, {0x61C, 1}, {0x62C, 1}}) {
 		r.to(a, c.offset, c.size);
@@ -556,7 +557,7 @@ void parse_merchant(Reader& r, SavedMerchant& merchant, std::array<std::vector<u
 	}
 }
 
-// Barco (0x517990 y 0x516520), versión 0x82, en su memoria. Los huecos
+// Barco (@fn 0x517990 y @fn 0x516520), versión 0x82, en su memoria. Los huecos
 // libres solo guardan su estado, el siguiente hueco libre y, desde la versión
 // 0x83, [+0x137]; lo demás es lo que deja el constructor de SavedShip.
 void parse_ship(Reader& r, int version, SavedShip& ship) {
@@ -635,10 +636,10 @@ void set_event_date(GameMemory<0x18>& e, uint32_t tick) {
 	e.u8(0x10) = month;
 }
 
-// Buzón de los avisos a los comerciantes (0x4D6350 sobre el objeto 0x6DD730),
+// Buzón de los avisos a los comerciantes (@fn 0x4D6350 sobre el objeto 0x6DD730),
 // justo tras los barcos: u32 versión, u16 número de avisos [0x6DD736], u16
 // [0x6DD734], u16 [0x6DD738], u16 [0x6DD73A] (desde la versión 2) y los
-// avisos (0x51A9B0): u8 día, u8 mes, u16 año, u8 tipo, u8, u16 siguiente (la
+// avisos (@fn 0x51A9B0): u8 día, u8 mes, u16 año, u8 tipo, u8, u16 siguiente (la
 // lista de cada comerciante empieza en su [+0xA]) y 8 bytes. Los de los tipos
 // 0x29, 0x47, 0x63 y 0x83 llevan detrás [+0xC] bytes y los 0x3C..0x40 y 0x71,
 // 16 bytes y tantos como el primer u32 de esos: el juego los guarda aparte
@@ -677,7 +678,7 @@ void load_mail(Reader r, SaveGame& out) {
 	}
 }
 
-// Cola de eventos con fecha (0x4D81E0 sobre el objeto 0x6DD73C), versión
+// Cola de eventos con fecha (@fn 0x4D81E0 sobre el objeto 0x6DD73C), versión
 // 0x82: u16 cabeza [0x6DD744], u16 [0x6DD746], u16 número de registros
 // [0x6DD748] y los registros de 0x18 bytes (u32 tick, u16 siguiente, u16 tipo,
 // enlazados en orden de tick desde la cabeza; un índice ≥ número termina).
@@ -713,7 +714,7 @@ void load_events(Reader r, SaveGame& out) {
 			e.u32(8) = 0;
 			e.u32(0xC) = script.variables.empty() ? 0 : 1;
 		} else if (e.u16(6) == 0x34 && e.u8(0x15) >= 7 && e.u32(8) != 0) {
-			// The pirate hunt's notices (0x4F3A40 on a new node, 0x4D83A8): u8 the kind, u8 the merchant, the name
+			// The pirate hunt's notices (@fn 0x4F3A40 on a new node, 0x4D83A8): u8 the kind, u8 the merchant, the name
 			// from the third byte twice (b2 · 0x101) and the fourth skipped, a node more while the next byte is 0x7F.
 			// GAME BUG (looks like one): the writer 0x4F39E0 puts the sign of the name's low byte and that byte there
 			// (savegame_write.cpp), so a name comes back 0 or 0xFFFF. Fixed: the two bytes a big-endian u16, the
@@ -760,7 +761,25 @@ void load_events(Reader r, SaveGame& out) {
 	}
 }
 
-// Lo que sigue a las ciudades dentro del mundo (0x52FB60).
+// @fn 0x5348B0 (on 0x6DF278, right after the world 0x52FB60 at 0x54A0EF): every merchant of a guild ([+0x468] not 0)
+// adds his expeditions' finds ([+0x4D8]: 12 words, 12 more at [+0x508] and the word [+0x538]) to the guild members'
+// finds 0x6DF278, by an or.
+void fn_5348b0(SaveGame& out) {
+	constexpr uint32_t kMembersFinds = 0x6DF278;
+	for (uint32_t i = 0; i < out.globals.u16(global::kWorldMerchantCount) && i < out.merchants.size(); ++i) {
+		const MerchantMemory& m = out.merchants[i].memory;
+		if (m.u32(0x468) == 0) {
+			continue;
+		}
+		out.globals.u32(kMembersFinds + 0x60) |= m.u32(0x4D8 + 0x60);
+		for (uint32_t k = 0; k < 12; ++k) {
+			out.globals.u32(kMembersFinds + 4 * k) |= m.u32(0x4D8 + 4 * k);
+			out.globals.u32(kMembersFinds + 0x30 + 4 * k) |= m.u32(0x4D8 + 0x30 + 4 * k);
+		}
+	}
+}
+
+// Lo que sigue a las ciudades dentro del mundo (@fn 0x52FB60).
 bool parse_world_tail(Reader& r, size_t town_count, uint16_t record_count, uint16_t office_count,
 	SaveGame& out, std::string* error) {
 	out.town_travel.resize(town_count * town_count);  // [+0x6C] del mundo
@@ -781,7 +800,7 @@ bool parse_world_tail(Reader& r, size_t town_count, uint16_t record_count, uint1
 		m.u8(0x4) = uint8_t(i);
 		parse_siege(r, out, i);
 	}
-	out.world_records.resize(record_count);  // 0x4D32F0
+	out.world_records.resize(record_count);  // @fn 0x4D32F0
 	for (GameMemory<0x14>& record : out.world_records) {
 		r.to(record, 0, 0x14);
 	}
@@ -796,7 +815,7 @@ bool parse_world_tail(Reader& r, size_t town_count, uint16_t record_count, uint1
 		parse_merchant(r, out.merchants[i], out.opaque.merchant_lists[i]);
 	}
 
-	// 0x5351D0: el objeto 0x6DE588 (0xA00 bytes y los comerciantes de sus 8
+	// @fn 0x5351D0: el objeto 0x6DE588 (0xA00 bytes y los comerciantes de sus 8
 	// huecos) y un registro de 40 bytes por hueco usado.
 	for (uint32_t a = 0x6DE588; a < 0x6DE588 + 0xA08; ++a) {
 		out.globals.u8(a) = r.u8();
@@ -809,7 +828,8 @@ bool parse_world_tail(Reader& r, size_t town_count, uint16_t record_count, uint1
 			}
 		}
 	}
-	// 0x52BBE0: los 15 objetos de 0x2C bytes del mundo en [+0xB10] (0x6DEFB0;
+	// @fn 0x52BBE0: los 15 objetos de 0x2C bytes del mundo en [+0xB10] (0x6DEFB0; each record of its list taken from
+	// the free ones, @fn 0x52DE00: the vector here;
 	// su tick es 0x52D7D0): 8 bytes, u32 [+0x8], 8 bytes en [+0xC] y en
 	// [+0x14] y u16 [+0x1C] con el número de registros de 16 bytes de su
 	// lista del montón ([+0x24], SaveGame::world_object_lists; vacías en las
@@ -828,9 +848,10 @@ bool parse_world_tail(Reader& r, size_t town_count, uint16_t record_count, uint1
 			r.to(record, 0, 0x10);
 		}
 	}
-	// @fn 0x533DA0: the offers between merchants, the list of [+0xE4] = *0x6DE584 (SaveGame::offers; 0x5301C4 reads
-	// it after a byte that isn't 0): each node [+0x4], [+0x8], the four bytes [+0xC..+0xF], [+0x10], a u16 length
-	// of bytes skipped after it, and a byte: another node follows if it isn't 0. The pointer to the next, [+0x0], 0.
+	// @fn 0x533890: the offers' list made empty (its head 0). @fn 0x533DA0: the offers between merchants, the list of
+	// [+0xE4] = *0x6DE584 (SaveGame::offers; 0x5301C4 reads it after a byte that isn't 0): each node [+0x4], [+0x8],
+	// the four bytes [+0xC..+0xF], [+0x10], a u16 length of bytes skipped after it, and a byte: another node follows if
+	// it isn't 0. The pointer to the next, [+0x0], 0.
 	out.offers.clear();
 	if (r.u8() != 0) {
 		for (bool more = true; more && r.ok();) {
@@ -867,7 +888,7 @@ bool parse_ships(Reader& r, SaveGame& out, std::string* error) {
 	for (SavedShip& ship : out.ships) {
 		parse_ship(r, version, ship);
 	}
-	// Los convoyes (0x5014E0): en esta versión, sus 0x3A primeros bytes tal
+	// Los convoyes (@fn 0x5014E0): en esta versión, sus 0x3A primeros bytes tal
 	// como van en memoria.
 	out.convoys.resize(header[10]);
 	for (GameMemory<0x3C>& convoy : out.convoys) {
@@ -881,9 +902,9 @@ bool parse_ships(Reader& r, SaveGame& out, std::string* error) {
 		out.globals.u16(global::kShips + 0x2A + 12 * k) = 0;
 	}
 	// Los 5 piratas de [+0xC] (0x5044F5: desde la versión 0x63, cada uno tras
-	// un byte que dice si existe), como los lee 0x5138B0 con la versión 0x7F
+	// un byte que dice si existe), como los lee @fn 0x5138B0 con la versión 0x7F
 	// o más. Los formatos anteriores (los [+0xF8] primeros, sin ese byte;
-	// 0x513A40) no se leen. En los globales, el puntero [0x6DD7AC + 4·i] queda
+	// @skip 0x513A40) no se leen. En los globales, el puntero [0x6DD7AC + 4·i] queda
 	// a 1 si existe (en el juego, el objeto del montón) y a 0 si no: la cola de
 	// eventos lo mira.
 	constexpr uint32_t kPirates = global::kShips + 0xC;
@@ -910,7 +931,7 @@ bool parse_ships(Reader& r, SaveGame& out, std::string* error) {
 		p.u8(0x15) = r.u8() != 0 ? 1 : 0;
 		p.u16(0x16) = r.u16();
 		if (r.u8() != 0) {
-			// El objeto de 0x6C bytes de [+0x0] (0x4F9770, versión 0x7D o más):
+			// El objeto de 0x6C bytes de [+0x0] (@fn 0x4F9770, versión 0x7D o más):
 			// u32 ancho, u32 alto, 0x5C bytes y ancho × alto bytes.
 			p.u32(0x0) = 1;
 			const size_t map_start = r.position();
@@ -932,7 +953,7 @@ bool parse_ships(Reader& r, SaveGame& out, std::string* error) {
 	return r.ok() || fail(error, std::string(kTruncated) + " (barcos)");
 }
 
-// Nombres de las ciudades y nombres escritos por los jugadores (0x511E30). Es
+// Nombres de las ciudades y nombres escritos por los jugadores (@fn 0x511E30). Es
 // la última sección del fichero, entre los dos últimos separadores, así que se
 // busca desde el final sin leer las secciones que van antes.
 void parse_names(const uint8_t* data, size_t size, SaveGame& out) {
@@ -997,6 +1018,9 @@ void parse_names(const uint8_t* data, size_t size, SaveGame& out) {
 
 }  // namespace
 
+// @fn 0x549F40: the load of a saved game (its sections in the order of the file: the world 0x52FB60, the
+// members' finds 0x5348B0, the ships 0x504230, the mailbox 0x4D6350, the trade routes 0x4D4BC0, the events 0x4D81E0,
+// the battles 0x611AE0, the names 0x511E30), by structures; load_game_scripts finishes it (savegame_load.hpp).
 bool parse_savegame(const uint8_t* data, size_t size, SaveGame& out, std::string* error) {
 	Reader r(data, size);
 	const uint32_t tag = r.u32();
@@ -1073,6 +1097,7 @@ bool parse_savegame(const uint8_t* data, size_t size, SaveGame& out, std::string
 	if (!parse_world_tail(r, town_count, record_count, office_count, out, error)) {
 		return false;
 	}
+	fn_5348b0(out);
 	if (r.u32() != kMagic) {
 		return fail(error, "falta el separador antes de los barcos");
 	}
@@ -1135,7 +1160,7 @@ bool parse_savegame(const uint8_t* data, size_t size, SaveGame& out, std::string
 				// The battles (0x611AE0), kept as they are for write_savegame.
 				out.opaque.battles.assign(data + pos + 4, data + next_separator);
 			} else if (separators == 5) {
-				// 0x4D4BC0 on 0x6DD728, the automatic trade routes: u16 [+0x0],
+				// @fn 0x4D4BC0 on 0x6DD728, the automatic trade routes: u16 [+0x0],
 				// u16 [+0x2] and that many records of 0xDC bytes (the stops,
 				// trade_routes.hpp).
 				Reader section(data, size);
@@ -1530,7 +1555,7 @@ std::string merchant_name(const SaveGame& save, const NameLists& names, int merc
 
 namespace {
 
-// 0x512A60 and 0x512AE0 on one list: the game's names (count of them), then
+// @fn 0x512A60 and @fn 0x512AE0 on one list: the game's names (count of them), then
 // the 20 written by the players (its offsets table has count + 20 entries),
 // and past them the start of its buffer, the list's first name.
 std::string game_name(const std::vector<std::string>& names, uint32_t count, const std::vector<std::string>& custom,

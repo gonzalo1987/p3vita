@@ -99,7 +99,7 @@ ShipMemory& ship_of(SaveGame& save, uint32_t i) {
 	return save.ships[i].memory;
 }
 
-// 0x530400: la oficina `index`, o -1 si no hay tantas.
+// @fn 0x530400: la oficina `index`, o -1 si no hay tantas.
 int office_at(const SaveGame& save, uint32_t index) {
 	return index < save.globals.u16(kOfficeCount) ? int(index) : -1;
 }
@@ -1185,8 +1185,8 @@ uint32_t fn_4dfc94(SaveGame& save, uint16_t event) {
 
 // --- Evento 0x0D: lo diario (estación, hielo, tormentas) ---
 
-// Generador de números del juego para el hielo (0x46C320 crea, 0x46C340
-// siembra, 0x46C380 da el siguiente módulo n). Va en la pila: no es rand().
+// Generador de números del juego para el hielo (@fn 0x46C320 crea, @fn 0x46C340
+// siembra, @fn 0x46C380 da el siguiente módulo n; @fn 0x46C330 lo destruye: nada). Va en la pila: no es rand().
 struct GameRandom {
 	uint32_t seed = 0x499602D2;
 	uint32_t next(uint32_t n) {
@@ -1293,7 +1293,7 @@ void fn_4f3354(SaveGame& save) {
 // nivel (hielo / 512 + 2; con más de 5, bit 7: puerto helado), [0x9BC]
 // nivel con el que se cierra, [0x9C0] ticks que quedan cerrado ([0x9C4] & 4).
 // Con el puerto helado, a veces la ciudad se queda sin entrar ni salir
-// ([0x2C8] |= 0x4000000) hasta un evento 0x35. No se traduce el mensaje.
+// ([0x2C8] |= 0x4000000) hasta un evento 0x35, with its news line.
 void fn_4e45c4(SaveGame& save) {
 	GlobalMemory& g = save.globals;
 	GameRandom r;
@@ -1387,6 +1387,11 @@ void fn_4e45c4(SaveGame& save) {
 		save.events[e].u16(6) = 0x35;
 		save.events[e].u32(8) = i;
 		g.u32(kEventBusy) = 1;
+		// The game screen's news line «The port of X is frozen.» (*0x6B05B8 with the town's name, 0x4E492C: 0x42B4C0
+		// on *0x6CBB40), whoever the player: the viewer's ticker.
+		if (save.player >= 0) {
+			send_ticker_text(save, uint32_t(save.player), 0x6B05B8, uint16_t(i));
+		}
 	}
 }
 

@@ -1,6 +1,6 @@
-// The missions' list and their start (docs/formats/missions.md): the object *0x6DD8B4 (0x511000) and what fills it,
+// The missions' list and their start (docs/formats/missions.md): the object *0x6DD8B4 (@fn 0x511000) and what fills it,
 // 0x511270, 0x5110E0, 0x5116F0, 0x511690, 0x4F37E0; the operation 0xC0 (0x543810). The scripts themselves run in
-// mission_script.cpp (0x4ECF64).
+// mission_script.cpp (0x4ECF64). The object's destructor (@skip 0x5118A0: its list freed) is heap memory only.
 
 #include "p3data/missions.hpp"
 
@@ -38,7 +38,12 @@ std::string trim(const std::string& s) {
 	return s.substr(a, b - a);
 }
 
-// The game's ini reader (0x4BE060 on 0x6DD524): the key's value, or "" (the defaults 0x6DD8B8..0x6DD8BA are empty).
+// The game's ini reader (@fn 0x4BE060 on 0x6DD524): the key's value, or "" (the defaults 0x6DD8B8..0x6DD8BA are empty).
+// The game's ini parser below it, skipped (p3vita reads the ini files its own way): @skip 0x4BE1E0, @skip 0x4BE680,
+// @skip 0x4BF3A0, @skip 0x4BF4C0, @skip 0x4BF6C0, @skip 0x4BF720, @skip 0x4BF780, @skip 0x4BF7F0, @skip 0x4BF810,
+// @skip 0x4BF8E0, @skip 0x4BF940, @skip 0x4BFBA0, @skip 0x4BFBC0, @skip 0x4BFC60, @skip 0x4C00A0, @skip 0x4C0310,
+// @skip 0x4C0390, @skip 0x4C03F0, @skip 0x4C0450, @skip 0x4C0470, @skip 0x4C0520, @skip 0x4C0640, @skip 0x4C0780,
+// @skip 0x4C08C0, @skip 0x4C0910, @skip 0x464410, @skip 0x464530, @skip 0x4BC970.
 std::string ini_value(const SaveGame& save, const std::string& section, const std::string& key) {
 	auto s = save.missions.ini.find(lower(section));
 	if (s == save.missions.ini.end()) {
@@ -248,7 +253,9 @@ void fn_5110e0(SaveGame& save, const std::string& name, bool start) {
 }
 
 bool fn_5116f0(SaveGame& save, uint16_t number, size_t index) {
-	// Without its name (0x4BE060 gives 0), not in the archive (0x402760 fails), or empty (0x402860 gives 0): false.
+	// Without its name (0x4BE060 gives 0), not in the archive (@fn 0x402760 fails), or empty (@fn 0x402860 gives 0):
+	// false. (The game's archive file object around them, @skip 0x402740, @skip 0x402750, @skip 0x402780,
+	// @skip 0x4027A0: its constructor, destructor and buffer; CprArchive here.)
 	const MissionProgram program = mission_file(save, number);
 	if (!program || program->empty()) {
 		return false;

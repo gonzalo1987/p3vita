@@ -53,7 +53,7 @@ int32_t ftol(double v) {
 	return int32_t(v);
 }
 
-// Recorta la esquina B entre A y C (0x446F20), con las cuentas en float y
+// Recorta la esquina B entre A y C (@fn 0x446F20), con las cuentas en float y
 // double y las comparaciones de la FPU x87 del juego. Añade a la ruta A (si
 // `first`: el quinto argumento del juego a 0) y B si la esquina es recta, o
 // los dos puntos del recorte si no.
@@ -225,7 +225,7 @@ bool NavData::line_of_sight(MapPoint a, MapPoint b) const {
 	return true;
 }
 
-// 0x448450: la celda si es agua y, si no, el agua más cercana buscando en
+// @fn 0x448450: la celda si es agua y, si no, el agua más cercana buscando en
 // anillos cuadrados de radio creciente.
 bool NavData::find_water(MapPoint& cell, int radius) const {
 	const int x = cell.x, y = cell.y;
@@ -261,7 +261,7 @@ bool NavData::find_water(MapPoint& cell, int radius) const {
 }
 
 // Puntos de navegación visibles desde una celda, con su distancia en 16.16
-// redondeada, ordenados como los deja el juego (0x444800).
+// redondeada, ordenados como los deja el juego (@fn 0x444800).
 std::vector<NavData::Candidate> NavData::visible_points(MapPoint cell) const {
 	std::vector<Candidate> list;
 	for (size_t k = 0; k < points_.size(); ++k) {

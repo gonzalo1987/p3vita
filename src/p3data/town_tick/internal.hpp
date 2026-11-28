@@ -104,8 +104,8 @@ int32_t fn_52aad0(const SaveGame& save, int town, int ship, uint32_t flag);
 // rand() de MSVC (0x639C03): 0..0x7FFF.
 uint32_t game_rand(SaveGame& save);
 
-// Encola una operación para el juego (0x54AA70): se
-// guarda en SaveGame::queued_operations (sus 0x14 bytes, los que copia 0x543F10).
+// Encola una operación para el juego (@fn 0x54AA70; @skip 0x543DA0, a new block of 52 slots emptied: the vector): se
+// guarda en SaveGame::queued_operations (sus 0x14 bytes, los que copia @fn 0x543F10).
 void enqueue_operation(SaveGame& save, const uint8_t* operation, size_t size);
 
 // __ftol (0x639C28): de la FPU a entero truncando hacia cero.
@@ -408,6 +408,8 @@ int32_t holdable_units(const SaveGame& save, uint32_t a, uint32_t town, uint16_t
 }  // namespace offers_detail
 void fn_53d5c0(SaveGame& save, const uint8_t* operation);
 void fn_53d990(SaveGame& save, const uint8_t* operation);
+void fn_53d6d0(SaveGame& save, const uint8_t* operation);  // 0x5C (queued by no code)
+void fn_535eca(SaveGame& save, const uint8_t* operation);  // 0x3C (queued by no code)
 void fn_536331(SaveGame& save, const uint8_t* operation);
 void fn_53639b(SaveGame& save, const uint8_t* operation);
 void fn_53644b(SaveGame& save, const uint8_t* operation);
@@ -551,11 +553,11 @@ void fn_4f8ca0(SaveGame& save, uint32_t merchant, uint32_t town);
 // A pirate hunt's notices (the event 0x34's [+0x8], SaveGame::hunt_notices).
 // The kinds, as the constants 0x672854..0x672857 give them:
 constexpr uint8_t kHuntSunk = 0, kHuntSeized = 1, kHuntStorm = 2, kHuntTaken = 3;
-// 0x4F3980 and 0x4F3AD0 (merchant, kind, name, the list's head) at the head of
+// @fn 0x4F3980 and @fn 0x4F3AD0 (merchant, kind, name, the list's head) at the head of
 // the list of `event`: a ship of the fleet sunk, seized or sunk in a storm,
 // or a ship taken by a merchant's crew (its owner the taker).
 void add_hunt_notice(SaveGame& save, uint16_t event, uint8_t kind, uint8_t merchant, uint16_t name);
-// 0x4F39A0 and the operator delete of the head: the list freed, [+0x8] 0.
+// @fn 0x4F39A0 and the operator delete of the head: the list freed, [+0x8] 0.
 void free_hunt_notices(SaveGame& save, uint16_t event);
 }  // namespace diet_detail
 namespace sieges_detail {
@@ -644,8 +646,17 @@ void fn_5193f0(SaveGame& save, int ship);
 void fn_5196b0(SaveGame& save, int ship);
 void fn_519920(SaveGame& save, int ship, uint32_t town);
 void fn_51a070(SaveGame& save, int ship, int town);  // ecx = el barco, arg = [0x124] (armas) de la ciudad.
+// A town's captains in its tavern ([+0x82E], next [+0x0]), also the event 0x29 (events_towns.cpp): 0x526AA0 takes
+// one out (ship_trade.cpp), 0x526B00 puts one at the head (ship_operations.cpp), 0x5098B0 frees one (events_rare.cpp).
+namespace ship_operations_detail {
+void fn_526b00(SaveGame& save, int town, uint16_t& field);
+}  // namespace ship_operations_detail
+namespace events_rare_detail {
+void fn_5098b0(SaveGame& save, uint16_t& captain);
+}  // namespace events_rare_detail
 // ship_trade.cpp: lo que usa también 0x518FF0.
 namespace ship_trade_detail {
+bool fn_526aa0(SaveGame& save, int town, uint32_t captain);
 uint8_t fn_531b70(const SaveGame& save, uint32_t a, uint32_t b);  // Tiempo de viaje entre dos ciudades.
 int32_t fn_516ab0(const SaveGame& save, int ship, uint32_t town);  // Días de viaje del barco hasta la ciudad.
 // Cantidad que conviene llevar de `from` a `to` y margen (`factor`).

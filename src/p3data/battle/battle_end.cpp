@@ -550,7 +550,8 @@ void Sailing::fn_60d299(size_t b, bool sailors) {
 	g.set<uint16_t>(b, 0x15C, u8(0xAC8) != 0 ? 1 : 0xFA);
 }
 
-// 0x611740 (method +0x4 of a sea battle; free): its destructor 0x603BC0.
+// 0x611740 (method +0x4 of a sea battle; free): its destructor @fn 0x603BC0. (With the scene's destructor inside it,
+// @fn 0x618F80: its ships freed; the scene's only method, @fn 0x61A0F0, does nothing.)
 // Its slot in the battles object cleared (and the count [+0x404] down to
 // the last used); the [+0x3FD] of a battle on screen; back to the normal
 // time with a human side (0x612D20). When it ended ([+0x5C], [+0x15C] 0): a

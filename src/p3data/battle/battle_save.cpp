@@ -1,7 +1,7 @@
 // The battles in the savegame (piece 5 of docs/cloud/battles.md;
 // docs/cloud/battles-2.md §5): read as the game's 0x611AE0 (with method +0x10
 // of a sea battle, 0x604600, and of a scene's ship, 0x61A880 → 0x6263D0) and
-// written as 0x611950 (method +0xC, 0x604220; 0x61A790 → 0x626310).
+// written as 0x611950 (method +0xC, 0x604220; 0x61A790 → @fn 0x626310).
 
 #include <cstring>
 #include <utility>
@@ -74,7 +74,7 @@ constexpr std::pair<size_t, size_t> kBattleFields[] = {{0x558, 1}, {0x658, 2}, {
 }  // namespace
 
 // 0x611AE0 (on the battles object; the save's section, its version) with
-// 0x604600 and 0x61A880: SaveGame::opaque::battles into SaveGame::battles,
+// 0x604600 and @fn 0x61A880: SaveGame::opaque::battles into SaveGame::battles,
 // after the rest of the load (in 0x549F40 it comes after the events; nothing
 // read in between uses it). Each battle (u8 how many; each one a u8 kind: 0
 // a sea battle, else a town battle) gets the slot of its order: a new sea
@@ -93,7 +93,7 @@ constexpr std::pair<size_t, size_t> kBattleFields[] = {{0x558, 1}, {0x658, 2}, {
 // *0x6DCCF8 (0 in the emulator), [+0x408] 0, [+0x3FE] 1.
 //
 // The saved cannon balls (only with a human side; the battles' piece 7) are
-// read as the game (0x602A90, 0x602EF0). Saves older than version 0x5C are
+// read as the game (0x602A90, @fn 0x602EF0). Saves older than version 0x5C are
 // not (p3vita reads from 0x82).
 void Sailing::load_battles() {
 	std::vector<uint8_t>& bytes = save_.opaque.battles;
@@ -274,7 +274,7 @@ bool Sailing::fn_604600(size_t s, In& in) {
 				g.set<uint8_t>(e, 0x127, 0);
 			}
 			g.set_ptr(size_t(g.ptr(s, 0x4)), 4 * size_t(k), int(e));
-			// 0x61A880 and 0x6263D0.
+			// 0x61A880 and @fn 0x6263D0.
 			g.set<uint32_t>(e, 0x12C, BattleGraph::pointer(s));
 			for (const auto& [at, size] : kShipFields) {
 				const uint32_t v = in.get(size);
@@ -358,7 +358,9 @@ void battles_before_write(BattleGraph& g) {
 	}
 }
 
-// 0x611950 (on the battles object) with 0x604220 and 0x61A790: the section
+// The sizes the game asks before writing (@fn 0x604140 a sea battle's, method +0x8; @fn 0x5FBE90 a town battle's;
+// @fn 0x61A780 a scene ship's; @fn 0x626300 its [+0x4]'s; @fn 0x602E10 a cannon ball's): the bytes' length here.
+// @fn 0x611950 (on the battles object) with @fn 0x604220 and @fn 0x61A790: the section
 // of the save from SaveGame::battles. Its sea battles in slot order (u8
 // how many, u8 kind 0 and each record: the fields of load_battles, the
 // sides, the cannon balls' bits, next and previous, the islets and rocks,
@@ -380,7 +382,7 @@ std::vector<uint8_t> battle_bytes(const BattleGraph& g) {
 			continue;
 		}
 		// Method +0x28: 0 for a sea battle, 1 for a town battle, whose record
-		// (method +0xC, 0x5FBEA0) starts with its town and, for each of the 4
+		// (method +0xC, @fn 0x5FBEA0) starts with its town and, for each of the 4
 		// towers, its strength [+0x1EC4] and [+0x1EAE], [+0x1EB2], [+0x1EBE].
 		// (With its countdown [+0x2F18] running the game first sets [+0x5E] 1:
 		// battles_before_write, called before.)
@@ -443,7 +445,7 @@ std::vector<uint8_t> battle_bytes(const BattleGraph& g) {
 				}
 			}
 		}
-		// The cannon balls (0x6045A9..0x6045ED: 0x602E20 for each bit of
+		// The cannon balls (0x6045A9..0x6045ED: @fn 0x602E20 for each bit of
 		// [+0x664]): [+0x0] .. [+0xA] (u16), [+0xC], [+0x10], [+0x14], [+0x18]
 		// (u8), [+0x1C], [+0x24] (u16).
 		const int balls = g.ptr(b, 0x668);

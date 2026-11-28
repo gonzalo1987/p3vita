@@ -150,7 +150,8 @@ struct Composer {
 		}
 		return first(m->u8(0x1A) ? (m->u8(0x1C) & 0x7Fu) : (m->u8(0x1C) | 0x80u));
 	}
-	std::string merchant_family(const MerchantMemory* m) const { return m ? family(m->u8(0x1D)) : std::string(); }  // 0x4F6450
+	// @fn 0x4F6450: a merchant's family name.
+	std::string merchant_family(const MerchantMemory* m) const { return m ? family(m->u8(0x1D)) : std::string(); }
 	// The auctions' letters' start (0x2C..0x2E): «\cAuction in », the local
 	// player's title by its sex ([+0x1A] & 1) and its names ([+0x1C] as it is).
 	void auction_header() {

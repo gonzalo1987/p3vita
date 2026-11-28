@@ -144,7 +144,7 @@ bool Sailing::fn_6212fb(size_t e, size_t f, bool flag) const {
 	const uint8_t eside = g.get<uint8_t>(e, 0x13D);
 	const uint8_t fside = g.get<uint8_t>(f, 0x13D);
 	const uint8_t fteam = g.get<uint8_t>(b, 0x559 + size_t(fside));
-	// Method +0x28 of the battle: 0x611730 (0) for a sea battle, 0x602980 (1) for a town battle.
+	// Method +0x28 of the battle: @fn 0x611730 (0) for a sea battle, @fn 0x602980 (1) for a town battle.
 	const bool running = g.get<uint32_t>(b, 0) == kTownBattleVtable;
 	if (flag) {
 		if (fteam == 0 || running || g.get<uint16_t>(b, 0x35A + 2 * size_t(fside)) == 0xFF) {

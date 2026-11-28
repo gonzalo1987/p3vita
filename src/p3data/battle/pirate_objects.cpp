@@ -253,7 +253,7 @@ void Sailing::fn_514000(size_t k) {
 	int32_t with_captain = 0;
 	for (uint32_t i = p.u16(0xC); i < count; i = save_.ships[i].memory.u16(0x4)) {
 		ShipMemory& s = save_.ships[i].memory;
-		s.u8(0x158) = uint8_t(k);  // 0x51A4C0
+		s.u8(0x158) = uint8_t(k);  // @fn 0x51A4C0
 		if (s.u8(0x15D) >= merchants) {
 			++away;
 		}
@@ -520,7 +520,7 @@ void Sailing::fn_514d40(size_t k, uint16_t most, uint16_t strength_arg) {
 	c.u8(0x1E) = 0;
 	c.u8(0x1F) = 0xFF;
 	tick::ship_ai_detail::fn_501be0(save_, convoy);
-	// 0x50AAE0: into the list of convoys; a guide (0x5017F0) if it has none,
+	// @fn 0x50AAE0: into the list of convoys; a guide (0x5017F0) if it has none,
 	// and the guide into the list by x.
 	save_.convoys[convoy].u16(0x8) = g.u16(kConvoyHead);
 	g.u16(kConvoyHead) = convoy;

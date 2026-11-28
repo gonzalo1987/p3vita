@@ -68,6 +68,19 @@ void fn_5434e0(SaveGame& save, const uint8_t* operation);
 // (0x542560) with his office and four ships, the travel times (0x531BA0) and
 // the road between Hamburg and Lübeck (0x533510).
 void fn_542860(SaveGame& save, const uint8_t* operation);
+// 0xB2 (0x536E5F → 0x542980; queued by no code: the new game's window doesn't use it): the merchant of the town
+// [+0x4] (u16) when it has no office yet ([+0x784] past the offices), as 0xB1 makes each town's (0x542560), the
+// family names of every merchant taken; its running seeds the operation's own u32 [+0xC] and [+0x10] (0x542560
+// reads them as words too while it changes them).
+void fn_542980(SaveGame& save, const uint8_t* operation);
+// 0xAE (0x536E2B → 0x5424D0; queued by no code): a new node (0x50FCA0) at the head of the list [0x9B4] of the town
+// [+0x4] (its u32): [+0x10] the operation's byte [+0x8], [+0x11] its byte [+0x4], [+0xC] and [+0xE] its u16 [+0xC]
+// (at most 0x400; 0x50FE00), the rest 0. A town past the towns: the game writes past them; nothing here.
+void fn_5424d0(SaveGame& save, const uint8_t* operation);
+// 0xB6 (0x536EBE, in the executor; queued by no code): the merchant [+0x4]'s names back to a slot of the players'
+// names, the slot his own number, their strings emptied (0x512BA0, a man's when his [+0x1A] isn't 0), unless he is
+// past the merchants or has the bit 4 of [+0x8].
+void fn_536ebe(SaveGame& save, const uint8_t* operation);
 // 0xAC (0x536DF2 → 0x542420): [0x6DD89A..0x6DD89F] by the operation's [+0x8],
 // the travel times again (0x531BA0), the mailbox emptied (0x4D64B0) and the
 // game's goal, an event 0x0E a day later with the game's kind and goal.

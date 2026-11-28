@@ -47,7 +47,7 @@ void set_ship_name(ShipMemory& m, const std::string& name) {
 	std::memcpy(m.bytes.data() + 0x160, name.c_str(), n);
 }
 
-// 0x5131B0 (on the names object): the ship's name index [+0x15E] and name.
+// @fn 0x5131B0 (on the names object): the ship's name index [+0x15E] and name.
 // With a version (its low byte not 0, as in every save p3vita reads), an
 // index of the game's names takes its name; one of the tutorial ships of the
 // original game, if the name is its own, the index of that name; any other
@@ -113,7 +113,7 @@ void register_ship_name(const SaveGame& save, ShipMemory& m, std::vector<std::st
 	set_ship_name(m, kTypeName[type]);
 }
 
-// 0x4D60B0 (on 0x6DD728): the trade routes neither in the free list nor
+// @fn 0x4D60B0 (on 0x6DD728): the trade routes neither in the free list nor
 // used by a ship ([+0x132] of each, and the chain of its next routes [+0x0]
 // until it comes back to the first) go to the free list.
 void check_trade_routes(SaveGame& save) {

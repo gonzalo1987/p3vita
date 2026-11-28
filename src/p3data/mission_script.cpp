@@ -396,7 +396,7 @@ Step step(Run& r, uint8_t op) {
 		r.var(1) = m;
 		return Step::Next;
 	}
-	case 0x05:  // 0x4EEC39: v ← now (0x4F3860 on the world: [0x6DE4B4]).
+	case 0x05:  // 0x4EEC39: v ← now (@fn 0x4F3860 on the world: [0x6DE4B4]).
 		r.var(1) = r.save.globals.u32(global::kWorldTick);
 		return Step::Next;
 	case 0x06:  // 0x4EECE2: b ← now + a days (a · 256 ticks).
@@ -409,7 +409,7 @@ Step step(Run& r, uint8_t op) {
 	}
 	case 0x09: {
 		// 0x4EEDFD: b ← a number below a of the game's own: now, plus the ship of the ships' object's [+0xEA]
-		// (0x4F38A0) [+0x1C] and [+0x20] when it is below the ships' count, plus the event list's [+0x8]; its
+		// (@fn 0x4F38A0) [+0x1C] and [+0x20] when it is below the ships' count, plus the event list's [+0x8]; its
 		// remainder by a (signed). (a 0: the game divides by 0.)
 		SaveGame& s = r.save;
 		uint32_t n = s.globals.u32(global::kWorldTick);
@@ -584,7 +584,7 @@ Step step(Run& r, uint8_t op) {
 		}
 		return Step::Next;
 	}
-	case 0x15: {  // 0x4EF260: b ← the merchant a's rank in his home town (0x4F3760: [+0x39C + [+0x19]]).
+	case 0x15: {  // 0x4EF260: b ← the merchant a's rank in his home town (@fn 0x4F3760: [+0x39C + [+0x19]]).
 		const uint32_t m = r.var(1);
 		r.var(2) = m < r.save.merchants.size()
 			? r.save.merchants[m].memory.u8(0x39C + r.save.merchants[m].memory.u8(0x19))
@@ -592,8 +592,8 @@ Step step(Run& r, uint8_t op) {
 		return Step::Next;
 	}
 	case 0x20: {
-		// 0x4EF485: v ← the next ship name's number (0x50DF00 on the ships' object, as 0x509A50 names a ship: [+0xEE]
-		// + [+0xF0] modulo 307 into [+0xEE] until below the names' count, 0x6DDB78).
+		// 0x4EF485: v ← the next ship name's number (@fn 0x50DF00 on the ships' object, as 0x509A50 names a ship:
+		// [+0xEE] + [+0xF0] modulo 307 into [+0xEE] until below the names' count, 0x6DDB78).
 		GlobalMemory& g = r.save.globals;
 		const uint16_t names = g.u16(0x6DDB78);
 		uint16_t name = g.u16(global::kShips + 0xEE);
@@ -640,7 +640,7 @@ Step step(Run& r, uint8_t op) {
 		r.var(1) = humans;
 		return Step::Next;
 	}
-	case 0x43:  // 0x4F1592: v ← the towns' count (0x4F3680: [0x6DE4B0]).
+	case 0x43:  // 0x4F1592: v ← the towns' count (@fn 0x4F3680: [0x6DE4B0]).
 		r.var(1) = r.save.globals.u32(global::kWorldTownCount);
 		return Step::Next;
 	case 0x44: {
@@ -680,6 +680,8 @@ Step step(Run& r, uint8_t op) {
 		n &= 0x00FFFFFF;
 		const uint32_t mode = r.var(1);
 		const bool man = mode == 1 || (mode != 2 && !(mode & 0x80));
+		// The first names' counts of the names object 0x6DDAA0: a man's [+0xD0] (@fn 0x4F38D0), a woman's [+0xD2]
+		// (@fn 0x4F38E0).
 		const uint16_t names = s.globals.u16(man ? 0x6DDB70 : 0x6DDB72);
 		n = names ? n % names : 0;  // (None: the game divides by 0.)
 		r.var(2) = man ? n : n | 0x80;
@@ -691,7 +693,7 @@ Step step(Run& r, uint8_t op) {
 	case 0x24: {
 		// 0x4EF65F: v ← a family name's number of the game's own: (the event list's [+0x8] (0x6DD744) + the u32 at
 		// the towns' array + 0x3EEC (the town 6's [+0x31C]) + the one at + 0x4910 (the town 7's [+0x348])) · now's
-		// low 16 bits, its low 28 bits, modulo the families' count (the names object's [+0xD4], 0x4F38F0).
+		// low 16 bits, its low 28 bits, modulo the families' count (the names object's [+0xD4], @fn 0x4F38F0).
 		const SaveGame& s = r.save;
 		uint32_t n = s.globals.u16(0x6DD744);
 		n += s.towns.size() > 6 ? s.towns[6].memory.u32(0x31C) : 0;
@@ -1186,8 +1188,8 @@ Step step(Run& r, uint8_t op) {
 		return Step::Next;
 	}
 	case 0x2C: {
-		// 0x4F0692: c ← the state of the captain b (0x4D7770 on the mailbox, for the merchant a): 0 when b is −1; for
-		// a captain (b's low u16 below the count, his [+0x3] its third byte and his [+0x2] its fourth), 2 if the
+		// 0x4F0692: c ← the state of the captain b (@fn 0x4D7770 on the mailbox, for the merchant a): 0 when b is −1;
+		// for a captain (b's low u16 below the count, his [+0x3] its third byte and his [+0x2] its fourth), 2 if the
 		// merchant (below the count) has in his chain (at most the mailbox's count of steps) a letter 0x54 for him
 		// ([+0xA] b's low u16, [+0x8] its high one), else 0 if a ship of his ([+0x42]) sails as a pirate (the state
 		// 0x12), else 1; 1 for anything else.
@@ -1540,7 +1542,7 @@ Step step(Run& r, uint8_t op) {
 		return Step::Next;
 	}
 	case 0x2E: {
-		// 0x4F0711: c ← the merchant a's reputation in the town b as 16.16 (0x4F3740: his float [+0x2FC + 4 · b] ·
+		// 0x4F0711: c ← the merchant a's reputation in the town b as 16.16 (@fn 0x4F3740: his float [+0x2FC + 4 · b] ·
 		// 65536, truncated). (Past them: the game reads on.)
 		const uint32_t m = r.var(1);
 		const size_t at = 0x2FC + 4 * size_t(r.var(2));
@@ -1678,7 +1680,7 @@ Step step(Run& r, uint8_t op) {
 		return Step::Next;
 	}
 	case 0x31: {
-		// 0x4F0816: b ← the merchant a's [+0x17] (s8) held between −20 and 20 (0x4F36C0). (Past them: read on.)
+		// 0x4F0816: b ← the merchant a's [+0x17] (s8) held between −20 and 20 (@fn 0x4F36C0). (Past them: read on.)
 		const uint32_t m = r.var(1);
 		const int32_t v = m < r.save.merchants.size() ? int8_t(r.save.merchants[m].memory.u8(0x17)) : 0;
 		r.var(2) = uint32_t(v > 20 ? 20 : v < -20 ? -20 : v);
@@ -2098,7 +2100,7 @@ Step step(Run& r, uint8_t op) {
 		return Step::Next;
 	}
 	// The ones no file of the game uses.
-	case 0x02:  // 0x4EEA6E: v ← the days since the world's [+0xC] (now >> 8 less it).
+	case 0x02:  // 0x4EEA6E: v ← the days since the world's [+0xC] (@fn 0x4F3850) (now >> 8 less it).
 		r.var(1) = (r.save.globals.u32(global::kWorldTick) >> 8) - r.save.globals.u32(global::kWorld + 0xC);
 		return Step::Next;
 	case 0x0F: {
@@ -2174,15 +2176,15 @@ Step step(Run& r, uint8_t op) {
 		return Step::Next;
 	}
 	case 0x16: {
-		// 0x4EF2B6: b ← the event a's [+0x8] (a u16; 0x4D8DB0 takes up to the events' count itself: one past them). (Past
-		// that: the game reads through a null pointer.)
+		// 0x4EF2B6: b ← the event a's [+0x8] (a u16; @fn 0x4D8DB0 takes up to the events' count itself: one past them).
+		// (Past that: the game reads through a null pointer.)
 		const uint32_t k = r.var(1);
 		r.var(2) = k < r.save.events.size() ? r.save.events[k].u16(0x8) : 0;
 		return Step::Next;
 	}
 	case 0x25: {
-		// 0x4EF70C: b ← for the merchant a below the count (signed; else 0) whether his chain (at most the mailbox's count
-		// of steps) has a treasure map's letter, 0x45 or 0x46 (0x4D7720).
+		// 0x4EF70C: b ← for the merchant a below the count (signed; else 0) whether his chain (at most the mailbox's
+		// count of steps) has a treasure map's letter, 0x45 or 0x46 (@fn 0x4D7720).
 		SaveGame& s = r.save;
 		const int32_t who = int32_t(r.var(1));
 		uint32_t has = 0;

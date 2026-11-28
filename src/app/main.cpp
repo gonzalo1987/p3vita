@@ -21844,12 +21844,14 @@ uint32_t panel_tooltip(const SidePanel& side, const SaveGame& save, int line, bo
 // The options screen's «Tooltips» (AppSettings::tooltips): off, no tooltip shows.
 bool g_tooltips = true;
 
-// The game's tooltip (its screens' base class: 0x4B80D0 lays it out, 0x4B5A90 draws it; the screen's ini keys TTLayout,
-// TTBGCol, TTCol, TTBorderCol, TTFont, TTDelay, none of its scripts setting them: their defaults at 0x670F44): a box 2
-// wider than its text on each side (TTLayout 0x1011: bit 0x10 the border and that margin, bit 1 the background), filled
-// white at alpha 200 (0xC8FFFFFF), framed by a black line, the text in the game's font 0 in black; its top left at the
-// mouse less its height (bit 0x1000), kept on the screen. `at` is that point (the game's mouse); the viewer's finger
-// covers it, so the panel's and the top bar's take their own places (tooltip_box). Off with the options' «Tooltips».
+// (The game's text measuring under 0x4B80D0, @skip 0x4C1B20, @skip 0x4BB8F0, @skip 0x4BBA90: the viewer's fonts.)
+// The game's tooltip (its screens' base class: @fn 0x4B80D0 lays it out, 0x4B5A90 draws it; the screen's ini keys
+// TTLayout, TTBGCol, TTCol, TTBorderCol, TTFont, TTDelay, none of its scripts setting them: their defaults at
+// 0x670F44): a box 2 wider than its text on each side (TTLayout 0x1011: bit 0x10 the border and that margin, bit 1 the
+// background), filled white at alpha 200 (0xC8FFFFFF), framed by a black line, the text in the game's font 0 in black;
+// its top left at the mouse less its height (bit 0x1000), kept on the screen. `at` is that point (the game's mouse);
+// the viewer's finger covers it, so the panel's and the top bar's take their own places (tooltip_box). Off with the
+// options' «Tooltips».
 constexpr Uint32 kTooltipDelay = 250;  // TTDelay: the mouse still that long before it shows.
 SDL_Rect tooltip_size(TextRenderer& text, const std::string& tip) {
 	TextRenderer& font = g_game_art && g_game_art->head_text() ? *g_game_art->head_text() : text;

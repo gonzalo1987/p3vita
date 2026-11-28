@@ -149,7 +149,7 @@ float add(float a, float b) {
 	return float(double(a) + double(b));
 }
 
-// 0x54C520: the merchant's record of the day in `r`. It takes and clears
+// @fn 0x54C520: the merchant's record of the day in `r`. It takes and clears
 // his counters of the day (without `clear`, it only takes them: not the
 // game's, for the fix in read_statistics).
 void merchant_record(SaveGame& save, int merchant, uint8_t* r, bool clear = true) {
@@ -227,7 +227,7 @@ void merchant_record(SaveGame& save, int merchant, uint8_t* r, bool clear = true
 	f32(r, 0x68) = float(int32_t(tick::events_detail::fn_4f73d0(save, merchant)));
 }
 
-// 0x54C810: `d` += `s`.
+// @fn 0x54C810: `d` += `s`.
 void add_record(uint8_t* d, const uint8_t* s_) {
 	uint8_t* s = const_cast<uint8_t*>(s_);
 	for (size_t o : {0x0, 0x4, 0x10, 0x14, 0x18, 0x48, 0x4C, 0x64, 0x68}) {
@@ -257,12 +257,12 @@ void average_record(uint8_t* r, uint32_t n) {
 	}
 }
 
-// 0x54C4C0: clears the 0x6C bytes of data of a record.
+// @fn 0x54C4C0: clears the 0x6C bytes of data of a record.
 void clear_record(uint8_t* r) {
 	std::memset(r, 0, kLink);
 }
 
-// 0x54CA20: the object of a merchant, its rings filled with his record now
+// @fn 0x54CA20: the object of a merchant, its rings filled with his record now
 // (`clear`: as merchant_record).
 MerchantStatistics new_merchant_statistics(SaveGame& save, int merchant, bool clear = true) {
 	MerchantStatistics out;
@@ -404,7 +404,7 @@ void remove_merchant_statistics(SaveGame& save, int merchant) {
 	auto& list = save.statistics.merchants;
 	for (auto it = list.begin(); it != list.end(); ++it) {
 		if (it->memory.u16(0x0) == uint16_t(merchant)) {
-			list.erase(it);  // 0x54CB40 frees its years, then the object
+			list.erase(it);  // @fn 0x54CB40 frees its years, then the object
 			return;
 		}
 	}
@@ -469,7 +469,7 @@ private:
 std::vector<uint8_t> write_statistics(SaveGame& save) {
 	GlobalMemory& g = save.globals;
 	Statistics& st = save.statistics;
-	// 0x54D7F0 and 0x54CB90: the number of objects and of the years of each.
+	// 0x54D7F0 and @fn 0x54CB90: the number of objects and of the years of each.
 	g.u16(kStatistics + 0xA) = uint16_t(st.merchants.size());
 	for (MerchantStatistics& m : st.merchants) {
 		m.memory.u16(0x6) = uint16_t(m.years.size());
@@ -491,7 +491,7 @@ std::vector<uint8_t> write_statistics(SaveGame& save) {
 		put_u8(out, 0);
 		put_u32(out, kPstSeparator);
 	}
-	// 0x54CBD0 for each object.
+	// @fn 0x54CBD0 for each object (its records of 0x6C bytes: @fn 0x54C4D0 the size, @fn 0x54C4E0 each copied).
 	for (const MerchantStatistics& m : st.merchants) {
 		const GameMemory<0x2310>& o = m.memory;
 		put_u16(out, o.u16(0x0));

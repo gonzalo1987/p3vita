@@ -779,7 +779,7 @@ void fn_4f68d0(SaveGame& save, MerchantMemory& m, uint32_t tick, uint32_t a1, ui
 // ([+0x11] = [+0xC] = 0xFF). Then: [+0x53C] = 800000, [+0x540], [+0x544],
 // [+0x608] = 0, [+0x546] = the tick's low byte and [+0x547] = 7 times it,
 // zeros in [+0x548..+0x607]; statistics (0x4F72C0) with [+0x464] = 2.0; no
-// expeditions ([+0x4D8..+0x537], 0x534890); 1000000 coins; a new life
+// expeditions ([+0x4D8..+0x537], @fn 0x534890); 1000000 coins; a new life
 // (0x4F68D0); [+0x26] = 0 and [+0x38..+0x3F] = 5; his old letters (0x4D6780);
 // a first name day % men's names ([0x6DDB70]) and a surname
 // ([0x6DD888] + day) % (the surname index of the last merchant: the game

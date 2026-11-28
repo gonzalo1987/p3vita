@@ -109,7 +109,7 @@ void clear_route(SavedShip& ship) {
 
 }  // namespace
 
-// Rumbo y desplazamiento por tick hacia `target` (0x517410): tantos ticks
+// Rumbo y desplazamiento por tick hacia `target` (@fn 0x517410): tantos ticks
 // como 128 · distancia / velocidad, más uno, y el rumbo de 16 pasos según
 // el cuadrante y la pendiente del desplazamiento.
 void set_ship_course(SavedShip& ship, uint32_t speed, MapPoint target) {
@@ -230,7 +230,7 @@ void Sailing::add_town() {
 	matrix_ = std::move(grown);
 }
 
-// Ruta para ir de `start` a `end` (0x445010 con dos puntos). Entre dos
+// Ruta para ir de `start` a `end` (@fn 0x445010 con dos puntos). Entre dos
 // ciudades es la de la matriz, compartida, a la que el juego cambia el primer
 // punto por el de salida; si no, una ruta nueva que es del barco.
 Sailing::Assigned Sailing::route_for(MapPoint start, MapPoint end) {
@@ -305,7 +305,7 @@ uint32_t Sailing::speed(const SavedShip& ship) {
 	return condition * base >> 10;
 }
 
-// Ticks previstos para recorrer la ruta (0x5169C0), con una distancia
+// Ticks previstos para recorrer la ruta (@fn 0x5169C0), con una distancia
 // aproximada de 16 por píxel en el eje mayor y 7 en el menor.
 uint32_t Sailing::travel_time(const SavedShip& ship) const {
 	if (!ship.route) {
@@ -330,7 +330,7 @@ bool Sailing::player(const SavedShip& ship) const {
 	return ship.owner() == save_.globals.u32(global::kPlayer);
 }
 
-// 0x50D040: saca el barco de la lista ordenada por x; sus vecinos solo se
+// @fn 0x50D040: saca el barco de la lista ordenada por x; sus vecinos solo se
 // enlazan entre sí si le apuntaban a él.
 void Sailing::unlink_x(uint16_t index) {
 	const size_t count = save_.ships.size();
@@ -351,7 +351,7 @@ void Sailing::unlink_x(uint16_t index) {
 	x_next(ship) = kNoIndex;
 }
 
-// 0x50D0C0: recoloca el barco en la lista ordenada por x tras moverse. Lo
+// @fn 0x50D0C0: recoloca el barco en la lista ordenada por x tras moverse. Lo
 // pasa delante de los anteriores con x mayor o igual y, si no ha retrocedido
 // ninguno, detrás de los siguientes con x menor. Si un vecino no le apunta a
 // él, deja ese enlace a 0xFFFF y para.
@@ -406,7 +406,7 @@ void Sailing::sort_x(uint16_t index) {
 	}
 }
 
-// 0x50CE50: mete el barco en la lista ordenada por x detrás de `after` (o,
+// @fn 0x50CE50: mete el barco en la lista ordenada por x detrás de `after` (o,
 // si no es un barco, del primero de la lista del mar; si no hay ninguno, no
 // hace nada) y lo recoloca. Si ya estaba bien enlazado, solo lo recoloca.
 void Sailing::insert_x(uint16_t index, uint32_t after) {
@@ -486,7 +486,7 @@ void Sailing::begin_tick() {
 	}
 }
 
-// 0x506720 (thiscall sobre el objeto de los barcos, con el tick): pone a 0
+// @fn 0x506720 (thiscall sobre el objeto de los barcos, con el tick): pone a 0
 // los contadores, recorre la lista de puerto y la del mar y después los
 // convoyes. Cuando el tick acaba en 0x6F, antes de las listas, llama a
 // 0x514000 con cada uno de los cinco objetos de [+0xC] del objeto de los
@@ -862,7 +862,7 @@ bool Sailing::fn_50b030(uint16_t index) {
 	return index < save_.ships.size() && pursue(save_.ships[index]);
 }
 
-// Un tick de un barco que navega (0x516CC0). Devuelve false si ha llegado a
+// Un tick de un barco que navega (@fn 0x516CC0). Devuelve false si ha llegado a
 // una ciudad (o se ha hundido); el llamador lo hace entrar en el puerto.
 bool Sailing::sail(SavedShip& ship, uint16_t index) {
 	const uint16_t old_x = ship.memory.u16(0x1E);
@@ -1136,7 +1136,7 @@ void Sailing::sink(SavedShip& ship, uint16_t index, uint16_t& link) {
 	if (merchant(ship)) {
 		ship.memory.u16(0x50) = kNoIndex;
 		ship.memory.u16(0x52) = kNoIndex;
-		// 0x519D90: to a human owner the letter 0x1B («What a tragic lost: X
+		// @fn 0x519D90: to a human owner the letter 0x1B («What a tragic lost: X
 		// sank...», 0x519E87): [+0x5] his home town; u16 [+0x8] the ship's
 		// type & 3 + its x ([+0x1E]) << 2; u16 [+0xA] its y ([+0x22]) & 0x7FF
 		// + the captain's [+0x2] << 11; u16 [+0xC] its name [+0x15E] & 0x3FFF
@@ -1177,7 +1177,7 @@ void Sailing::sink(SavedShip& ship, uint16_t index, uint16_t& link) {
 	events_.push_back({ShipEvent::Sunk, index, -1});
 }
 
-// Termina de entrar en el puerto (0x519C90).
+// Termina de entrar en el puerto (@fn 0x519C90).
 void Sailing::dock(SavedShip& ship, uint16_t index) {
 	ship.notices() |= kNoticeStatus;
 	ship.status() = kShipDocked;
@@ -1206,7 +1206,7 @@ void Sailing::dock(SavedShip& ship, uint16_t index) {
 	events_.push_back({ShipEvent::Arrived, index, ship.town()});
 }
 
-// Sale del puerto al mar (0x5090E0).
+// Sale del puerto al mar (@fn 0x5090E0).
 void Sailing::start_voyage(SavedShip& ship, uint16_t index) {
 	ship.moved_tick() = save_.tick();
 	recalculate_cargo(ship);
@@ -1242,7 +1242,7 @@ void Sailing::start_voyage(SavedShip& ship, uint16_t index) {
 }
 
 // Coloca el barco en el punto de llegada de su ciudad para empezar la ruta
-// (0x516BC0) y, si aún no tiene, le da una hacia su destino.
+// (@fn 0x516BC0) y, si aún no tiene, le da una hacia su destino.
 void Sailing::leave_port(SavedShip& ship) {
 	ship.dx() = ship.dy() = 0;
 	ship.origin() = ship.town();
@@ -1262,7 +1262,8 @@ void Sailing::leave_port(SavedShip& ship) {
 	ship.heading() = ship.heading() < 8 ? uint8_t((ship.heading() - 4) & 7) : 2;
 }
 
-// Nueva ruta desde donde está el barco (0x5172A0).
+// Nueva ruta desde donde está el barco (@fn 0x5172A0). At its end (0x5173F5) the game calls @fn 0x621750, an empty
+// function: nothing.
 void Sailing::set_destination(SavedShip& ship, int town, int x, int y) {
 	const MapPoint start = {whole(ship.x()), whole(ship.y())};
 	MapPoint end;

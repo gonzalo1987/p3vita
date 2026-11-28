@@ -6498,6 +6498,186 @@ def mission_attack(o):
                     11: docked, 13: home}, 1)
 
 
+def unused_events(o):
+    """The events no code of the game makes (ENCARGO_MOTOR.md part 3), put in the queue one a tick: 0x0B (0x4E37F4, a
+    ship ordered at a shipyard): A an AI merchant with 200000, every bit of [+0xC] set (its upper bytes too: they go
+    with the type in al), the type 0 (taken at the first town from his home with a yard for it); B another with
+    200000, no bit, [+0x10] 1 (back in [+0x12] + 1 = 3 ticks, then gone); C one with 30000 (gone); D a merchant past
+    the count (gone); E the type 3 only in the towns without its yard ([+0x824 + 3] < 0), [+0x10] 0 (gone). 0x29
+    (0x4DDE70, a captain out of a tavern): F the head of a tavern with [+0x10] 1 (back at its head without an owner,
+    in 14 days); G another tavern's head without (freed); H the captain of a ship, not in the tavern (gone); I a
+    captain past the count; J a town past the count. Saves 1, 3, 5, 7."""
+    towns, _, merchants, ships = o.counts()
+    captains = o.u16(to.SHIPS + 0xF2)
+    ai = [m for m in range(merchants) if o.u16(o.merchant(m) + 8) != 0]
+    for m, money in zip(ai[:3], (200000, 200000, 30000)):
+        w32(o, o.merchant(m), money)
+    no_yard = sum(1 << t for t in range(towns) if o.u8(o.town(t) + 0x824 + 3) >= 0x80)
+    new_event(o, 1, 0x0B, w8=ai[0], ba=0, dc=0xFFFFFFFF, w10=1, w12=2)
+    new_event(o, 2, 0x0B, w8=ai[1], ba=0, dc=0, w10=1, w12=2)
+    new_event(o, 3, 0x0B, w8=ai[2], ba=0, dc=0xFFFFFFFF, w10=1, w12=2)
+    new_event(o, 4, 0x0B, w8=merchants, ba=0, dc=0xFFFFFFFF, w10=1, w12=2)
+    new_event(o, 5, 0x0B, w8=ai[0], ba=3, dc=no_yard, w10=0, w12=2)
+    heads = [t for t in range(towns) if o.u16(o.town(t) + 0x82E) < captains]
+    on_ship = next((o.u16(o.ship(s) + 0x42), o.u8(o.ship(s) + 0x39)) for s in range(ships)
+                   if o.u16(o.ship(s) + 0x42) < captains and o.u8(o.ship(s) + 0x39) < towns)
+    print(f'AI merchants {ai[:3]}, towns without the yard of type 3 {no_yard:#x}, taverns with captains {heads}, '
+          f'captain {on_ship[0]} on a ship in town {on_ship[1]}')
+    new_event(o, 6, 0x29, w8=heads[0], wc=o.u16(o.town(heads[0]) + 0x82E), d10=1)
+    new_event(o, 7, 0x29, w8=heads[1], wc=o.u16(o.town(heads[1]) + 0x82E), d10=0)
+    new_event(o, 8, 0x29, w8=on_ship[1], wc=on_ship[0], d10=1)
+    new_event(o, 9, 0x29, w8=heads[0], wc=captains, d10=1)
+    new_event(o, 10, 0x29, w8=towns, wc=o.u16(o.town(heads[0]) + 0x82E), d10=1)
+
+
+def hired_captain(o):
+    """The event 0x28 (0x4DDF40, a captain hired away; only 0x538DA0 makes it and no code calls that), the events at
+    the current tick and the queue called at once. The poacher an AI merchant with 1000000 (another with 100 for the
+    letter 0x4F). With the captain ON the event's ship the game searches the first ship of each merchant from the last
+    and loops for ever if the first one with ships hasn't him: so every case but the search's takes a captain of a
+    tavern, not on its ship. A merchant past the count; a captain past the count; the ship past the count and the
+    captain of the last merchant's first ship (found: offered 0, he stays, 0x4E); then on AI ships in port: [+0x3F] 4
+    (stays); offered 0 (stays); the poacher with 100 (0x4F); and offered 100000 by the ship's state: 0 leading a convoy
+    (disbanded, 0x50A580), 0 alone, 2, 3, 4 leading a convoy, 5 alone, 7, 8 (the shipyard freed), 10 and 0x15 (it
+    goes); paid: the letters 0x51 and 0x50 and the event turned into a 0x29 in 14 days. Saves 1, 3, 5, 7."""
+    towns, _, merchants, ships = o.counts()
+    player = o.u32(to.PLAYER)
+    convoys = o.u16(CONVOY_COUNT)
+
+    def leads(s):
+        c = o.u16(o.ship(s) + 8)
+        return c < convoys and o.u16(convoy_at(o, c) + 0x10) == s
+    ai = [m for m in range(merchants) if o.u16(o.merchant(m) + 8)]
+    w32(o, o.merchant(ai[0]), 1000000)
+    w32(o, o.merchant(ai[1]), 100)
+    pool = [s for m in ai for s in merchant_ships(o, m) if o.u8(o.ship(s) + 0x39) < towns and not leads(s)
+            and o.u16(o.ship(s) + 0x134) not in (0x11, 0x12)][:13]
+    leaders = [o.u16(convoy_at(o, c) + 0x10) for c in range(convoys) if o.u8(convoy_at(o, c)) < merchants
+               and o.u8(convoy_at(o, c)) != player and o.u16(convoy_at(o, c) + 0x10) < ships
+               and o.u8(o.ship(o.u16(convoy_at(o, c) + 0x10)) + 0x39) < towns][:2]
+    if o.u16(o.ship(pool[0]) + 0x42) >= o.u16(to.SHIPS + 0xF2):
+        w16(o, o.ship(pool[0]) + 0x42, o.call(0x5097C0, [0], ecx=to.SHIPS) & 0xFFFF)
+    last = next(o.u16(o.merchant(k) + 0xE) for k in range(merchants - 1, -1, -1) if o.u16(o.merchant(k) + 0xE) < ships)
+    if o.u16(o.ship(last) + 0x42) >= o.u16(to.SHIPS + 0xF2):
+        w16(o, o.ship(last) + 0x42, o.call(0x5097C0, [0], ecx=to.SHIPS) & 0xFFFF)
+    mine = next(s for s in merchant_ships(o, player) if o.u8(o.ship(s) + 0x39) < towns and not leads(s)
+                and o.u16(o.ship(s) + 0x134) == 0)
+    w32(o, o.merchant(player), 1000000)
+    captains = o.u16(to.SHIPS + 0xF2)
+    outside = next(o.u16(o.town(t) + 0x82E) for t in range(towns) if o.u16(o.town(t) + 0x82E) < captains)
+    print(f'poachers {ai[:2]}, ships {pool}, convoy leaders {leaders}, the last merchant\'s first ship {last} '
+          f'(captain {o.u16(o.ship(last) + 0x42)}), a tavern\'s captain {outside}')
+
+    def during(o):
+        now = o.u32(WORLD + 0x14)
+        new_event(o, 0, 0x28, d8=pool[0], dc=outside, d10=100000, d14=merchants)
+        new_event(o, 0, 0x28, d8=pool[0], dc=captains, d10=100000, d14=ai[0])
+        new_event(o, 0, 0x28, d8=ships, dc=o.u16(o.ship(last) + 0x42), d10=0, d14=ai[0])
+        w8(o, o.ship(pool[1]) + 0x3F, 4)
+        new_event(o, 0, 0x28, d8=pool[1], dc=outside, d10=100000, d14=ai[0])
+        w8(o, o.ship(pool[2]) + 0x3F, 0)
+        new_event(o, 0, 0x28, d8=pool[2], dc=outside, d10=0, d14=ai[0])
+        new_event(o, 0, 0x28, d8=pool[2], dc=outside, d10=100000, d14=ai[1])
+        for s, state in zip(leaders, (0, 4)):
+            w8(o, o.ship(s) + 0x3F, 0)
+            w16(o, o.ship(s) + 0x134, state)
+            new_event(o, 0, 0x28, d8=s, dc=outside, d10=100000, d14=ai[0])
+        for s, state in zip(pool[3:], (0, 2, 3, 5, 7, 8, 10, 0x15)):
+            w8(o, o.ship(s) + 0x3F, 0)
+            w16(o, o.ship(s) + 0x134, state)
+            new_event(o, 0, 0x28, d8=s, dc=outside, d10=100000, d14=ai[0])
+        # The letters to the player (to an AI merchant they leave no copy): 0x4E and 0x4F with him the poacher,
+        # 0x51 when he pays, 0x50 for his own ship hired away.
+        w8(o, o.ship(mine) + 0x3F, 0)
+        new_event(o, 0, 0x28, d8=pool[2], dc=outside, d10=0, d14=player)
+        new_event(o, 0, 0x28, d8=pool[2], dc=outside, d10=0x7FFFFFFF, d14=player)
+        new_event(o, 0, 0x28, d8=pool[3], dc=outside, d10=20000, d14=player)
+        new_event(o, 0, 0x28, d8=mine, dc=outside, d10=100000, d14=ai[0])
+        direct(o, 0x4D85C0, [now], ecx=to.EVENTS)
+    return during
+
+
+def unused_operations(o):
+    """The operations no code queues (ENCARGO_MOTOR.md part 3), with the game's executor. 0x3C (0x535ECA → 0x4DAB00):
+    a town past the count, a record past the town's, an AI merchant's building with his bit of the town in [+0x468]
+    (a new auction). 0x5C (0x53D6D0, an office's weapons with its town; the merchant 1000000, the town 30 cutlasses and
+    50 of each piece, the office 10 and 10): a merchant and a town past the counts, no office; cutlasses bought (5;
+    1000: refused), sold (3; 1000: refused; to a town at 999999999: 10^9); pieces bought (kind 2: 5; 1000 and with no
+    money: refused), sold (kind 0: 3; 1000: refused; kind 1 to a town at 999999000: 10^9). 0xAE (0x5424D0): a node of
+    300 and one of 0x500 (0x400) in the office's town. 0xB2 (0x542980): a town past the count, a town with offices
+    (nothing), a town without any (its merchant made, with the operation's own seeds; no save has one: the last
+    town's list emptied). 0xB6 (0x536EBE): a merchant past
+    the count, one with the bit 4 of [+0x8] (every AI merchant has it), merchants without it (the player) as a man
+    and as a woman (their names to their slots). Saves 3, 5, 7
+    (in 1 no AI office has a building in those lists)."""
+    towns, offices, merchants, _ = o.counts()
+    found = None
+    for f in range(offices):
+        m, t = o.u16(o.office(f) + 0x2C4), o.u8(o.office(f) + 0x2C6)
+        if m < merchants and o.u16(o.merchant(m) + 8) and o.u32(o.merchant(m) + 0x468) & (1 << (t & 31)) \
+                and office_records(o, t, f):
+            found = (m, t, f, office_records(o, t, f)[0][0])
+            break
+    m, t, f, record = found
+    other = next(u for u in range(towns) if all(o.u8(o.office(g) + 0x2C6) != u or o.u16(o.office(g) + 0x2C4) != m
+                                                for g in range(offices)))
+    bare = [u for u in range(towns) if o.u16(o.town(u) + 0x784) >= offices]
+    if not bare:
+        # No save has a town without offices: the last one's list emptied (its offices left out of it).
+        bare = [towns - 1]
+        w16(o, o.town(towns - 1) + 0x784, offices)
+    ai = [k for k in range(merchants) if o.u16(o.merchant(k) + 8) and k != m]
+    w32(o, o.merchant(m), 1000000)
+    ta, oa = o.town(t), o.office(f)
+    w32(o, ta + 0x2BC, 30)
+    w32(o, oa + 0x2BC, 10)
+    for k in range(6):
+        w32(o, ta + 0x124 + 4 * k, 50 * (2000 if k in (2, 3, 4) else 1000))
+        w32(o, oa + 0x124 + 4 * k, 10 * (2000 if k in (2, 3, 4) else 1000))
+    plain = [k for k in range(merchants) if not o.u16(o.merchant(k) + 8) & 4] or [o.u32(to.PLAYER)]
+    named = (plain + plain)[:2]
+    w8(o, o.merchant(named[0]) + 0x1A, 1)
+    w16(o, o.merchant(ai[2]) + 8, o.u16(o.merchant(ai[2]) + 8) | 4)
+    print(f'merchant {m}, office {f} in town {t}, its building {record}; a town without his office {other}; towns '
+          f'without offices {bare}; AI merchants {ai[:3]}')
+
+    def weapons(money, merchant, town, kind, amount, buy):
+        operation(o, 0x5C, money & 0xFFFFFFFF, merchant | town << 16, kind | amount << 16, buy)
+
+    def during(o):
+        operation(o, 0x3C, towns, 0)
+        operation(o, 0x3C, t, o.u16(ta + 0x776))
+        operation(o, 0x3C, t, record)
+        weapons(100, merchants, t, 6, 1, 1)
+        weapons(100, m, towns, 6, 1, 1)
+        weapons(100, m, other, 6, 1, 1)
+        weapons(500, m, t, 6, 5, 1)
+        weapons(500, m, t, 6, 1000, 1)
+        weapons(300, m, t, 6, 3, 0)
+        weapons(300, m, t, 6, 1000, 0)
+        w32(o, ta + 0x2BC, 999999999)
+        weapons(300, m, t, 6, 3, 0)
+        weapons(1000, m, t, 2, 5, 1)
+        weapons(1000, m, t, 2, 1000, 1)
+        weapons(2000000000, m, t, 2, 1, 1)
+        weapons(700, m, t, 0, 3, 0)
+        weapons(700, m, t, 0, 1000, 0)
+        w32(o, ta + 0x124 + 4, 999999000)
+        weapons(700, m, t, 1, 5, 0)
+        operation(o, 0xAE, t, 0xD, 300)
+        operation(o, 0xAE, t, 0x10, 0x500)
+        operation(o, 0xB2, towns, 1000, 0x00100020, 0x00030007)
+        operation(o, 0xB2, t, 1000, 0x00100020, 0x00030007)
+        if bare:
+            operation(o, 0xB2, bare[0] | 1 << 16, 5000, 0x00100020, 0x00030007)
+        operation(o, 0xB6, o.counts()[2])  # (0xB2 made one more)
+        operation(o, 0xB6, ai[2])
+        operation(o, 0xB6, named[0])
+        w8(o, o.merchant(named[1]) + 0x1A, 0)
+        operation(o, 0xB6, named[1])
+    return during
+
+
 def harvest_event(o):
     """The event 0x09 (0x4E2824, events_towns.cpp: a harvest's letters), each of its stages a tick after the one before
     (every event 9 moved to the next tick after each tick): A made by 0xFB (a bad harvest in the player's home town,
@@ -16515,6 +16695,17 @@ SCENARIOS = {
         '@4d7554', '@4d754d>4d7554', '@4d7552>4d75bc', '@4d7534', '@4d74db>4d75bc', '@536153>537025', '@53616a',
         '@53ee99', '@53eeb1', '@53ee97>53eeba', '@53ee5f>53eeba', '@53ee81>53ee9e', '@53ee71>53eeba', '@53eeaf>53eeba',
         '@4d78c9'], missions=True),
+    'unused_events': Scenario(unused_events, [0x4D85C0], 1, [
+        '@4e3806>4e38aa', '@4e3824>4e38aa', '@4e3871', '@4e3878>4e38aa', '@4e3855>4e387a', '@4e389f',
+        '@4e389d>4e38aa', '@4dde97>4ddf2b', '@4ddebd>4ddf2b', '@4dded9>4ddf2b', '@4ddef5', '@4ddf21']),
+    'hired_captain': Scenario(hired_captain, [0x4D85C0], 0, [
+        '@4ddfa8>4de48a', '@4ddfca>4de48a', '@4de074', '@4de107>4de418', '@4de113>4de418', '@4de123', '@4de225',
+        '@4de1ef>4de2ab', '@4de265', '@4de24f', '@4de1dc', '@4de288', '@4de184>4de48a', '@4de32b',
+        '@4de394', '@4de3a5']),
+    'unused_operations': Scenario(unused_operations, [0x535760], 0, [
+        '@535eca', '@53d6e4>53d984', '@53d6f8>53d984', '@53d72a>53d984', '@53d790', '@53d76e>53d984', '@53d7ce',
+        '@53d7dc>53d984', '@53d7f3', '@53d8a1', '@53d873>53d984', '@53d89b>53d984', '@53d900', '@53d920>53d984',
+        '@53d934', '@5424d0', '@5429a9>542a28', '@5429c8>542a28', '@542a1a', '@536ecc>537025', '@536ee1>537025', '@536f01']),
     'harvest_event': Scenario(harvest_event, [0x4D85C0], 1, [
         '@4e2860>4e2b79', '@4e288f', '@4e28a3', '@4e292d', '@4e2913>4e292d', '@4e291b>4e292d', '@4e2923>4e292d',
         '@4e292b>4e2946', '@4e29c6', '@4e29bc>4e29f1', '@4e29c4>4e29f1', '@4e2a05', '@4e2a8a', '@4e2a70>4e2a8a',

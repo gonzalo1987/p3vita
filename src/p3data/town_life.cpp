@@ -922,7 +922,7 @@ bool TownLife::visible(const Creature& c) const {
 		top + f->body.h > view_[1];
 }
 
-// 0x559790 / 0x5596C0: the cells its strips stand on (the middle of each strip's bottom).
+// @fn 0x559790 / @fn 0x5596C0: the cells its strips stand on (the middle of each strip's bottom).
 void TownLife::place(Creature& c) {
 	if (c.indexed) {
 		occ_cells(c, -1);
@@ -3110,7 +3110,8 @@ bool TownLife::seen(const std::array<int, 4>& r) const {
 // parameter, gone once it is no more than that or out of the view (+0x18 → 0x5593C0); else moved by its drift and fall
 // scaled by its look's speed, its frame on when due and then, with its look's first parameter, one chance in (the
 // view's height · it · 0x3AB95901 >> 39) to start melting (its alpha 255); moved or on, gone when its rectangle before
-// and after is out of the view (0x559130 → 0x59B5B0). (A look without that parameter never melts: it falls out.)
+// and after is out of the view (@fn 0x559130 → 0x59B5B0). (A look without that parameter never melts: it falls out.)
+// (@skip 0x559260 under 0x559130: the game's rectangle of the look on the screen, the viewer's own.)
 bool TownLife::flake_fall(Creature& c) {
 	const LcrAnim& look = *c.look;
 	const uint32_t p0 = look.params.size() > 0 ? look.params[0] : 0;
@@ -3934,7 +3935,7 @@ void TownLife::prefill_roads() {
 // The carts' convoys read again (a new tick; when the town is shown, `shown`): a cart made for each convoy leaving the
 // town or unloading in it that has none (0x4D8F00, 0x4E3A88, 0x4E3CA9); each cart its convoy's progress (0x5708F0:
 // leaving its counter, arriving 255 less it; none, 255); a leaving cart whose convoy set out goes, an arriving one
-// whose convoy is done keeps its place (0x570930).
+// whose convoy is done keeps its place (@fn 0x570930).
 void TownLife::sync_carts(bool shown) {
 	if (!roads() || town_.nodes[1].size() < 3 || town_.nodes[2].size() < 3) {
 		return;

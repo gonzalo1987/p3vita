@@ -1165,7 +1165,7 @@ void fn_4f8c70(SaveGame& save, int merchant, uint32_t town) {
 // 0x4F8560 (sobre el comerciante): paga `amount` por el edificio 0x22 de la
 // ciudad la primera vez (bit de la ciudad en [+0x468]; sin [0x6DE52A]):
 // [+0x4BC] lo suma, lo que ha marcado ([+0x4D8], 0x64 bytes) pasa al global
-// 0x6DF278 (0x534920) y el segundo componente de su reputación sube
+// 0x6DF278 (@fn 0x534920) y el segundo componente de su reputación sube
 // [+0x464]. The news 0x0C goes to the chronicle (0x4D6530).
 void fn_4f8560(SaveGame& save, int merchant, uint32_t town, int32_t amount) {
 	GlobalMemory& g = save.globals;
@@ -2620,8 +2620,8 @@ void fn_5205d0(SaveGame& save, int town) {
 }
 
 // 0x545F50 (on the town; a town of a new game): its wall from the wall point
-// 0 (0x4FA1D0: the towers' footprints 0x4FBD60, the records 0x524140 and
-// 0x5240A0 in the town's list [0x768], 0x4FD830 for the gates), then its
+// 0 (0x4FA1D0: the towers' footprints 0x4FBD60, the records @fn 0x524140 and
+// @fn 0x5240A0 in the town's list [0x768], 0x4FD830 for the gates), then its
 // public buildings (12 with a Hanse town's [0x2C8] & 0xC0, otherwise 9) and
 // the houses of each class until their citizens fit, each built at once
 // (0x51FAB0) with its materials put in the stock first; the works finished

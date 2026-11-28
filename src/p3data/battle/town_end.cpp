@@ -395,10 +395,10 @@ std::string Sailing::town_end_message(size_t b, size_t side, bool lost, uint32_t
 	return raw(is_town ? GameText::TownEndTooWellDefended : GameText::NestEndPrepared);
 }
 
-// 0x602990 (method +0x4 of a town battle; free) → the destructor 0x5FB9F0:
+// @fn 0x602990 (method +0x4 of a town battle; free) → the destructor 0x5FB9F0:
 // its slot in the battles object cleared (and the count [+0x404] down to
 // the last used); the [+0x3FD] of a battle on screen; back to the normal time
-// with a human side (0x612D20). The scene's ships go (0x61A6D0: [+0x3FD] 0 if
+// with a human side (0x612D20). The scene's ships go (@fn 0x61A6D0: [+0x3FD] 0 if
 // the ship's window was open); when side A won at a nest, side D's ships lose
 // their hull first. When it ended ([+0x5C], [+0x15C] 0): at a town, maybe an
 // event 5 for the attacker's convoy by the music (0x50CB80, with the town as
@@ -567,7 +567,7 @@ void Sailing::fn_514920(size_t k) {
 		}
 	}
 	if (p.u32(0x0) != 0) {
-		save_.pirate_nests[k].map.reset();  // 0x4F9650 and operator delete
+		save_.pirate_nests[k].map.reset();  // @fn 0x4F9650 and operator delete
 		save_.pirate_nests[k].cells.clear();
 		p.u32(0x0) = 0;
 	}

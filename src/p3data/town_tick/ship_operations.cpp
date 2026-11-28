@@ -51,13 +51,17 @@ void fn_4f6bd0(const SaveGame& save, MerchantMemory& m, uint32_t town, uint32_t 
 	quota = amount < quota ? uint8_t(quota - amount) : 0;
 }
 
+}  // namespace
+
+namespace ship_operations_detail {
+
 // 0x526B00 (on the town, &captain): the captain to the head of the town's
 // list of captains ([+0x82E], next [+0x0]); the field gets the captain's old
 // link (0xFFFF for a captain on a ship).
 void fn_526b00(SaveGame& save, int town, uint16_t& field) {
 	const uint16_t c = field;
 	if (c >= save.globals.u16(global::kCaptainCount)) {
-		return;  // Unreachable: 0x538000 checks the captain first.
+		return;  // Unreachable: 0x538000 and the event 0x29 (0x4DDE70) check the captain first.
 	}
 	CaptainMemory& record = save.captains[c];
 	field = record.u16(0);
@@ -66,7 +70,7 @@ void fn_526b00(SaveGame& save, int town, uint16_t& field) {
 	head = c;
 }
 
-}  // namespace
+}  // namespace ship_operations_detail
 
 // 0x4F6CA0 (on the merchant, town): the sailors the merchant may hire in the
 // town: his quota there ([+0xF0 + town]) but at most the town's unemployed
@@ -455,7 +459,7 @@ void fn_538000(SaveGame& save, Sailing* sailing, const uint8_t* operation) {
 	if (owner < save.globals.u16(global::kWorldMerchantCount)) {
 		save.merchants[owner].memory.u8(0x1F) = 0;
 	}
-	fn_526b00(save, int(town), s.u16(0x42));
+	ship_operations_detail::fn_526b00(save, int(town), s.u16(0x42));
 	s.u16(0x3E) = uint16_t(s.u16(0x3E) + int16_t(-2560 / (int32_t(s.u16(0x40)) + 1)));
 	if (int8_t(s.u8(0x3F)) < 0) {
 		s.u16(0x3E) = 0;

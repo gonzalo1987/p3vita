@@ -1006,12 +1006,15 @@ bool fn_4ecb14(SaveGame& save, uint16_t event) {
 // --- Evento 0x35 ---
 
 // 0x4E94A4 (evento 0x35 de la cabeza): quita el bit 0x4000000 de la
-// situación de la ciudad [+0x8] (u32). El aviso de la interfaz (0x64DF80,
-// 0x42B4C0 sobre *0x6CBB40) no se traduce.
+// situación de la ciudad [+0x8] (u32). Then the game screen's news line «The port of X has been opened.»
+// (*0x6B05BC with the town's name, 0x4E9538: 0x42B4C0 on *0x6CBB40), whoever the player: the viewer's ticker.
 void fn_4e94a4(SaveGame& save) {
 	const uint32_t town = head_event(save).u32(8);
 	if (town < town_count(save)) {
 		save.towns[town].memory.u32(0x2C8) &= 0xFBFFFFFF;
+		if (save.player >= 0) {
+			send_ticker_text(save, uint32_t(save.player), 0x6B05BC, uint16_t(town));
+		}
 	}
 }
 
@@ -1762,7 +1765,8 @@ void fn_52a150(SaveGame& save, int town, uint8_t rate) {
 // de town_class1, [0x7B0] de la ciudad) y apunta sus piezas: cada celda un
 // tramo (0x36), y las celdas 7, 8 y 9 que encuentra al girar, una pieza 0x37
 // o 0x38 más. Marca con 0x40 las celdas que deja atrás si no son 0xA.
-// `corners` es el [+0x4] de la lista del juego.
+// `corners` es el [+0x4] de la lista del juego (a list of u32 on the heap: @skip 0x503D40, @skip 0x503D50,
+// @skip 0x503D80, @skip 0x503DB0, its constructor, clears and growth; a vector here; 0x522B20 uses it too).
 void fn_4fa1d0(SaveGame& save, int town, uint32_t side, std::vector<WallPiece>& out, uint32_t& corners) {
 	SavedTown& st = save.towns[size_t(town)];
 	const TownMemory& t = st.memory;
@@ -2270,7 +2274,8 @@ bool fn_532c50(const SaveGame& save, uint32_t index) {
 // ([+0xC] tipo, < 5) para un comerciante [+0xD]. Sin comerciante, mientras
 // el encargo siga en pie (0x532C50), cada 2 días sube [+0xE] en 2 hasta
 // 0x3F; entonces se lo da al de índice más bajo de la IA con [+0x37] de 1 a
-// 3 y reputación (0x4F73D0) positiva, y vuelve en [día del año] + 3 días.
+// 3 y reputación (0x4F73D0) positiva, y vuelve en [día del año] + 3 días. (@skip 0x4B9650, with its imports
+// @skip 0x4BB140 and @skip 0x4BB780: the game's drawing on 0x6DA5F0, reached from here through the interface.)
 uint32_t fn_4eafe4(SaveGame& save) {
 	GlobalMemory& g = save.globals;
 	const uint16_t head = g.u16(kEventHead);
@@ -2897,7 +2902,8 @@ int32_t fn_52d6b0(const SaveGame& save, uint32_t object, uint32_t side, int32_t 
 // [+lado], a un precio fijo. Con encargo: si compra y `deliver`, los barcos
 // le entregan lo que llevan de esa mercancía; si vende y sin `deliver`, los
 // barcos le compran lo que les cabe y pueden pagar. El encargo cumplido se
-// quita. What was traded and the new contract go into `text` (the game's
+// quita (a new contract a node of the object's list: @fn 0x52DE10 makes it, @fn 0x52DE40 copies its 16 bytes;
+// SaveGame::world_object_lists here). What was traded and the new contract go into `text` (the game's
 // CString, for the expedition's report; nothing with nullptr). Devuelve si
 // lo ha creado.
 uint8_t fn_52c6c0(SaveGame& save, uint32_t object, uint16_t convoy, uint16_t mode, uint8_t may_create,

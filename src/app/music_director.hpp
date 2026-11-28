@@ -28,7 +28,7 @@ class GameSound;
 struct MusicScene {
 	bool music_on = false;  // The music's volume isn't 0 ([*0x6CC3E8 + 0x21]).
 	bool sea_list = false;  // The sea map's music: the sea map shown or the options screen.
-	bool town_view = false;  // The town view shown (a battle's too: 0x4B2200 on *0x6E51AC).
+	bool town_view = false;  // The town view shown (a battle's too: @fn 0x4B2200 on *0x6E51AC).
 	bool town = false;  // The town view has a town (its [+0xC324] < the towns' count; not in a battle).
 	int region = 0;  // That town's region for the music (0x6DDBC0 + 0x34 · its index, as the game reads it).
 	bool town_past_count = false;  // Its [+0xC324] > the towns' count (unsigned: 0xFF in a battle), for 0x42C770's 1.

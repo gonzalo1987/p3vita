@@ -157,7 +157,7 @@ struct BattleGraph {
 	int battle(size_t k) const { return target(get<uint32_t>(0, 4 * k)); }
 };
 
-// The battle's generator ([+0xADC] of a sea battle, as 0x46C380 without the modulo).
+// The battle's generator ([+0xADC] of a sea battle, as 0x46C380 without the modulo; @fn 0x60D259, called alone).
 inline uint32_t battle_rand(BattleGraph& g, size_t b) {
 	uint32_t x = 0xA205B063u - g.get<uint32_t>(b, 0xADC) * 0x44BF19B3u;
 	x = (x & 1) ? (x >> 1) | 0x80000000u : x >> 1;

@@ -990,7 +990,7 @@ void Sailing::fn_5fbfe0(size_t b, uint16_t ship, uint8_t town) {
 	set8(0xAB0, 1);
 	set8(0xAB1, 1);
 	const uint16_t merchants = uint16_t(save_.merchant_count);
-	auto human = [&](uint32_t side) {  // 0x607990
+	auto human = [&](uint32_t side) {  // @fn 0x607990
 		const uint16_t owner = u16(0x35A + 2 * side);
 		return owner < merchants && save_.merchants[owner].memory.u16(0x8) == 0;
 	};

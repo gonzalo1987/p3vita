@@ -121,7 +121,7 @@ void fn_51b100(SaveGame& save, int town) {
 	if (g.u16(kMerchantCount) <= 0xFF) {
 		t.u8(0x6E4) = g.u8(kAldermanTown) == t.u8(0x2C0) && g.u8(kAlderman) == 0 ? 7 : 6;
 	}
-	// town_class1 (0x4F95C0).
+	// town_class1 (@fn 0x4F95C0).
 	auto class1_fill = [&]() {
 		std::memset(t.bytes.data() + 0x7B0, 0xFF, 8);
 		std::memset(t.bytes.data() + 0x7B8, 0xFF, 8);
@@ -159,7 +159,7 @@ void fn_51b100(SaveGame& save, int town) {
 	t.u16(0x786) = 1;
 	t.u16(0x790) = 0;
 	t.u16(0x792) = 0;
-	// town_class1 otra vez (0x4F9930): sin rejilla.
+	// town_class1 otra vez (@fn 0x4F9930): sin rejilla.
 	t.u32(0x7A4) = 1;
 	class1_fill();
 	std::memset(t.bytes.data() + 0x800, 0xFF, 0xC);
@@ -441,9 +441,8 @@ void fn_51e8d0(SaveGame& save, int town, uint32_t map) {
 	t.u16(0x792) = 0;
 	const std::vector<uint8_t>* file = map < save.town_templates.size() ? &save.town_templates[map] : nullptr;
 	if (!file || file->size() < 0x6C) {
-		// Without the template file 0x4F9B40 makes a map with 0x4F99B0 (@skip
-		// 0x4F99B0: a town's empty map, never with the game's data, whose 28
-		// templates and the nests' four exist).
+		// Without the template file @fn 0x4F9B40 makes a map with 0x4F99B0 (@skip 0x4F99B0: a town's empty map, never
+		// with the game's data, whose 28 templates and the nests' four exist).
 		return;
 	}
 	const uint8_t* data = file->data();
@@ -496,9 +495,9 @@ void fn_545b20(SaveGame& save, int town) {
 	t.u32(0x304) = 0x00320032;
 }
 
-// 0x5462F0 (sobre la ciudad): un nodo nuevo (0x50FCA0) al principio de su
+// 0x5462F0 (sobre la ciudad): un nodo nuevo (@fn 0x50FCA0) al principio de su
 // lista [0x9B4], de la instalación `k` (4..20) de la ciudad, con [+0xC] y
-// [+0xE] (0x50FE00, como mucho 1024) = 1024 / (3 · nº de ciudades / 16) por
+// [+0xE] (@fn 0x50FE00, como mucho 1024) = 1024 / (3 · nº de ciudades / 16) por
 // 200 (k = 4), 700 (0xD), 500 (0x10) o 100, en /1024; lo demás a 0.
 void fn_5462f0(SaveGame& save, int town, uint32_t k) {
 	if (k >= 0x15 || k <= 3) {
@@ -740,7 +739,9 @@ void fn_531bd0(SaveGame& save) {
 // índice, u8 [+0xF] 0 al fundarla en plena partida). Si el índice es nuevo,
 // amplía las ciudades (0x51B100) y sus asedios (0x6334B0; [+0x4] el índice);
 // después la prepara y, al fundarla, un evento 0x2F a los 180 días, las rutas
-// (0x448040: Sailing::add_town) y la matriz de tiempos de viaje (0x531BD0).
+// (0x448040: Sailing::add_town) y la matriz de tiempos de viaje (0x531BD0). The towns grown: each old one moved into
+// the new array (@fn 0x545CB0: copied and zeroed; the vector's resize here). At its end @skip 0x46F560 (on
+// *0x6CC940, the sea map's towns: the interface).
 void fn_531d50(SaveGame& save, const GameMemory<0x10>& rec) {
 	using namespace new_town_detail;
 	GlobalMemory& g = save.globals;
@@ -773,7 +774,7 @@ void fn_531d50(SaveGame& save, const GameMemory<0x10>& rec) {
 	t.u8(0x2C0) = uint8_t(index);
 	g.u8(kTownIds + index) = number;
 	t.u8(0x2C1) = number;
-	// 0x5127E0: its name at its index in the table 0x6DDA00 (the guilds' table
+	// @fn 0x5127E0: its name at its index in the table 0x6DDA00 (the guilds' table
 	// 0x6DD960, the same, isn't kept).
 	{
 		std::vector<std::string>& table = save.opaque.town_name_table;

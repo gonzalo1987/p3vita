@@ -1556,7 +1556,7 @@ void fn_629c60(SaveGame& save, int siege, uint8_t kind, uint8_t r, uint8_t flag)
 		fn_62b2b0(save, siege);
 		fn_632780(save, siege);
 		a.u8(0x6E) = 0;
-		// 0x525220: los edificios de las oficinas de la ciudad que quedan fuera
+		// @fn 0x525220: los edificios de las oficinas de la ciudad que quedan fuera
 		// de la muralla (sin el bit 0x80 en la rejilla). Se quedan los que
 		// tienen más cerca la puerta elegida que las otras dos (y no son del
 		// tipo 5).
@@ -2244,7 +2244,7 @@ void fn_633a90(SaveGame& save, int town) {
 	}
 	fn_6281f0(save, town);
 	if (!fn_629c30(save, town) && ex.army->u16(0x3A) == 0) {
-		// 0x6278E0 (0x627F70) y delete.
+		// @fn 0x6278E0 (0x627F70) y delete.
 		ex.army.reset();
 		ex.army_targets.clear();
 		save.sieges[size_t(town)].u32(0x8) = 0;
@@ -2517,7 +2517,7 @@ void fn_540490(SaveGame& save, const uint8_t* operation) {
 	}
 }
 
-// Lo que hace 0x627AD0 tras leer los campos del ejército (desde 0x627D77).
+// Lo que hace @fn 0x627AD0 tras leer los campos del ejército (desde 0x627D77).
 void load_siege_army(SaveGame& save, int town) {
 	SiegeExtras& ex = save.siege_extras[size_t(town)];
 	SiegeArmyMemory& a = *ex.army;

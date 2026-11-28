@@ -429,13 +429,7 @@ ExpeditionFinds guild_map_finds(const SaveGame& save, uint32_t merchant) {
 		add_finds(f, save.merchants[merchant].memory, kMerchantFinds);
 	}
 	if (!player || save.merchants[merchant].memory.u32(0x468) != 0) {
-		// 0x6DF278: what the engine added to it, with every member's own finds as the load makes it (0x5348B0).
 		add_finds(f, save.globals, kMembersFinds);
-		for (uint32_t m = 0; m < merchant_count(save) && m < save.merchants.size(); ++m) {
-			if (save.merchants[m].memory.u32(0x468) != 0) {
-				add_finds(f, save.merchants[m].memory, kMerchantFinds);
-			}
-		}
 	}
 	return f;
 }

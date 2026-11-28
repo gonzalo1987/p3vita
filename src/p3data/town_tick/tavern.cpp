@@ -56,7 +56,7 @@ void add_fame(MerchantMemory& m, int16_t k) {
 	}
 }
 
-// The game's generator 0x46C350 (seeded by 0x46C340).
+// The game's generator @fn 0x46C350 (seeded by 0x46C340).
 uint32_t next(uint32_t& x) {
 	x = 0xA205B063u - x * 0x44BF19B3u;
 	x = (x & 1) ? (x >> 1) | 0x80000000u : x >> 1;

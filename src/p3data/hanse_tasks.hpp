@@ -32,7 +32,7 @@ struct HanseTask {
 
 HanseTask hanse_task(const SaveGame& save, uint16_t event);
 
-// 0x4EC5F4: up to `max` tasks not given yet (merchant >= number of
+// @fn 0x4EC5F4: up to `max` tasks not given yet (merchant >= number of
 // merchants, type < 5), in queue order. The game's window asks for 5.
 std::vector<uint16_t> offered_hanse_tasks(const SaveGame& save, size_t max = 5);
 

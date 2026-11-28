@@ -11,8 +11,8 @@ struct SaveGame;
 class Sailing;
 
 namespace missions_detail {
-// 0x4ECF64 (on the event queue, the event 0x1B `event`; named fn_4ecf64 once its handlers are all rewritten): without
-// a program, its variables go and it ends (0). Else
+// @fn 0x4ECF64 (on the event queue, the event 0x1B `event`; named fn_4ecf64 once its handlers are all rewritten):
+// without a program, its variables go and it ends (0). Else
 // its sections run, one instruction each, from [+0x14]: each goes on to the next unless it jumps; 0xFD waits so many
 // ticks (its variable) and goes on at its section; 0x00 waits for a tick (ends if it has passed); 0xFE waits so many
 // days and starts again at the section 0; 0xFF and an unknown instruction end it. 1 while it waits (the event's tick

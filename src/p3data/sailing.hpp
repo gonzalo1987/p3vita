@@ -41,7 +41,7 @@ struct GameDate {
 // Fecha de un tick (0x5310D0): años de 365 días, sin bisiestos.
 GameDate date_from_tick(uint32_t tick);
 
-// 0x516840: quita la ruta al barco y vuelve al primer punto.
+// @fn 0x516840: quita la ruta al barco y vuelve al primer punto.
 void clear_ship_route(SavedShip& ship);
 
 // 0x517410: desplazamiento por tick y rumbo del barco hacia `target` con
@@ -63,7 +63,7 @@ uint8_t fn_6029b0(int32_t dx, int32_t dy);
 // 0x517170 (battle/pirates.cpp; on the ship): to the approach point of one of its towns.
 void fn_517170(SaveGame& save, uint16_t ship);
 
-// 0x5310D0: la fecha del mundo (día, mes, año y día del año) a partir de su
+// @fn 0x5310D0: la fecha del mundo (día, mes, año y día del año) a partir de su
 // tick. El juego la recalcula al empezar cada día.
 void update_world_date(GlobalMemory& globals);
 
@@ -107,11 +107,11 @@ public:
 	// `map_towns`: las 40 ciudades de scripts/StadtDaten.ini (load_sea_map_towns).
 	Sailing(SaveGame& save, const NavData& nav, std::vector<SeaMapTown> map_towns);
 
-	// Lo que hace el juego al leer los barcos (0x516520): los que navegan de
+	// Lo que hace el juego al leer los barcos (@fn 0x516520): los que navegan de
 	// una ciudad a otra reciben la ruta de la matriz. Llamar una vez, tras cargar.
 	// Then, as at the end of 0x549F40, check_loaded_routes.
 	void assign_loaded_routes();
-	// 0x5048C0 (sailing_load.cpp): fn_517c10 for each ship, from the last one.
+	// @fn 0x5048C0 (sailing_load.cpp): fn_517c10 for each ship, from the last one.
 	void check_loaded_routes();
 	// 0x517C10: a ship no longer on its way to its next point gets a new route.
 	void fn_517c10(uint16_t index);
@@ -141,7 +141,7 @@ public:
 	// Lo ocurrido en el último tick.
 	const std::vector<ShipEvent>& events() const { return events_; }
 
-	// Operación 0x00 (0x537670): el barco zarpa hacia la ciudad `town` o, si
+	// Operación 0x00 (@fn 0x537670): el barco zarpa hacia la ciudad `town` o, si
 	// town no es una ciudad de la partida, hacia el punto (x, y) del mapa.
 	// Devuelve false si el juego no haría nada (no puede zarpar, ya está ahí...).
 	bool set_sail(int ship, int town, int x = 0, int y = 0);
@@ -168,21 +168,21 @@ public:
 	SailCheck sail_check(const SavedShip& ship) const;
 	bool can_sail(const SavedShip& ship) const { return sail_check(ship) == SailCheck::Ok; }
 
-	// Ciudad de la partida en un punto del mapa (0x446D50): la primera cuyo
+	// Ciudad de la partida en un punto del mapa (@fn 0x446D50): la primera cuyo
 	// símbolo lo contiene o cuyo punto de llegada es ese; -1 si ninguna.
 	int town_at(MapPoint point) const;
 	const NavData& nav() const { return nav_; }
 	MapPoint approach(int town) const;
 
 	// Ruta entre los puntos de llegada de dos ciudades (la matriz que el
-	// juego calcula al cargar con 0x4482C0; aquí, la primera vez que se pide).
+	// juego calcula al cargar con @fn 0x4482C0; aquí, la primera vez que se pide).
 	std::shared_ptr<SeaRoute> town_route(int from, int to);
-	// Una ciudad más al final de SaveGame::towns (0x448040, al fundarla): la
+	// Una ciudad más al final de SaveGame::towns (@fn 0x448040, al fundarla): la
 	// matriz de rutas pasa a n × n conservando las de antes; las de la nueva
 	// se calculan al pedirlas, con el mismo algoritmo que usa el juego.
 	void add_town();
 
-	// Velocidad de un barco según su tipo, su carga y su casco (0x5170F0).
+	// Velocidad de un barco según su tipo, su carga y su casco (@fn 0x5170F0).
 	static uint32_t speed(const SavedShip& ship);
 
 	// Convoyes (registros de 0x3C bytes en SaveGame::convoys; ver
@@ -502,7 +502,7 @@ public:
 	std::string owner_phrase(size_t battle, size_t entry) const;
 	void fn_540520(uint16_t winner, uint16_t taken);  // Operation 0x91: a ship takes another.
 	// battle/battle_save.cpp: the battles in the save (piece 5).
-	void load_battles();  // 0x611AE0: SaveGame::opaque::battles into SaveGame::battles.
+	void load_battles();  // @fn 0x611AE0: SaveGame::opaque::battles into SaveGame::battles.
 	bool fn_604600(size_t battle, BattleReader& in);  // (sea battle, method +0x10) Its record.
 	bool fn_5fbf30(size_t battle, BattleReader& in);  // (town battle, method +0x10) Its record.
 	void fn_611649(size_t battle, uint8_t level);  // (battle) Its music raised.

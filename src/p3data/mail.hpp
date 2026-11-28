@@ -51,7 +51,7 @@ struct Letter {
 // the head of their chain.
 void send_letter(SaveGame& save, int32_t merchant, const Letter& letter);
 
-// 0x4D7AC0 (on the mailbox): whether the chain from `index` (a merchant's
+// @fn 0x4D7AC0 (on the mailbox): whether the chain from `index` (a merchant's
 // [+0xA]) has a letter 0x5F with u16 [+0xA] equal to `rank`.
 bool has_rank_letter(const SaveGame& save, uint32_t index, uint32_t rank);
 
@@ -61,7 +61,7 @@ bool has_rank_letter(const SaveGame& save, uint32_t index, uint32_t rank);
 // nothing for a negative one, an entry past the mailbox or one not in it).
 void mark_letter_read(SaveGame& save, int32_t merchant, uint32_t entry);
 
-// 0x4D6A50 (on the mailbox; operation 0x6F from the letter window, event
+// @fn 0x4D6A50 (on the mailbox; operation 0x6F from the letter window, event
 // 0x13, operation 0x75): takes entry `entry` out of the chain of `merchant`
 // (a negative one: the chronicle), puts it at the head of the free list and
 // releases it (0x51AAB0). Nothing if it isn't there.
@@ -165,7 +165,7 @@ std::vector<std::string> take_player_messages(SaveGame& save);
 // «Official writing: %s»...: see letters.hpp, letter_notice). Emptied.
 std::vector<uint16_t> take_new_letters(SaveGame& save);
 
-// 0x51AAB0 on entry `index`: frees its buffer and record and empties it (day
+// @fn 0x51AAB0 on entry `index`: frees its buffer and record and empties it (day
 // and month 0, year 0xFFFF, type 0xFF, [+0x5] 0, payload 0; the link stays).
 void release_letter(SaveGame& save, size_t index);
 

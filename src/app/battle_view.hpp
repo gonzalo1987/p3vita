@@ -2,16 +2,18 @@
 
 // The battle on the screen (the battles' piece 7, part 3): what the game's
 // town view draws when the battle the player directs is shown (the battle's
-// method +0x20, 0x60ED39): the water with its ripples (the view's [+0x5A0]),
-// the ships with their shadows (0x62018B, the town view's ship sprites
-// 0x56B140), a sinking ship and the smoke of a burning one (0x62018B), the
+// method +0x20, @fn 0x60ED39): the water with its ripples (the view's [+0x5A0]),
+// the ships with their shadows (@fn 0x62018B, the town view's ship sprites
+// @fn 0x56B140), a sinking ship and the smoke of a burning one (0x62018B), the
 // cannon balls (0x6038C0), the guns' smoke and fire, the splashes, the hits
 // and their splinters (the engine's Sailing::BattleEffect), each ship's
 // pennant in the wind (0x56CA0B, 0x568EA0), and the clouds of the wind
 // (0x6107B9). A battle at a town (its method +0x20,
 // 0x6018DB, then the sea's) is drawn over the town's battle map, which the
 // viewer's town view draws (BattleTownLayer), with its towers' smoke and fire.
-// The ships' labels are handed to the viewer, which has the fonts.
+// The ships' labels are handed to the viewer, which has the fonts. The game's sprite helpers under 0x56B140
+// (@skip 0x56B7A0, @skip 0x56BAA0, @skip 0x5595F0, @skip 0x59C930, @skip 0x4C1B90: its frame, cells and place on
+// the screen) are left out: the viewer draws with SDL.
 
 #include <SDL.h>
 
@@ -124,7 +126,7 @@ public:
 	// The area's screen pixels under the minimap's (x, y); false outside it.
 	static bool minimap_point(const p3::data::SaveGame& save, size_t battle, const SDL_Rect& rect, int x, int y,
 		SDL_Point& at);
-	// The state of the panel's battle buttons (0x610D69): bits 0x1 «Flee» on, 0x2 all the chosen fled, 0x10
+	// The state of the panel's battle buttons (@fn 0x610D69): bits 0x1 «Flee» on, 0x2 all the chosen fled, 0x10
 	// «Capture» on, 0x20 all capture, 0x100 «Plunder» on, 0x200 all plunder, 0x1000 «White flag» on, 0x2000 all
 	// with it, 0x8000 «Leave» (the enemy all gone: it takes «Flee»'s place). 0 with a chosen ship not his. At a
 	// town never «Flee», «Plunder» nor «Leave».

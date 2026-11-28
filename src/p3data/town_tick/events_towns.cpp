@@ -1,6 +1,7 @@
 // La cola de eventos (events.cpp): los tipos 0x03 (0x4DDA40), 0x01 (0x4DB4E0),
 // 0x2A (0x4DE4F0), 0x2B (0x4DE790), 0x27 (0x4DDC00), 0x07 (0x4E23A4), 0x1D
-// (0x4E9564), 0x15 (0x4E7C74) and 0x09 (0x4E2824).
+// (0x4E9564), 0x15 (0x4E7C74), 0x09 (0x4E2824), 0x0B (0x4E37F4), 0x28 (0x4DDF40) and 0x29
+// (0x4DDE70).
 //
 //   0x01  deuda de un comerciante ([+0x11]) con otro ([+0x10]; 0xFF: con la
 //         ciudad), u32 [+0x8] lo que debe, [+0x14] la ciudad: cada 10 días
@@ -22,6 +23,12 @@
 //         interpreter and the interface): the dowry ships and the feast.
 //   0x09  a good or bad harvest in a town (made only by the mission
 //         interpreter's 0xFB): the town's mark and the letters 0x08 and 0x09.
+//   0x0B  a rich merchant orders a ship at a shipyard of the towns in a mask
+//         (0x52A360); no code of the game makes it.
+//   0x28  a merchant hires away a ship's captain (the letters 0x4E, 0x4F,
+//         0x51, 0x50); it becomes a 0x29. Only dead code makes it (0x538DA0).
+//   0x29  a captain out of a town's tavern, back in it without an owner or
+//         freed; no code of the game makes it.
 //
 // Checked with the oracle (town_oracle.py --barcos --cpr --resto 4d85c0) in
 // the 12 saves over 60 days. What they don't reach was checked with retouched
@@ -1957,7 +1964,7 @@ int fn_5308a0_create(SaveGame& save, uint32_t merchant, uint32_t town) {
 	const uint16_t count = g.u16(kOfficeCount);
 	if (g.u16(kOfficeFree) >= count) {
 		// Comprobado solo con estados retocados (en las partidas siempre queda alguna).
-		// Las nuevas, construidas (0x4FEBB0: 0x52DE70 y 0x4FEBD0 sin oficinas),
+		// Las nuevas, construidas (@fn 0x4FEBB0: @fn 0x52DE70 y 0x4FEBD0 sin oficinas),
 		// libres y enlazadas.
 		g.u16(kOfficeFree) = count;
 		const uint16_t grown = count ? uint16_t(count + 0x20) : uint16_t(0x40);
@@ -2854,6 +2861,222 @@ uint32_t fn_4e2824(SaveGame& save, uint16_t event) {
 	}
 }
 
+// 0x4DDF40 (the event 0x28; only 0x538DA0 makes it, and no code calls that: @skip 0x538DA0): the merchant [+0x14] tries
+// to hire away the captain [+0xC] of the ship [+0x8] for [+0x10]. A merchant or captain past theirs: it goes. The
+// captain looked for as in the event 0x27 (0x4DDC00) but the other way round, a game bug: with the ship past the ships
+// or the captain ON it, in the first ship of each merchant from the last (one with no ships passed over; the first ship
+// of one without him: the game loops for ever, p3vita removes the event; with fix_game_bugs() the search goes when the
+// captain is not on the ship, as 0x4DDC00's, through every ship of each merchant); found, the ship is [+0x8]; not
+// found: it goes. Then what he asks: (his three skills [+0x9..+0xB] / 50 + the ship's s8 [+0x3F] · 2 + 6) · 500 less
+// ((ship & 2) + (captain & 3)) · 500. With [+0x3F] above 3 or less offered, he stays: the letter 0x4E to the merchant
+// (the ship's town, its home [+0x13A] at sea; the captain's [+0x2], [+0x3]; the ship's name; the merchant's names, a
+// u16); offered more than the merchant's money: 0x4F (the captain's names, the merchant's). Else by the ship's state
+// as 0x4DDC00: 0 and 1, the convoy disbanded if it leads one (0x50A580); 2, 9, 15, 16, 19, 20 back in 0x40 ticks; 3 in
+// 0x41 − [+0x138]; 4..6 leading a convoy, in 0x20; 8 out of the shipyard ([+0x134] 0, the town's [0x990], [0x994]);
+// 10, 11, 17, 18 and past 0x14: it goes. Then the merchant pays him ([+0x4BC] up, his money down), the captain's
+// [+0xF] is the merchant, the ship's captain goes to its town's tavern (0x526B00: the one on the ship, whoever he
+// is), the letters 0x51 to the merchant and 0x50 to the ship's owner (his names, a u16), and the event becomes a 0x29
+// in 14 days ([+0x8] the town, [+0x10] 1). The game writes past its towns or merchants where a ship at sea or an owner
+// past the merchants would take it: left out here. Checked with the oracle: scenario hired_captain.
+bool fn_4ddf40(SaveGame& save, uint16_t event) {
+	GlobalMemory& g = save.globals;
+	constexpr uint32_t kConvoyCount = global::kShips + 0xF6;  // u16 (0x6DD896)
+	Event& e = save.events[event];
+	uint32_t s = e.u32(0x8);
+	const uint32_t captain = e.u32(0xC);
+	const uint32_t offer = e.u32(0x10);
+	const uint32_t merchant = e.u32(0x14);
+	Letter letter;  // 0x51A850: one for every letter.
+	if (merchant >= merchant_count(save) || merchant >= save.merchants.size() || captain >= captain_count(save)) {
+		return false;
+	}
+	MerchantMemory& m = merchant_of(save, merchant);
+	const bool on_ship = s < ship_count(save) && ship_of(save, s).u16(0x42) == captain;
+	const bool search = fix_game_bugs() ? (s >= ship_count(save) || !on_ship) : (s >= ship_count(save) || on_ship);
+	if (search) {
+		bool found = false;
+		for (uint32_t k = merchant_count(save); k > 0 && !found;) {
+			const uint32_t first = merchant_of(save, --k).u16(0xE);
+			if (first >= ship_count(save)) {
+				continue;
+			}
+			if (fix_game_bugs()) {
+				uint32_t steps = ship_count(save);  // Guards against a broken chain.
+				for (uint32_t t = first; t < ship_count(save) && steps > 0 && !found; --steps) {
+					if (ship_of(save, t).u16(0x42) == captain) {
+						s = t;
+						found = true;
+					} else {
+						t = ship_of(save, t).u16(0x4);
+					}
+				}
+				continue;
+			}
+			if (ship_of(save, first).u16(0x42) != captain) {
+				return false;  // The game loops for ever here (0x4DE060 jumps to itself).
+			}
+			s = first;
+			found = true;
+		}
+		if (!found) {
+			return false;
+		}
+		e.u32(0x8) = s;
+	}
+	ShipMemory& ship = ship_of(save, s);
+	CaptainMemory& c = save.captains[captain];
+	const int8_t mood = ship.s8(0x3F);
+	const uint32_t skills = uint32_t(c.u8(0xB)) + c.u8(0xA) + c.u8(0x9);
+	const uint32_t asks = uint32_t(int32_t(skills / 50) + mood * 2 + 6) * 500 - ((s & 2) + (captain & 3)) * 500;
+	const uint32_t towns = town_count(save);
+	auto shown_town = [&] { return ship.u8(0x39) < towns ? ship.u8(0x39) : ship.u8(0x13A); };
+	if (mood > 3 || offer < asks) {
+		letter.entry.u8(4) = 0x4E;
+		letter.entry.u8(5) = shown_town();
+		letter.entry.u16(8) = c.u8(2);
+		letter.entry.u16(0xA) = c.u8(3);
+		letter.entry.u16(0xC) = ship.u16(0x15E);
+		letter.entry.u16(0xE) = uint16_t((m.u8(0x1C) << 8) + m.u8(0x1D));
+		send_letter(save, int32_t(merchant), letter);
+		return false;
+	}
+	if (offer > m.u32(0)) {
+		letter.entry.u8(4) = 0x4F;
+		letter.entry.u8(5) = shown_town();
+		letter.entry.u16(8) = c.u8(2);
+		letter.entry.u16(0xA) = c.u8(3);
+		letter.entry.u16(0xC) = m.u8(0x1C);
+		letter.entry.u16(0xE) = m.u8(0x1D);
+		send_letter(save, int32_t(merchant), letter);
+		return false;
+	}
+	auto leads = [&] {
+		const uint16_t convoy = ship.u16(0x8);
+		return convoy < g.u16(kConvoyCount) && save.convoys[convoy].u16(0x10) == s;
+	};
+	switch (ship.u16(0x134)) {
+	case 0:
+	case 1:
+		if (leads()) {
+			if (Sailing* sailing = event_sailing()) {
+				sailing->fn_50a580(ship.u16(0x8));
+			}
+		}
+		break;
+	case 2: case 9: case 15: case 16: case 19: case 20:
+		e.u32(0) += 0x40;
+		return true;
+	case 3:
+		e.u32(0) += 0x41 - ship.u16(0x138);
+		return true;
+	case 4: case 5: case 6:
+		if (leads()) {
+			e.u32(0) += 0x20;
+			return true;
+		}
+		break;
+	case 7: case 12: case 13: case 14:
+		break;
+	case 8:
+		ship.u16(0x134) = 0;
+		if (ship.u8(0x39) < towns) {
+			town_of(save, ship.u8(0x39)).u16(0x994) = 0xFFFF;
+			town_of(save, ship.u8(0x39)).u32(0x990) = 0;
+		}
+		break;
+	default:
+		return false;
+	}
+	m.u32(0x4BC) += offer;
+	m.u32(0) -= offer;
+	c.u8(0xF) = uint8_t(merchant);
+	const uint8_t town = ship.u8(0x39);
+	if (town < towns) {
+		ship_operations_detail::fn_526b00(save, int(town), ship.u16(0x42));
+	}
+	letter.entry.u8(4) = 0x51;
+	letter.entry.u8(5) = town;
+	letter.entry.u16(8) = c.u8(2);
+	letter.entry.u16(0xA) = c.u8(3);
+	letter.entry.u16(0xC) = m.u8(0x1C);
+	letter.entry.u16(0xE) = m.u8(0x1D);
+	send_letter(save, int32_t(merchant), letter);
+	const uint8_t owner = ship.u8(0);
+	letter.entry.u8(4) = 0x50;
+	letter.entry.u16(0xC) = ship.u16(0x15E);
+	if (owner < save.merchants.size()) {
+		const MerchantMemory& o = save.merchants[owner].memory;
+		letter.entry.u16(0xE) = uint16_t((o.u8(0x1C) << 8) + o.u8(0x1D));
+	}
+	send_letter(save, owner, letter);
+	e.u16(6) = 0x29;
+	e.u32(0) += 0xE00;
+	e.u32(8) = town;
+	e.u32(0x10) = 1;
+	return true;
+}
+
+// 0x4E37F4 (the event 0x0B; no code of the game makes it, it would come only from a save): the merchant [+0x8], with
+// 33000 or more, orders a ship of the type [+0xA] at a shipyard (0x52A360, without `force`): from his home town
+// ([+0x19]) round the towns, those whose bit is set in [+0xC] (`shl` by the town: its low 5 bits), until one takes the
+// order: then it goes. Without one it comes back in [+0x12] + 1 ticks while [+0x10], one less each time, was above 0.
+// (The type is handed over in al: the rest of that register still holds [+0xC]'s upper bytes, as here.) A merchant past
+// the count or with less money: it goes, the tick unchanged. Checked with the oracle: scenario unused_events.
+bool fn_4e37f4(SaveGame& save, uint16_t event) {
+	Event& e = save.events[event];
+	const GlobalMemory& g = save.globals;
+	const uint32_t merchant = e.u16(8);
+	if (merchant >= g.u16(global::kWorldMerchantCount) || merchant >= save.merchants.size() ||
+		save.merchants[merchant].memory.s32(0) < 0x80E8) {
+		return false;
+	}
+	e.u32(0) += uint32_t(e.u16(0x12)) + 1;
+	const uint32_t towns = g.u32(global::kWorldTownCount);
+	const uint32_t home = save.merchants[merchant].memory.u8(0x19);
+	if (home < towns) {
+		uint32_t t = home;
+		do {
+			if (e.u32(0xC) & (1u << (t & 31))) {
+				const uint32_t type = (e.u32(0xC) & 0xFFFFFF00u) | e.u8(0xA);
+				if (fn_52a360(save, int(t), e.u8(8), type, 0)) {
+					return false;
+				}
+			}
+			if (++t >= towns) {
+				t = 0;
+			}
+		} while (t != home);
+	}
+	const int16_t left = e.s16(0x10);
+	e.u16(0x10) = uint16_t(left - 1);
+	return left > 0;
+}
+
+// 0x4DDE70 (the event 0x29; no code of the game makes it): the captain [+0xC] (u16) taken out of the tavern of the
+// town [+0x8] (u16; 0x526AA0). A captain or town past theirs, or the captain not there: it goes. With [+0x10] he goes
+// back to the head of that tavern with no owner ([+0xF] 0xFF; 0x526B00) and it comes back in 14 days; without, he is
+// freed (0x5098B0) and it goes. Checked with the oracle: scenario unused_events.
+bool fn_4dde70(SaveGame& save, uint16_t event) {
+	Event& e = save.events[event];
+	const GlobalMemory& g = save.globals;
+	uint16_t captain = e.u16(0xC);
+	const uint32_t town = e.u16(8);
+	if (captain >= g.u16(global::kCaptainCount) || town >= g.u32(global::kWorldTownCount)) {
+		return false;
+	}
+	if (!ship_trade_detail::fn_526aa0(save, int(town), captain)) {
+		return false;
+	}
+	if (e.u32(0x10) != 0) {
+		save.captains[captain].u8(0xF) = 0xFF;
+		ship_operations_detail::fn_526b00(save, int(town), captain);
+		e.u32(0) += 0xE00;
+		return true;
+	}
+	events_rare_detail::fn_5098b0(save, captain);
+	return false;
+}
+
 }  // namespace events_towns_detail
 
 using namespace events_towns_detail;
@@ -2886,6 +3109,12 @@ int events_towns(SaveGame& save, uint16_t event, uint16_t type) {
 		return fn_4e8804(save, event) ? 1 : 0;  // Company shares: the dividends.
 	case 0x09:
 		return fn_4e2824(save, event) ? 1 : 0;  // A harvest's letters (made by the mission interpreter's 0xFB).
+	case 0x0B:
+		return fn_4e37f4(save, event) ? 1 : 0;  // A ship ordered at a shipyard (nothing makes it).
+	case 0x28:
+		return fn_4ddf40(save, event) ? 1 : 0;  // A captain hired away (only dead code makes it).
+	case 0x29:
+		return fn_4dde70(save, event) ? 1 : 0;  // A captain out of a tavern (nothing makes it).
 	default:
 		return -1;
 	}

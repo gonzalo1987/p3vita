@@ -44,8 +44,8 @@ int merchant_for_tick(const SaveGame& save, uint32_t tick);
 // El tick de ciudad (0x51BA10) de la ciudad `town`.
 void town_tick(SaveGame& save, int town);
 
-// Un tick completo. Without `run_queue` the operations the tick queues stay in
-// save.queued_operations and the battles' clock doesn't run: one tick of a
+// Un tick completo (@fn 0x530E80: one tick of advance_time, its pieces in the game's order). Without `run_queue`
+// the operations the tick queues stay in save.queued_operations and the battles' clock doesn't run: one tick of a
 // long advance_time, whose operations run after it (a new game's 0xC4). With
 // it, before the queue, the ships in sight twice (0x50DC50, as the code 0xC4
 // after its advance_time: ships_in_sight.hpp).

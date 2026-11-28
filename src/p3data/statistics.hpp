@@ -27,7 +27,7 @@ constexpr uint32_t kStatistics = 0x6DFC90;
 // on the same days, its averages. Last, the counters and flags of the header.
 void daily_statistics(SaveGame& save);
 
-// 0x54E170 (on 0x6DFC90): the object of the merchant if it hasn't one, at the
+// @fn 0x54E170 (on 0x6DFC90): the object of the merchant if it hasn't one, at the
 // head of the list (0x54CA20). The game calls it when an AI merchant goes
 // bankrupt and starts again (0x4F5D80, the operation 0x65) and from the
 // operations 0xA7 (0x541D70) and 0xB3 (0x542A30), after 0x4F7BB0. p3vita
@@ -35,7 +35,7 @@ void daily_statistics(SaveGame& save);
 // aren't in p3vita yet.
 void add_merchant_statistics(SaveGame& save, int merchant);
 
-// 0x54E1F0 (on 0x6DFC90): if the merchant is below the number of merchants
+// @fn 0x54E1F0 (on 0x6DFC90): if the merchant is below the number of merchants
 // (u16 0x6DE4AA), takes the merchant's object out of the list and frees it
 // with its years (0x54CB40). The game calls it when an AI merchant goes
 // bankrupt (0x4F5D80), before 0x54E170 gives the merchant a new one.
