@@ -89,6 +89,7 @@
 #include "settings.hpp"
 #include "new_game_window.hpp"
 #include "start_screen.hpp"
+#include "bink_player.hpp"
 #include "text_renderer.hpp"
 
 using namespace p3::data;
@@ -22811,6 +22812,9 @@ struct Options {
 	const char* save = nullptr;  // The save to start from (in the archive), instead of kStartSave.
 	bool start_screen = false;  // The start screen also with --steps (it opens without --save otherwise).
 	const char* video = nullptr;  // --video N: the event video N played over the screen at the start (to check it).
+	const char* bink = nullptr;  // --bink FILE: a Bink video (a file on disk) played at the start (to check it).
+	bool intro = false;  // --intro: the introduction also in a run with --steps.
+	bool no_intro = false;  // --no-intro: without the introduction (the game's /nointro).
 };
 
 // The folders where the game's loose files (its Musik folder) may be: the data folder (on the Vita
@@ -22896,7 +22900,8 @@ void print_usage() {
 	std::printf(
 		"usage: p3vita [DATA_DIR] [--cpr FILE] [--steps STEPS] [--screenshot FILE.png]\n"
 		"              [--debug-state STATES] [--exe Patrician3.exe] [--fix-game-bugs on|off]\n"
-		"              [--save missav/N.pat] [--start-screen] [--video N]\n"
+		"              [--save missav/N.pat] [--start-screen] [--video N] [--bink FILE]\n"
+		"              [--intro] [--no-intro]\n"
 		"\n"
 		"Shows the towns of Patrician III. DATA_DIR is the folder with p2arch0_eng.cpr\n"
 		"(and p2arch0_spa.cpr for the Spanish version, optional); by default data/ and\n"
@@ -22916,6 +22921,12 @@ void print_usage() {
 		"Without --save (or --debug-state) it starts on the game's main menu: a new\n"
 		"game or a saved one. --start-screen shows it also with --steps; otherwise a\n"
 		"run with --steps starts on missav/1.pat as before.\n"
+		"\n"
+		"Before the main menu it plays the game's introduction (Intro_1.bik,\n"
+		"Intro_2.bik and Intro_3.bik in the data folder or beside the archive; in\n"
+		"English Intro_N_eng.bik first, in Spanish Intro_N_spa.bik), as the game does\n"
+		"unless --no-intro (its /nointro); a run with --steps plays it only with\n"
+		"--intro. --bink FILE plays a Bink video at the start, to check it.\n"
 		"\n"
 		"With --steps or --screenshot it runs without a window: it plays the steps,\n"
 		"saves the screen into FILE.png at the end and quits.\n"
@@ -22941,6 +22952,7 @@ int parse_options(int argc, char** argv, Options& options) {
 			: arg == "--exe" ? &options.exe
 			: arg == "--save" ? &options.save
 			: arg == "--video" ? &options.video
+			: arg == "--bink" ? &options.bink
 			: nullptr;
 		if (arg == "--help" || arg == "-h") {
 			print_usage();
@@ -22948,6 +22960,10 @@ int parse_options(int argc, char** argv, Options& options) {
 		}
 		if (arg == "--start-screen") {
 			options.start_screen = true;
+			continue;
+		}
+		if (arg == "--intro" || arg == "--no-intro") {
+			(arg == "--intro" ? options.intro : options.no_intro) = true;
 			continue;
 		}
 		if (value) {
@@ -23094,6 +23110,36 @@ int main(int argc, char** argv) {
 		}
 		return shown;
 	};
+	// The Bink videos (bink_player.hpp), beside the game as binkplay.exe finds them (on the Vita in ux0:data/p3vita/).
+	// While one plays the viewer runs nothing else (bink_frame in the main loop), as the game waiting for binkplay.exe.
+	p3::app::BinkPlayer bink(renderer, sound);
+	// The introduction (0x4636A5..0x463840: unless /nointro, with binkplay.exe and the three Intro_N.bik found, the
+	// three one after the other): the language's files (Intro_N_eng.bik or Intro_N_spa.bik, else Intro_N.bik, as the
+	// game's folder has them; the Spanish version's Intro_1 and Intro_3 are empty), all three needed.
+	auto start_intro = [&]() {
+		std::vector<std::string> files;
+		for (int n = 1; n <= 3; ++n) {
+			const std::string base = "Intro_" + std::to_string(n);
+			std::string file = p3::app::find_game_file(data_roots, base + (settings.spanish ? "_spa" : "_eng") + ".bik");
+			if (file.empty()) {
+				file = p3::app::find_game_file(data_roots, base + ".bik");
+			}
+			if (file.empty()) {
+				return false;
+			}
+			files.push_back(file);
+		}
+		return bink.start(files, app_ticks());
+	};
+	// @fn 0x469AF0 (its code 0x25, 0x46A5C6..0x46A7DA, the part of binkplay.exe): the Alderman's end, sound.cp0 (a
+	// Bink under another name; the same in both versions), for the event videos' window: false without it (the game
+	// goes on as without binkplay.exe or sound.cp0). The game waits for it with its window hidden, then gives the time
+	// it took to its clocks (0x42BA60 on *0x6CBB40 and *0x6DCCF0, 0x46A792..0x46A7BF): `on_end` gets it, in ms.
+	auto start_alderman_video = [&](std::function<void(uint32_t)> on_end) {
+		const std::string file = p3::app::find_game_file(data_roots, "sound.cp0");
+		return !file.empty() && bink.start({file}, app_ticks(), std::move(on_end));
+	};
+	(void)start_alderman_video;  // (Its caller, the event videos' window, is the game's end session's.)
 	// The town view's sounds (town_sounds.hpp): iso.ini's keys and its lists (the view made at the start, 0x588352).
 	p3::app::TownSounds town_sounds(sound);
 	{
@@ -25754,12 +25800,80 @@ int main(int argc, char** argv) {
 		}
 		SDL_RenderPresent(renderer);
 	};
+	// A Bink video on the screen (bink_player.hpp): binkplay.exe's '.' (the next file) by a tap, X, or '.', Space or
+	// Enter on the PC; its Escape (all ended) by Circle, Start or Escape.
+	auto bink_frame = [&]() {
+		SDL_Event event;
+		while (SDL_PollEvent(&event)) {
+			if ((event.type == SDL_FINGERDOWN || event.type == SDL_FINGERMOTION || event.type == SDL_FINGERUP) &&
+				rear_touch(event.tfinger.touchId)) {
+				continue;
+			}
+			switch (event.type) {
+			case SDL_QUIT:
+				running = false;
+				break;
+			case SDL_CONTROLLERDEVICEADDED:
+				if (!controller) {
+					controller = SDL_GameControllerOpen(event.cdevice.which);
+				}
+				break;
+			case SDL_CONTROLLERBUTTONDOWN:
+				if (event.cbutton.button == SDL_CONTROLLER_BUTTON_A) {
+					bink.next(app_ticks());
+				} else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_B ||
+					event.cbutton.button == SDL_CONTROLLER_BUTTON_START) {
+					bink.stop(app_ticks());
+				}
+				break;
+			case SDL_KEYDOWN:
+				if (event.key.keysym.sym == SDLK_ESCAPE) {
+					bink.stop(app_ticks());
+				} else if (event.key.keysym.sym == SDLK_PERIOD || event.key.keysym.sym == SDLK_SPACE ||
+					event.key.keysym.sym == SDLK_RETURN) {
+					bink.next(app_ticks());
+				}
+				break;
+			case SDL_FINGERUP:
+				bink.next(app_ticks());
+				break;
+			default:
+				break;
+			}
+		}
+		if (!running) {
+			return;
+		}
+		bink.step(app_ticks());
+		bink.draw(kScreenWidth, kScreenHeight);
+		if (script && !script->screenshot().empty()) {
+			std::string error;
+			if (p3::app::save_screenshot(renderer, kScreenWidth, kScreenHeight, script->screenshot(), error)) {
+				std::printf("%s\n", script->screenshot().c_str());
+			} else {
+				std::fprintf(stderr, "%s\n", error.c_str());
+				screenshot_failed = true;
+			}
+		}
+		SDL_RenderPresent(renderer);
+	};
+	// The introduction before the main menu, as the game's start (or --bink's video).
+	if (options.bink) {
+		bink.start({options.bink}, app_ticks());
+	} else if (start_open && !options.no_intro && (!script || options.intro)) {
+		start_intro();
+	}
 	while (running) {
 		if (script) {
 			script->start_frame();
 			if (script->finished()) {
 				break;
 			}
+		}
+		if (bink.playing()) {
+			sound.update(app_ticks());
+			bink_frame();
+			continue;
 		}
 		{
 			// The sound: the volumes (the options screen's as they move), the main menu's music and the fades.

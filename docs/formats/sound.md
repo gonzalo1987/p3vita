@@ -19,9 +19,8 @@ what is done.
   per channel (the first sample, int16, and the step index, a byte, then a byte 0) and then 4-bit codes, the low
   nibble first; with two channels, 4 bytes (8 samples) of each in turn. The `fact` chunk gives the samples' count.
 - **The event videos** (`Videos\*.sks` beside the game, «SK10», 142 MB, the same in both versions): videos of JPEG
-  frames with their music from `Musik\Rendering` ([Videos] below; «The event videos» below). The introduction is a
-  Bink video (`Intro_2.bik`; `Intro_1.bik` and `Intro_3.bik` are empty, 5 frames), and so is the Alderman's end
-  (`sound.cp0`, «BIKi», run by `binkplay.exe sound.cp0 /k /r /c /u1 /d508` from the event window's code 0x25).
+  frames with their music from `Musik\Rendering` ([Videos] below; «The event videos» below). The introduction
+  (`Intro_1.bik`, `Intro_2.bik`, `Intro_3.bik`) and the Alderman's end (`sound.cp0`) are Bink videos: [bink.md](bink.md).
 - `P2.CFG` [OPTIONS]: `LSMUSIK`, `LSSOUND`, `LSVIDEO` (0..127; read at 0x45CE70, kept if 0..255), `SWAPSPEAKER`,
   `VIDEOS`. Without them: LSMUSIK 80 % of the options screen's `[Screen0] Musik=60` (options.ini), so 48; LSSOUND 80;
   LSVIDEO 80.
@@ -218,11 +217,13 @@ ends; its clock is put back when the frame due is past what its file has read. p
 loudness): with the sound and the videos' volume ([+0x1C0], P2.CFG LSVIDEO, 80 by default) not 0, every sample
 stopped (the town view's sounds forgotten, 0x59C010), the music and the atmosphere paused and those fading out
 closed, the video's music opened at `loudness · LSVIDEO / 100` (0..127) and played once ([+0x14], [+0x1DF] set).
-**0x442690**, the music director's frame instead of all else while [+0x1DF] is set (0x42C098), and the window's hide
-(0x469542): with the video's music ended, **0x4425D0**: it closed, the music paused back from 0 with its fade
-([+0x1C7]), the atmosphere paused going on, [+0x1DF] cleared. So the video's music plays on to its end after its
-window closes. The options' «Videos» volume and «Event videos» (P2.CFG VIDEOS, on by default: whether the window
-plays its videos) are p3vita's settings `video_volume` and `event_videos`.
+**0x442690**, the music director's frame instead of all else while [+0x1DF] is set (0x42C098): with the video's
+music ended, **0x4425D0**: it closed, the music paused back from 0 with its fade ([+0x1C7]), the atmosphere paused
+going on, [+0x1DF] cleared. The window's hide (0x469510) calls 0x4425D0 itself (0x469542), whether the music ended or
+not: so the video's music plays on after the video while its window stays open, and stops when the window closes.
+The window's show plays the music whatever came of the video (0x46AAAC: also with the videos off). The options'
+«Videos» volume and «Event videos» (P2.CFG VIDEOS, on by default: whether the window plays its videos) are p3vita's
+settings `video_volume` and `event_videos`.
 
 ## The battles' sounds
 

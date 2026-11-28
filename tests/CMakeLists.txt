@@ -201,3 +201,9 @@ target_link_libraries(town_life_test PRIVATE p3data)
 target_compile_options(town_life_test PRIVATE -Wall -Wextra)
 
 add_test(NAME town_life COMMAND town_life_test)
+
+add_executable(bink_test bink_test.cpp)
+target_link_libraries(bink_test PRIVATE p3data)
+target_compile_options(bink_test PRIVATE -Wall -Wextra)
+
+add_test(NAME bink COMMAND bink_test)

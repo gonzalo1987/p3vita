@@ -137,6 +137,15 @@ public:
 	// of 127, set by 0x442E90).
 	void play_interface(int index);
 
+	// The Bink videos' sound (binkplay.exe plays it itself, at full volume: the game's sound object has no part in
+	// it). bink_begin: its queue emptied and, until bink_end, the game's own sound going on unheard (binkplay.exe has
+	// the focus); bink_push: decoded samples (44,100 Hz, interleaved, ±1 at full scale, clamped to 16 bits) queued to
+	// play as they come; bink_clear: the queue dropped (a video skipped).
+	void bink_begin();
+	void bink_push(const float* samples, size_t count, int channels);
+	void bink_clear();
+	void bink_end();
+
 	// @fn 0x444030: the music director's each frame (0x42C080 → 0x444030): the fades moved on.
 	void fade();
 	// Each frame, with the game's clock in ms (*0x6DCCF0): the streams that ended closed.
@@ -222,6 +231,9 @@ private:
 	std::function<void()> on_stop_samples_;
 	uint32_t now_ = 0;
 	bool log_ = false;
+	bool bink_ = false;  // A Bink plays: only its sound heard.
+	std::vector<int16_t> bink_queue_;  // Its samples to play (stereo), from bink_at_ on.
+	size_t bink_at_ = 0;
 	std::vector<int16_t> scratch_;  // The audio thread's decoded samples.
 	std::vector<int32_t> sum_;
 };

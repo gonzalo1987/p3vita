@@ -456,12 +456,18 @@ abajo, en «Hecho»). Falta:
 - [ ] **Parte 6, los vídeos**. Hechos los de los sucesos (28-11-2026: `sks_video.hpp`, `video_player.hpp` con el
   reloj de Vto.dll, su música 0x442460 / 0x4425D0 / 0x442690, las opciones «Volumen Vídeos» y «Vídeos»;
   `start_event_video` para la ventana de los vídeos de sucesos, que es de la sesión del final, y `--video N` para
-  probarlos; la carpeta `Videos` en `ux0:data/p3vita/Videos/`). Falta engancharlos en esa ventana cuando esté en
-  `main`, y los Bink, con un mismo descodificador (FFmpeg u otro): la introducción
-  (`Intro_2.bik`) y el final de Gobernador, que no es `Eldermann.sks` sino `sound.cp0` (un Bink disfrazado, 14,7 MB):
-  el código 0x25 de la ventana (0x46A5C6..0x46A7DA) lanza `binkplay.exe sound.cp0 /k /r /c /u1 /d508` y lo espera a
-  pantalla entera; `Eldermann.sks` es solo del código 6 (gana otro humano, en red). Con ellos, la casilla «Notificación de sucesos» de los ajustes de las cartas ([+0x3B]
-  del jugador), que decide además la alarma del mapa del mar (0x50DC50 → 0x50D2B0, arriba).
+  probarlos; la carpeta `Videos` en `ux0:data/p3vita/Videos/`); los engancha en esa ventana la sesión del final (su
+  aviso del 28-11-2026). Hechos también los Bink (28-11-2026, [formats/bink.md](formats/bink.md)), con un
+  descodificador propio sin FFmpeg (la elección del usuario): `p3data/bink.hpp` (contenedor, vídeo y audio; las tablas
+  sacadas de `binkplay.exe`; los 7666 fotogramas de los ocho Bink de las dos versiones iguales a los de FFmpeg),
+  `app/bink_player.hpp` (a pantalla de la escala del juego, tocar o X = el «.» de binkplay, ○ o Start = su Esc; su
+  sonido a todo volumen, el del juego sigue sin oírse mientras), la introducción al arrancar como el juego
+  (0x4636A5..0x463840: `Intro_1..3.bik` del idioma; `--no-intro` como su `/nointro`) y el final de Gobernador
+  (`sound.cp0`, que el código 0x25 de la ventana, 0x46A5C6..0x46A7DA, lanza con `binkplay.exe sound.cp0 /k /r /c /u1
+  /d508` y espera; `Eldermann.sks` es solo del código 6, gana otro humano, en red): `start_alderman_video` para la
+  ventana de la sesión del final, que lo engancha. Falta probarlo en la Vita (su velocidad). Con ellos, la casilla
+  «Notificación de sucesos» de los ajustes de las cartas ([+0x3B] del jugador), que decide además la alarma del mapa
+  del mar (0x50DC50 → 0x50D2B0, arriba).
 - [ ] La ventana de los vídeos de sucesos (*0x6CC7E8) es del apartado 1 (partes 2 a 4, hechas el 28-11-2026: el motor
   manda sus 25 llamadas, el visor la enseña como el juego con los vídeos apagados, sus líneas de noticias, la ventana del
   final y la pantalla del final). Los vídeos de la parte 6 enganchados en ella (28-11-2026, sesión del final, a

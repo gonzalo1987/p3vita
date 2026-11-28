@@ -72,6 +72,7 @@ add_library(p3data STATIC
 	seamap.cpp
 	simulation.cpp
 	sks_video.cpp
+	bink.cpp
 	sound.cpp
 	tile_anims.cpp
 	port_scene.cpp
