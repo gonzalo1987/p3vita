@@ -1980,6 +1980,12 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 					town.memory.u8(0x9BC) = 3;
 				}
 			}
+		} else if (state == "frozen") {
+			// Every town's harbour frozen ([+0x2C8] |= 0x4000000, as the ice event 0x4E45C4; the event 0x35 thaws it):
+			// the sea map's ice floes (with the fixes) and the towns' ice. Only for the eyes.
+			for (auto& town : save.towns) {
+				town.memory.u32(0x2C8) |= 0x4000000u;
+			}
 		} else if (state == "plague") {
 			for (auto& town : save.towns) {
 				town.memory.u32(0x2C8) |= 8u;

@@ -89,6 +89,11 @@ constexpr int8_t kGullWays[8][2] = {{1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-
 constexpr float kGullStep = 0.2f;
 // The roebucks' places (0x45912F, 0x4591EB: the screen's y without the window's top).
 constexpr int kRoebucks[2][2] = {{0x66C, 0x661}, {0x7C4, 0x262}};
+// The ice floes: 0x66D76C, the 3 areas a town's symbol is looked for in (x, y, right, bottom: inside, the edges out);
+// 0x69852C, the floe's place in each (its middle).
+constexpr int16_t kFloeAreas[3][4] = {{442, 1521, 658, 1691}, {2265, 147, 2332, 453}, {1497, 1263, 1578, 1444}};
+constexpr int16_t kFloePlaces[3][2] = {{503, 1468}, {2258, 343}, {1533, 1253}};
+constexpr uint32_t kFrozen = 0x4000000;  // A town's [+0x2C8]: its harbour frozen (the event 0x35 thaws it).
 
 std::string archive_text(const p3::data::CprArchive& archive, const char* path) {
 	std::vector<uint8_t> data;
@@ -125,7 +130,7 @@ SeaMapLife::SeaMapLife(SDL_Renderer* renderer, const p3::data::CprArchive& archi
 	load_picture(p3::data::ini_int(scrollmaps, "Wetter", "FlauteID", 30000), calm_);
 	load_picture(p3::data::ini_int(scrollmaps, "Wetter", "SturmschattenID", 30001), shadow_);
 	// 0x44A6C4..0x44A9CB: [ANIM0] the whales, [ANIM2] the glints, [ANIM3..6] the fish, [ANIM7] the waves, [ANIM8..15]
-	// the gull, [ANIM16], [ANIM17] the roebucks (and [ANIM18] the route's cross, [ANIM19] the ice floes: later).
+	// the gull, [ANIM16], [ANIM17] the roebucks, [ANIM19] the ice floes (and [ANIM18] the route's cross: later).
 	load_anim(scrollmaps, 0, whale_def_);
 	load_anim(scrollmaps, 2, glint_def_);
 	for (int k = 0; k < 4; ++k) {
@@ -137,6 +142,7 @@ SeaMapLife::SeaMapLife(SDL_Renderer* renderer, const p3::data::CprArchive& archi
 	}
 	load_anim(scrollmaps, 16, roebuck_defs_[0]);
 	load_anim(scrollmaps, 17, roebuck_defs_[1]);
+	load_anim(scrollmaps, 19, floe_def_);
 	for (Anim& a : whales_) {
 		a.def = &whale_def_;
 	}
@@ -154,6 +160,9 @@ SeaMapLife::SeaMapLife(SDL_Renderer* renderer, const p3::data::CprArchive& archi
 	}
 	for (size_t k = 0; k < roebucks_.size(); ++k) {
 		roebucks_[k].def = &roebuck_defs_[k];
+	}
+	for (Anim& a : floes_) {
+		a.def = &floe_def_;
 	}
 }
 
@@ -498,9 +507,13 @@ void SeaMapLife::step_animals(const p3::data::SaveGame& save, const p3::data::Na
 // ships' count and its [+0xA], the sea map's countdown set by a ship of the player seeing it, not 0) gives its kind
 // ([+0x2A88 + n]; all 0xFF first), for the kinds 0..2 their frames (48, 30, 15) and a step of 100 ms, and its place (a
 // storm's 30 higher); its box (64², a storm's 60 taller) meeting the window with its step's time past asks for its
-// sound (0x459527, the kind 3: the box's left top in the map, the window's top twice). (The rest:
-// the ice floes by the towns' table, never shown: a later batch. The rectangles it marks to redraw, the viewer
-// draws all.) Then the stepping of 0x44B630 and 0x44B970 (the paint runs both, each stepping every slot in use: the
+// sound (0x459527, the kind 3: the box's left top in the map, the window's top twice). Then the ice floes: for each
+// town (0x6DE4B8) whose StadtDaten row's word [+0x2C] has 0x4000000, each of the 3 areas (0x66D76C) holding its
+// symbol's place (the row's [+0], [+4]) gets its floe, centred on its place (0x69852C), started looping if not
+// running; the floes no town asked for are stopped. That word is SituationDerStadtAmFluss, 16 bits (read into esi
+// zeroed): 0x4000000 is never there and the floes are never shown, a slip; with the fixes on, the town's own frozen
+// bit, its [+0x2C8] & 0x4000000 (the same offset with a 0 more: the bit the ice event sets). (The rectangles it marks
+// to redraw, the viewer draws all.) Then the stepping of 0x44B630 and 0x44B970 (the paint runs both, each stepping every slot in use: the
 // second does nothing more), from rand(): when [+0x29E8 + 4n] is past, a new time `now − ftol(step · frames · r /
 // −4)` and the way forward when r ≤ 0.5 (r = rand() / 32767); forward at the frame 0, back at the last (clamped);
 // each step a frame on or back.
@@ -538,6 +551,37 @@ void SeaMapLife::step_weather(const p3::data::SaveGame& save, SeaSounds* sounds,
 			// The point: the box's left top, the window's top added twice (0x459510..0x459521; the sound takes it off
 			// once): 42 pixels low, a slip; in the map with the fixes on.
 			sounds->play(3, uint16_t(n), seen.x, seen.y + (p3::data::fix_game_bugs() ? 0 : kWindowTop), int(kind), now);
+		}
+	}
+	// The ice floes (0x459552..0x45977E).
+	bool asked[3] = {false, false, false};
+	const bool fix = p3::data::fix_game_bugs();
+	const uint32_t towns = std::min<uint32_t>(g.u32(p3::data::global::kWorldTownCount), uint32_t(save.towns.size()));
+	for (uint32_t i = 0; i < towns; ++i) {
+		const uint32_t row = 0x6DDB90 + 0x34 * g.u8(0x6DE4B8 + i);
+		const int32_t x = g.s32(row);
+		const int32_t y = g.s32(row + 4);
+		const uint32_t bits = fix ? save.towns[i].memory.u32(0x2C8) : uint32_t(g.u16(row + 0x2C));
+		if (!(bits & kFrozen)) {
+			continue;
+		}
+		for (size_t k = 0; k < floes_.size(); ++k) {
+			const int16_t* a = kFloeAreas[k];
+			if (!(y < a[3] && y > a[1] && x > a[0] && x < a[2])) {
+				continue;
+			}
+			Anim& f = floes_[k];
+			f.x = kFloePlaces[k][0] - floe_def_.w / 2;
+			f.y = kFloePlaces[k][1] - floe_def_.h / 2;
+			if (!f.running) {
+				start(f, true, now);
+			}
+			asked[k] = true;
+		}
+	}
+	for (size_t k = 0; k < floes_.size(); ++k) {
+		if (!asked[k]) {
+			floes_[k].running = false;
 		}
 	}
 	// 0x44B630 / 0x44B970: the stepping.
@@ -587,11 +631,16 @@ void SeaMapLife::draw_under(int camera_x, int camera_y) {
 	}
 }
 
-// The paint (0x44AB70) after the ships: the 2 whales, the 4 fish, the first running way of the gull, the 2 roebucks, those
-// running. (The 3 ice floes between the whales and the fish: a later batch.)
+// The paint (0x44AB70) after the ships: the 2 whales, the 3 ice floes, the 4 fish, the first running way of the gull,
+// the 2 roebucks, those running.
 void SeaMapLife::draw_animals(int camera_x, int camera_y) {
 	const uint32_t now = now_;
 	for (Anim& a : whales_) {
+		if (a.running) {
+			draw_anim(a, camera_x, camera_y, now);
+		}
+	}
+	for (Anim& a : floes_) {
 		if (a.running) {
 			draw_anim(a, camera_x, camera_y, now);
 		}

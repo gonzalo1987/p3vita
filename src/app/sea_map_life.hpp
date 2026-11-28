@@ -119,7 +119,7 @@ private:
 	Picture shadow_;  // SturmschattenID (30001): [+0xD4]
 
 	// The animations (0x44A6C4..0x44A9CB, each [ANIMn] loaded once and copied, 0x4ADA30).
-	AnimDef whale_def_, glint_def_, wave_def_, roebuck_defs_[2];
+	AnimDef whale_def_, glint_def_, wave_def_, roebuck_defs_[2], floe_def_;
 	std::array<AnimDef, 4> fish_defs_;  // [ANIM3..6]: right down to left up, left up to right down, left down to
 										// right up, right up to left down
 	std::array<AnimDef, 8> gull_defs_;  // [ANIM8..15]: the 8 ways, up-right first, clockwise
@@ -129,6 +129,7 @@ private:
 	std::array<Anim, 3> waves_;  // +0xE58 ..
 	std::array<Anim, 8> gulls_;  // +0x10E0 ..
 	std::array<Anim, 2> roebucks_;  // +0x17A0, +0x1878
+	std::array<Anim, 3> floes_;  // +0x1A28 + 0xD8 k: the ice floes
 	float gull_x_ = 0.0f;  // [+0x29CC]
 	float gull_y_ = 0.0f;  // [+0x29D0]
 	uint32_t gull_turn_at_ = 0;  // [+0x2910]

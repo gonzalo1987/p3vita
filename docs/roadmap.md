@@ -65,7 +65,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); queda lo de la red (apartado 8), lo que el juego no usa y comprobar más de 60 días |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan del mapa del mar los témpanos, sus barcos y la ruta, y detalles (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan del mapa del mar sus barcos y la ruta, y detalles (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -93,7 +93,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo y los animales, quedan los témpanos, sus barcos y la ruta (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo, los animales y los témpanos, quedan sus barcos y la ruta (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -397,9 +397,8 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     tormentas con su sombra, las calmas y los icebergs de las 16 casillas del mundo que ha visto un barco del jugador
     (0x459380, 0x44B630, 0x44B970), con su sonido; estado `sea-weather`; las ballenas, los destellos, las olas, los
     peces, la gaviota y los corzos (0x458050, 0x44F680, las animaciones [ANIMn] con sus [TIMERn]); la lista de barcos
-    de la vista (0x4516B0). Quedan, por este orden:
-    - Los témpanos (0x459380 los busca en una palabra de 16 bits con un bit que no cabe: nunca salen, un fallo del
-      juego; reproducido así y, con el ajuste, en las zonas de las ciudades heladas).
+    de la vista (0x4516B0); los témpanos en la desembocadura de los ríos de Colonia, Torum y Nóvgorod heladas (con el
+    ajuste: en el juego no salen nunca, «Corregidos con el ajuste»; estado `frozen`). Quedan, por este orden:
     - Los barcos del mapa del mar como los del juego: el juego solo dibuja (0x44CBF0) y oye los de la lista de 0x4516B0,
       los barcos del jugador que navegan (o la cabeza de su convoy) y los que tienen a la vista, y otra lista más
       ([+0x28A8], 0x4530B0, por leer); el visor dibuja y oye todos los que navegan. Con sus marcas por dueño y la flecha
@@ -1032,6 +1031,13 @@ de cada ciudad ([0x9B4]) da la vuelta en cada guardado y carga (sin confirmar; s
   texto: el visor acaba la frase con su punto.
 
 ### Corregidos con el ajuste
+
+**Los témpanos del mapa del mar** (0x459380; 28-11-2026, seguro, leído en el código): cada fotograma el mapa busca
+las ciudades heladas para poner un témpano ([ANIM19]) en la desembocadura de su río (tres zonas: Colonia, Torum y
+Nóvgorod), pero mira el bit de la helada (0x4000000) en la palabra de 16 bits `SituationDerStadtAmFluss` de la tabla
+de StadtDaten.ini ([+0x2C]), donde no cabe, en vez de en la situación de la ciudad ([+0x2C8], el mismo desplazamiento
+con un 0 más): los témpanos no salen nunca. Solo es la vista. Reproducido; corregido detrás de `fix_game_bugs()` (la
+situación de la ciudad; `sea_map_life.cpp`, estado `frozen`).
 
 **La pantalla del final con piezas de la barra de arriba** (0x421770; 28-11-2026, seguro, leído y trazado): la pantalla
 carga su imagen y su botón por número (la animación 0x30 y el botón 3) del ini que le da la pantalla de juego,
