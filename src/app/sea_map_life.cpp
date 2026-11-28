@@ -129,6 +129,9 @@ SeaMapLife::SeaMapLife(SDL_Renderer* renderer, const p3::data::CprArchive& archi
 	load_picture(p3::data::ini_int(scrollmaps, "Wetter", "EisbergID", 30002), iceberg_);
 	load_picture(p3::data::ini_int(scrollmaps, "Wetter", "FlauteID", 30000), calm_);
 	load_picture(p3::data::ini_int(scrollmaps, "Wetter", "SturmschattenID", 30001), shadow_);
+	// 0x44AACB..0x44AB0C: the chosen ships' arrow's bob.
+	bob_height_ = p3::data::ini_int(scrollmaps, "Navmap0", "WippHoehe", 10);
+	bob_wait_ = p3::data::ini_int(scrollmaps, "Navmap0", "WippGeschwindigkeit", 50);
 	// 0x44A6C4..0x44A9CB: [ANIM0] the whales, [ANIM2] the glints, [ANIM3..6] the fish, [ANIM7] the waves, [ANIM8..15]
 	// the gull, [ANIM16], [ANIM17] the roebucks, [ANIM19] the ice floes (and [ANIM18] the route's cross: later).
 	load_anim(scrollmaps, 0, whale_def_);
@@ -302,6 +305,57 @@ int SeaMapLife::rand15() {
 	return int((seed_ >> 16) & 0x7FFF);
 }
 
+SDL_Texture* SeaMapLife::arrow(SDL_Rect& frame) {
+	const Picture* p = picture(30039);  // 0x7557 (0x44CC22, 0x44F09B)
+	if (!p || p->frames.empty()) {
+		return nullptr;
+	}
+	frame = p->frames[0];
+	return p->texture;
+}
+
+// The sea map's frame (0x44DCE0), its parts for the arrows. 0x44F000..0x44F0A7: with chosen ships ([+0x2B29]), the
+// bob [+0x2B0C] one up or down each WippGeschwindigkeit ms, turning down past WippHoehe (at it or over: from 10 the
+// first rise ends at 11) and up at 0; without, 10. 0x44F243..0x44F42B: a target's flash, each 35 ms (its time on by
+// 35, or now if behind), its alpha up by its step; past 255 it is 255 and the step turns; under 0 it is 0, the step
+// turns and the flash ends.
+void SeaMapLife::ships_frame(size_t chosen, uint32_t now) {
+	if (chosen == 0) {
+		bob_ = 10;
+	} else if (bob_at_ < now) {
+		if (bob_down_) {
+			bob_ = uint16_t(bob_ - 1);
+			if (bob_ == 0) {
+				bob_down_ = false;
+			}
+		} else {
+			++bob_;
+			if (bob_ >= bob_height_) {
+				bob_down_ = true;
+			}
+		}
+		bob_at_ = now + uint32_t(uint16_t(bob_wait_));
+	}
+	if (flash_ship_ == 0xFFFF || flash_at_ >= now) {
+		return;
+	}
+	flash_at_ += 0x23;
+	if (flash_at_ < now) {
+		flash_at_ = now;
+	}
+	const int next = int(flash_alpha_) + int(flash_step_);
+	if (next > 0xFF) {
+		flash_alpha_ = 0xFF;
+		flash_step_ = int8_t(-flash_step_);
+	} else if (next < 0) {
+		flash_alpha_ = 0;
+		flash_step_ = int8_t(-flash_step_);
+		flash_ship_ = 0xFFFF;
+	} else {
+		flash_alpha_ = uint8_t(next);
+	}
+}
+
 // @fn 0x44F680 (the sea map shown; the rest of it is the viewer's: the view centred, the sounds stopped): the gull's
 // first way (+0x10E0, up-right) started, looping, at (1200, 900), its turn at once.
 void SeaMapLife::shown(uint32_t now) {
@@ -318,8 +372,9 @@ void SeaMapLife::shown(uint32_t now) {
 // the state 0x16, 0x12 or 0xF, then the ship itself or, in a convoy, its convoy's guide (the convoy's [+0x10]), each
 // whose picture (52 × 56, centred on its place) meets the view; then sorted by their y (each put before the first one
 // lower down: a ship seen by two comes twice). Its ships are those the paint draws (0x44CBF0) and that ask for their
-// sound (kind 4, the picture 5 wider). (The window shown, 0x4B2200: always here.)
-std::vector<uint16_t> SeaMapLife::view_ships(const p3::data::SaveGame& save, const SDL_Rect& view) {
+// sound (kind 4, the picture 5 wider: in the order found, `found`). (The window shown, 0x4B2200: always here.)
+std::vector<uint16_t> SeaMapLife::view_ships(const p3::data::SaveGame& save, const SDL_Rect& view,
+	std::vector<uint16_t>* found_order) {
 	const p3::data::GlobalMemory& g = save.globals;
 	const uint32_t count = g.u16(p3::data::global::kShipCount);
 	std::vector<std::pair<int, uint16_t>> found;
@@ -362,6 +417,9 @@ std::vector<uint16_t> SeaMapLife::view_ships(const p3::data::SaveGame& save, con
 	std::vector<uint16_t> list;
 	std::vector<int> ys;
 	for (const auto& [y, s] : found) {
+		if (found_order) {
+			found_order->push_back(s);
+		}
 		size_t at = 0;
 		while (at < ys.size() && !(ys[at] > y)) {
 			++at;
@@ -373,11 +431,29 @@ std::vector<uint16_t> SeaMapLife::view_ships(const p3::data::SaveGame& save, con
 }
 
 void SeaMapLife::frame(const p3::data::SaveGame& save, const p3::data::NavData* nav, SeaSounds* sounds, int camera_x,
-	int camera_y, int width, int height, uint32_t now) {
+	int camera_y, int width, int height, size_t chosen, uint32_t now) {
 	const SDL_Rect view = {camera_x, camera_y, width, height};
 	now_ = now;
+	// 0x4516B0 (at 0x44EB88): the list, each ship found whose picture, 5 pixels wider all round, meets the view asking
+	// for its sound (0x451DD4, the kind 4) at that box's left top: on the screen, as the game passes it (a bug: 0x45A5F0
+	// takes the map's points, so the ships are only heard by the map's left top); in the map's pixels with the fixes on.
+	std::vector<uint16_t> found;
+	ships_ = view_ships(save, view, &found);
+	if (sounds) {
+		const bool fix = p3::data::fix_game_bugs();
+		for (const uint16_t i : found) {
+			const p3::data::SavedShip& ship = save.ships[i];
+			const SDL_Rect box = {(ship.x() >> 16) - p3::data::kShipSpriteWidth / 2 - 5,
+				(ship.y() >> 16) - p3::data::kShipSpriteHeight / 2 - 5, p3::data::kShipSpriteWidth + 10,
+				p3::data::kShipSpriteHeight + 10};
+			if (meets(box, view)) {
+				sounds->play(4, i, fix ? box.x : box.x - camera_x, fix ? box.y : box.y - camera_y, 0, now);
+			}
+		}
+	}
 	step_animals(save, nav, view, now);
 	step_weather(save, sounds, view, now);
+	ships_frame(chosen, now);
 }
 
 // @fn 0x458050 (the sea map's frame, at 0x44EBBE): the animals and the waves, from rand(). An animation not running
@@ -401,7 +477,7 @@ void SeaMapLife::step_animals(const p3::data::SaveGame& save, const p3::data::Na
 	};
 	// The ships of the window's list ([+0x28A4], [+0x2908], made by 0x4516B0 just before).
 	std::vector<SDL_Point> ships;
-	for (const uint16_t i : view_ships(save, view)) {
+	for (const uint16_t i : ships_) {
 		ships.push_back({save.ships[i].x() >> 16, save.ships[i].y() >> 16});
 	}
 

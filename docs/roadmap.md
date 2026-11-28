@@ -403,12 +403,15 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     (0x459380, 0x44B630, 0x44B970), con su sonido; estado `sea-weather`; las ballenas, los destellos, las olas, los
     peces, la gaviota y los corzos (0x458050, 0x44F680, las animaciones [ANIMn] con sus [TIMERn]); la lista de barcos
     de la vista (0x4516B0); los témpanos en la desembocadura de los ríos de Colonia, Torum y Nóvgorod heladas (con el
-    ajuste: en el juego no salen nunca, «Corregidos con el ajuste»; estado `frozen`). Quedan, por este orden:
-    - Los barcos del mapa del mar como los del juego: el juego solo dibuja (0x44CBF0) y oye los de la lista de 0x4516B0,
-      los barcos del jugador que navegan (o la cabeza de su convoy) y los que tienen a la vista, y otra lista más
-      ([+0x28A8], 0x4530B0, por leer); el visor dibuja y oye todos los que navegan. Con sus marcas por dueño y la flecha
-      que sube y baja sobre los elegidos (`Pfeil01.bmp`, `WippHoehe`, `WippGeschwindigkeit`); el sonido de los barcos
-      (`SeaMapView::ship_sounds`) pasa a esa lista con ello.
+    ajuste: en el juego no salen nunca, «Corregidos con el ajuste»; estado `frozen`); los barcos en el mar como los del
+    juego (0x44CBF0: solo los de la lista, los del jugador que navegan o la cabeza de su convoy y los que tienen a la
+    vista; su marca por dueño con el número del convoy y la barra, la flecha que sube y baja sobre los elegidos y la que
+    destella sobre el objetivo tomado; su sonido desde esa lista). Quedan, por este orden:
+    - Los barcos atracados con los símbolos de ancla y su número en el punto `SchiffAufLand` de cada ciudad (0x44C3B0),
+      en vez de las marcas del visor sobre la ciudad; la segunda lista, la de los barcos que acaban de avistarse
+      (0x452F60 desde 0x50D2B0 del motor, dibujada por 0x4530B0).
+    - Los barcos del minimapa como los del juego (su clase, 0x46D000..0x46F200; el visor pinta todos con la leyenda del
+      manual).
     - Las cruces numeradas de la ruta por puntos, con la última animada ([ANIM18]), en vez de los cuadrados del visor;
       las líneas de las rutas de los elegidos con sus colores (0x44B330).
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).

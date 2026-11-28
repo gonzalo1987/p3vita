@@ -41,10 +41,13 @@ public:
 	// The sea map shown (0x44F680): the gull set off.
 	void shown(uint32_t now);
 	// The sea map's frame (0x44DCE0) for the view at (camera_x, camera_y) of `width` × `height` map pixels, `now` in
-	// milliseconds: the animals (0x458050; `nav` for the glints' water), then the weather's slots (0x459380, each
-	// asking for its sound through `sounds` when not null) and their stepping (the paint's, 0x44B630, 0x44B970).
+	// milliseconds, `chosen` ships chosen: the ships in view (0x4516B0, each asking for its sound through `sounds` when
+	// not null), the animals (0x458050; `nav` for the glints' water), the weather's slots (0x459380, their sounds) and
+	// their stepping (the paint's, 0x44B630, 0x44B970), the arrows (0x44F000.., ships_frame).
 	void frame(const p3::data::SaveGame& save, const p3::data::NavData* nav, SeaSounds* sounds, int camera_x,
-		int camera_y, int width, int height, uint32_t now);
+		int camera_y, int width, int height, size_t chosen, uint32_t now);
+	// The ships in view of the last frame (0x4516B0's list [+0x28A4], by their y): those the paint draws.
+	const std::vector<uint16_t>& ships() const { return ships_; }
 	// The paint's first animations, right over the map (0x44AB70: the 10 glints and the 3 waves), at the last frame's
 	// time (as the draws below).
 	void draw_under(int camera_x, int camera_y);
@@ -56,7 +59,20 @@ public:
 	void draw_storms(int camera_x, int camera_y, int width, int height) const;
 	// The ships the sea map draws and hears in the view (0x4516B0's list, by their y): the local player's sailing ships
 	// (or their convoys' guides) and those in their sight.
-	static std::vector<uint16_t> view_ships(const p3::data::SaveGame& save, const SDL_Rect& view);
+	static std::vector<uint16_t> view_ships(const p3::data::SaveGame& save, const SDL_Rect& view,
+		std::vector<uint16_t>* found = nullptr);
+
+	// The frame's part for the ships' arrows (0x44F000..0x44F0A7, 0x44F243..0x44F42B): the chosen ships' bob and the
+	// target's flash, `chosen` the ships chosen now.
+	void ships_frame(size_t chosen, uint32_t now);
+	// A target taken (0x4501B8, with the operation 0x0E): its arrow flashes once.
+	void flash(uint16_t ship) { flash_ship_ = ship; }
+	// The arrow (Pfeil01.bmp, TEX30039; nullptr if missing), the bob ([+0x2B0C]) and the flashing ship ([+0x2B14]:
+	// none past the ships' count) with its alpha ([+0x2B1C]).
+	SDL_Texture* arrow(SDL_Rect& frame);
+	int bob() const { return bob_; }
+	uint16_t flash_ship() const { return flash_ship_; }
+	uint8_t flash_alpha() const { return flash_alpha_; }
 
 private:
 	// A picture of textures.ini: its texture and its frames (OffsetNSize).
@@ -149,6 +165,17 @@ private:
 	std::array<Slot, 16> slots_{};
 	uint32_t seed_ = 1;
 	uint32_t now_ = 0;  // The last frame's time: the paint's (0x6DCCF0).
+	std::vector<uint16_t> ships_;  // [+0x28A4] ([+0x2908] of them)
+	// The arrows' state (0x4496C9..0x4496E1: the bob 10, the flash's step 30, its alpha 0).
+	int bob_height_ = 10;  // [+0x2B08]: [Navmap0] WippHoehe
+	int bob_wait_ = 50;  // [+0x2B0A]: [Navmap0] WippGeschwindigkeit, ms
+	int bob_ = 10;  // [+0x2B0C]
+	uint32_t bob_at_ = 0;  // [+0x2B10]
+	bool bob_down_ = false;  // [+0x2B2A]
+	uint16_t flash_ship_ = 0xFFFF;  // [+0x2B14]
+	uint32_t flash_at_ = 0;  // [+0x2B18]
+	uint8_t flash_alpha_ = 0;  // [+0x2B1C]
+	int8_t flash_step_ = 0x1E;  // [+0x2B1D]
 };
 
 }  // namespace p3::app
