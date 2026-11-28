@@ -78,9 +78,9 @@ funciones de KERNEL32 que usan se hacen en Python (setup_imports).
 
 Con --barcos (la carpeta de --navdata de save_oracle.py), cada tick hace
 además la actualización de los barcos del juego (0x506720) con los estados
-que reproduce p3vita (en puerto, 0 a 5; en el mar, 0x0F; los convoyes de los
-comerciantes, pero no los de los piratas, que se quedan quietos, ni los
-encuentros de 0x5053C0) y, al final del tick, ejecuta con el ejecutor del
+que reproduce p3vita (todos, salvo el 0x11 y el 0x12 sin los piratas: ver
+DOCKED_SKIP; los convoyes de los comerciantes; los de los piratas y los
+encuentros de 0x5053C0, con los piratas) y, al final del tick, ejecuta con el ejecutor del
 juego (0x535760) las operaciones que se han encolado, en su orden, de los
 códigos de --operaciones (por omisión 0,12,1e,1f,22,23,24,27,3b,46,4b,78,79,7a,7b,85,86:
 zarpar, los capitanes, las expediciones, un barco nuevo, construir con sus materiales y murallas, la dieta de la Hansa, los
@@ -421,7 +421,10 @@ TOWN_MAP_CELLS = (128, 226)
 # game also the letter's [+0x1] |= 0x40, 0x4D7B76).
 TOWN_VIEW_JUMPS = {0x4D7B34: 0x4D7D33}
 EPILOGUE = 0x5079E8
-DOCKED_STATES = (0, 1, 2, 3, 4, 5)
+# With the AI, every state of the docked list's switch (0x507CB0) runs (the 0x11 only with --pirates): 0 to 5, 8 and 9
+# (0x506B8E), 0xA (0x5067C7), 0xC (0x5069E2, nothing) and those without a handler (0x506BE5: the ship deleted,
+# 0x507FB0); and of the sea's (0x507CF0), besides 0x0F (and 0x11, 0x12 with --pirates), 0xA, 0xB and 0x16 (0x5070CF,
+# sunk) and those without a handler (0x5070E5: deleted). Since 2026-11-27 (sailing.cpp); before, only 0 to 5 and 0x0F.
 
 # Funciones de interfaz que no cambian el estado del mundo: dirección →
 # bytes de argumentos que sacan al volver.
@@ -917,7 +920,7 @@ class TownOracle(SaveOracle):
         if self.pirates and status == 0x11:
             allowed = True  # 0x506AF2, a lost ship (with 0x517170)
         elif self.ai:
-            allowed = status in DOCKED_STATES
+            allowed = status != 0x11
         else:
             owner = self.u8(uc.reg_read(UC_X86_REG_ESI))
             human = owner < self.counts()[2] and self.u16(self.merchant(owner) + 8) == 0
@@ -929,8 +932,10 @@ class TownOracle(SaveOracle):
         from unicorn.x86_const import UC_X86_REG_ESI
         status = self.u16(uc.reg_read(UC_X86_REG_ESI) + 0x134)
         # With --pirates, also 0x11 (a lost ship, 0x507022) and 0x12 (a pirate
-        # alone, 0x507099: it becomes a convoy).
-        if status != 0x0F and not (self.pirates and status in (0x11, 0x12)):
+        # alone, 0x507099: it becomes a convoy); with the AI, the others (see
+        # above the docked list's).
+        lost = status in (0x11, 0x12)
+        if status != 0x0F and not (self.pirates and lost) and not (self.ai and not lost):
             uc.reg_write(UC_X86_REG_EIP, SAILING_SKIP)
 
     def _convoy(self, uc, address, size, user_data):

@@ -345,8 +345,16 @@ void write_world(Writer& w, SaveGame& save) {
 			w.from(record, 0, 0x10);
 		}
 	}
-	// The optional object of [+0xE4] (0x533D10): p3data never has it.
-	w.u8(0);
+	// The offers between merchants, the list of [+0xE4] = *0x6DE584 (SaveGame::offers): 1 and its nodes (0x533D10,
+	// each: [+0x4], [+0x8], the four bytes [+0xC..+0xF], [+0x10], a u16 0 (the length of what follows, nothing), and
+	// 1 if another follows, 0 after the last), or 0 without any.
+	w.u8(save.offers.empty() ? 0 : 1);
+	for (size_t k = 0; k < save.offers.size(); ++k) {
+		const GameMemory<0x14>& node = save.offers[k];
+		w.from(node, 0x4, 0x10);
+		w.u16(0);
+		w.u8(k + 1 < save.offers.size() ? 1 : 0);
+	}
 	w.u8(g.u8(W + 0x8F));
 }
 

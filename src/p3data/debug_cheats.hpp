@@ -96,6 +96,13 @@ void fn_41bce0(SaveGame& save, const DebugWindowState& w);
 // [+0x10] is `mission`, copied with its variables, taken out (0x4F3564: unlinked, its variables freed, type 0xFFFF,
 // at the head of the free ones) and made again 256 ticks on (0x4D8CF0) as the copy (its program kept) with a copy
 // of its variables: the mission's script starts again.
+// @fn 0x41BF70: «Hochzeitsfeier», 0x41BE70 with 4.
+// @fn 0x41BF80: «Einbrecher», 0x41BE70 with 0x16.
+// @fn 0x41BF90: «Konkurrenzkampf», 0x41BE70 with 0xA.
+// @fn 0x41BFA0: «Spende», 0x41BE70 with 7.
+// @fn 0x41BFB0: «Wettbewerb Karte», 0x41BE70 with 0x15.
+// @fn 0x4F3564: (on the events' queue, a mission) the first event 0x1B of the mission out of the list, its variables
+//   freed, the type 0xFFFF, at the head of the free ones; true if found (inside fn_41be70).
 void fn_41be70(SaveGame& save, uint32_t mission);
 // 0x41B6D0 «Automatischer Bau» (its entry only with a town): with an office in the town (its first, [+0x784]),
 // for each business type from 20 down to 4 with the town's want u16 [+0x848 + 16 · type] above 250, {0x22, the
@@ -113,6 +120,19 @@ void fn_41b6d0(SaveGame& save, Sailing* sailing, const DebugWindowState& w);
 // Alderman (0x41B5B0); and with the window's town one of the towns, too, the new weapons (0x41B050), the gift
 // (0x41B620), the automatic building (0x41B690), the frozen port (0x41BA70) and the wall (0x41BB40). The network's
 // restart, never (0x41B210).
+// @fn 0x41B3B0: «Kapitän»'s menu entry: out of a network game.
+// @fn 0x41B400: «Werberbrief»'s menu entry: out of a network game.
+// @fn 0x41B500: «Eldermann-Anwärter»'s menu entry: out of a network game.
+// @fn 0x41B5B0: «Eldermann»'s menu entry: out of a network game.
+// @fn 0x41B050: «Neue Waffen»'s menu entry: out of a network game, with a town.
+// @fn 0x41B620: «Geschenk»'s menu entry: out of a network game, with a town.
+// @fn 0x41B690: «Automatischer Bau»'s menu entry: out of a network game, with a town.
+// @fn 0x41BA70: «Hafen einfrieren»'s menu entry: out of a network game, with a town.
+// @fn 0x41BB40: «Mauer fertigstellen»'s menu entry: with a town, out of a network game.
+// @fn 0x41B210: «Netzwerkneustart»'s menu entry: always off.
 bool debug_command_on(const SaveGame& save, uint16_t id, const DebugWindowState& w);
+
+// @fn 0x41BFC0: «Ratsherren» (Einstellungen): a bare ret, nothing (the viewer does nothing either).
+// @skip 0x41B220: «Netzwerkneustart» (a bare ret, its entry always off): left out of the viewer's menu.
 
 }  // namespace p3::data

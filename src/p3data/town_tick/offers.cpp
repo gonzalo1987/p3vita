@@ -1,5 +1,6 @@
 // The offers between merchants (the window of another merchant's office, .let 0x2D → *0x6E5550): a list of nodes on
-// the heap, *0x6DE584, that the game doesn't keep in the save (SaveGame::offers, the head first). A node (0x14 bytes):
+// the heap, *0x6DE584 (the world's [+0xE4], saved with it: savegame.cpp; SaveGame::offers, the head first). A node
+// (0x14 bytes):
 //   [+0x0] the next node (the game's pointer; p3vita keeps 0)   [+0x4] u32 the offer's number   [+0x8] s32 the price
 //   asked of B   [+0xC] u8 A, who offers   [+0xD] u8 B, who is offered   [+0xE] u8 the town   [+0xF] u8 what is offered:
 //   0 wares (u16 [+0x10] the ware, u16 [+0x12] how many barrels or loads), 1 a ship (u16 [+0x10]), 2 money ([+0x10];

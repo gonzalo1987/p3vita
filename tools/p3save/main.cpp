@@ -55,6 +55,7 @@ int usage() {
 		"       p3save <archivo.cpr> <partida> chronicle <Patrician3.exe>\n"
 		"       p3save <archivo.cpr> <partida> letter-picture <entry> <out.png>\n"
 		"       p3save <archivo.cpr> <partida> ticker <Patrician3.exe> <ticker_oracle.py's output>\n"
+		"       p3save <archivo.cpr> <partida> simulate DAYS [EVERY [OUT.pat]]   (p3vita alone: the last town's growth)\n"
 		"\n"
 		"Sin más argumentos, lista las ciudades de la partida (p. ej. missav/1.pat).\n"
 		"Con el número de una ciudad, muestra su almacén, producción y consumo.\n"
@@ -71,7 +72,7 @@ int usage() {
 		"letters prints the letters of the merchant's chain (by default the player's) as\n"
 		"p3vita composes them (letters.hpp) with the exe's texts: entry, type and the\n"
 		"text in hex; - without a text, ? for a type not rewritten yet; with offers, five offers\n"
-		"made first (offer_recipe: their letters 0x1E and 0x1F aren't in a save)\n"
+		"made first (offer_recipe: no save has one pending)\n"
 		"(tools/oracle/letter_oracle.py prints the game's).\n"
 		"chronicle prints the chronicle (the news of the list -2) as p3vita composes it, in\n"
 		"hex (tools/oracle/chronicle_oracle.py prints the game's).\n"
@@ -220,8 +221,8 @@ bool load_any_savegame(const CprArchive& archive, const std::string& path, SaveG
 	return true;
 }
 
-// letters … offers: the offers between merchants aren't in a save (SaveGame::offers), so their letters (0x1E, 0x1F)
-// can't be composed from one. These five are made with the engine's 0x5F before composing, the same ones
+// letters … offers: none of the 12 saves has an offer between merchants pending (SaveGame::offers, saved with the
+// world), so their letters (0x1E, 0x1F) can't be composed from one. These five are made with the engine's 0x5F before composing, the same ones
 // tools/oracle/letter_oracle.py --offers makes in the game (scripts/letters-check.sh with P3_OFFERS=1). From the docked
 // list ([0x6DD888], next [+0x6]): the player's first ship there (its town T) and the first ship there of a merchant
 // past the towns' own and not the player (that merchant, M): to M from the player money (5001, price 500, 1000), beer
@@ -483,7 +484,7 @@ int main(int argc, char** argv) {
 			same ? "same texts from the" : "DIFFERENT texts from the", addresses);
 		return same ? 0 : 1;
 	}
-	if (argc < 3 || argc > 6) {
+	if (argc < 3 || argc > 7) {
 		return usage();
 	}
 	std::string error;
@@ -658,6 +659,67 @@ int main(int argc, char** argv) {
 		options.details = 1;
 		after_game_load(save, 4, true, options);
 		start_campaign(save, campaign, speed);
+	}
+	if (command == "simulate") {
+		// The world DAYS days with p3vita alone (as the viewer runs it, with the player doing nothing), printing
+		// every EVERY days (10) the last town (a town founded last: the Hanse task of the kind 0, roadmap section 2):
+		// its people, its four classes, its [0x76C] (0x100 the market) and the tasks 0x32 of the kind 0 or 5 about
+		// it (merchant, kind, days to the deadline).
+		if (argc < 5) {
+			return usage();
+		}
+		const int days = std::atoi(argv[4]);
+		const int every = argc > 5 ? std::max(1, std::atoi(argv[5])) : 10;
+		std::unique_ptr<NavData> nav = NavData::load(*archive, &error);
+		if (!nav || save.towns.empty()) {
+			std::fprintf(stderr, "%s\n", nav ? "no towns" : error.c_str());
+			return 1;
+		}
+		Sailing sailing(save, *nav, load_sea_map_towns(*archive));
+		sailing.assign_loaded_routes();
+		use_sailing(sailing);
+		const size_t town = save.towns.size() - 1;
+		auto show = [&](int day) {
+			const TownMemory& t = save.towns[town].memory;
+			std::printf("day %d (tick %#x): town %zu: %u people (%u %u %u %u), [0x76C] %#x", day,
+				save.globals.u32(global::kWorldTick), town, t.u32(0x2D4), t.u32(0x2D8), t.u32(0x2DC), t.u32(0x2E0),
+				t.u32(0x2E4), t.u32(0x76C));
+			const uint32_t count = save.globals.u16(0x6DD748);
+			for (uint32_t e = save.globals.u16(0x6DD744); e < count && e < save.events.size();
+				e = save.events[e].u16(0x4)) {
+				const GameMemory<0x18>& ev = save.events[e];
+				if (ev.u16(0x6) == 0x32 && (ev.u8(0xC) == 0 || ev.u8(0xC) == 5) && ev.u8(0x16) == town) {
+					std::printf("; task %u: merchant %u kind %u, %d days to its deadline", e, ev.u8(0xD), ev.u8(0xC),
+						int32_t(ev.u32(0x8) - save.globals.u32(global::kWorldTick)) / 256);
+				}
+			}
+			std::printf("\n");
+			std::fflush(stdout);
+		};
+		for (int day = 0; day <= days; ++day) {
+			if (day % every == 0 || day == days) {
+				show(day);
+			}
+			if (day == days) {
+				break;
+			}
+			for (int k = 0; k < 256; ++k) {
+				advance_game_tick(save, sailing);
+			}
+			if (save.towns.size() - 1 != town) {
+				std::printf("a town more: %zu\n", save.towns.size() - 1);
+			}
+		}
+		if (argc > 6) {
+			// OUT.pat: the save at the end (to go on from it in another run; no .pst).
+			prepare_save(save);
+			const std::vector<uint8_t> raw = write_savegame(save);
+			if (!write_file(argv[6], lz_compress(raw.data(), raw.size()))) {
+				return 1;
+			}
+			std::printf("written %s\n", argv[6]);
+		}
+		return 0;
 	}
 	if (command == "write" || command == "campaign") {
 		if (argc < 5) {

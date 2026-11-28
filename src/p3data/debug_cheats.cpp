@@ -30,7 +30,7 @@ namespace {
 constexpr uint32_t kGameControl = 0x6DF2F0;  // The real-time object: [+0x0] & 0xC a network game.
 constexpr uint32_t kTownNumbers = 0x6DE4B8;  // u8 per town: its number in StadtDaten.ini.
 
-// The operation's buffer as 0x535740 makes it ({0xFFFFFFFF, 0, 0, 0, 0}), then its code.
+// @fn 0x535740: the operation's buffer as the game makes it ({0xFFFFFFFF, 0, 0, 0, 0}); here, then its code.
 OperationBytes operation(uint32_t code) {
 	OperationBytes op{};
 	std::memcpy(op.data(), &code, 4);

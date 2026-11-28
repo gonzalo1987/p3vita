@@ -834,8 +834,17 @@ bool parse_world_tail(Reader& r, size_t town_count, uint16_t record_count, uint1
 			r.to(record, 0, 0x10);
 		}
 	}
+	// @fn 0x533DA0: the offers between merchants, the list of [+0xE4] = *0x6DE584 (SaveGame::offers; 0x5301C4 reads
+	// it after a byte that isn't 0): each node [+0x4], [+0x8], the four bytes [+0xC..+0xF], [+0x10], a u16 length
+	// of bytes skipped after it, and a byte: another node follows if it isn't 0. The pointer to the next, [+0x0], 0.
+	out.offers.clear();
 	if (r.u8() != 0) {
-		return fail(error, "la partida tiene un objeto del mundo (0x533DA0) que no se sabe leer");
+		for (bool more = true; more && r.ok();) {
+			GameMemory<0x14>& node = out.offers.emplace_back();
+			r.to(node, 0x4, 0x10);
+			r.skip(r.u16());
+			more = r.u8() != 0;
+		}
 	}
 	out.globals.u8(global::kWorld + 0x8F) = r.u8();
 	out.globals.u16(global::kWorld + 0x80) = uint16_t(out.merchant_count);

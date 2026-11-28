@@ -384,6 +384,12 @@ def road_expired(o):
     set_task(o, tasks[1], merchant=player, started=1, deadline=0, f10=i, f11=j, f12=3, at=1)
 
 
+def new_town_found(o):
+    """A town founded with the game's code (retouch.found_town), nothing recorded: with --write, the save after it
+    (re/emu/sesion54/found.sh), for p3save simulate (does it reach its market in time?)."""
+    rt.found_town(o)
+
+
 def new_town_market(o):
     """A town founded with the game's code (retouch.found_town) gets its
     market (bit 0x100 of [0x76C]) and its task is looked at in the next
@@ -7579,6 +7585,29 @@ def offer_list(o):
     return out
 
 
+def offer_saved(o):
+    """Offers between merchants left pending for the save (SaveGame::offers, saved with the world: 0x52FB21 →
+    0x533D10, read by 0x5301C4 → 0x533DA0): from the player to an AI merchant with an office in the town of the
+    player's first docked ship (an office made there for the player if he has none), money, beer from his office and
+    that ship (the operation 0x5F), nothing after (scripts/write-scenario.sh offer_saved 0)."""
+    s, t = player_docked_ship(o)
+    p = o.u32(to.PLAYER)
+    pa = o.merchant(p)
+    b = next(x for x in rt.ai_with_office(o) if facilities_office(o, x, t) is not None)
+
+    def during(o):
+        w32(o, pa, 5000000)
+        if facilities_office(o, p, t) is None:
+            store(o, t)
+            operation(o, 0x5D, p, t)
+        office = o.office(facilities_office(o, p, t))
+        w32(o, office + 4 + 4 * BEER, 200 * 10)
+        for number, price, kind, what in ((800, 0, 2, 20000), (801, 900, 0, BEER | 4 << 16), (802, 1500, 1, s)):
+            operation(o, 0x5F, number, price, p | b << 8 | t << 16 | kind << 24, what)
+        print(f'offers {offer_list(o)}')
+    return during
+
+
 def offer_ops(o):
     """The offers between merchants (town_tick/offers.cpp), run with the executor in the town of the player's first
     docked ship (an office made there if he has none), the queue called once for the events 0x13: 0x5F (0x5338A0) money
@@ -7963,7 +7992,7 @@ def chase_battle(o):
             set_fields(o, [(c + 0x3A, 2, target), (c + 0x1C, 4, o.u32(t + 0x1C) + (12 << 16)),
                            (c + 0x20, 4, o.u32(t + 0x20) + (8 << 16))] + list(fields))
             r = direct(o, 0x50B030, [chaser], ecx=to.SHIPS) & 0xFF
-            print(f'{what}: {r}, the chaser\'s state {o.u16(c + 0x134):#x}, convoy {o.u16(c + 8)}, the target\'s '
+            print(f'{what}: {r}, the chaser state {o.u16(c + 0x134):#x}, convoy {o.u16(c + 8)}, the target\'s '
                   f'state {o.u16(t + 0x134):#x}, convoy {o.u16(t + 8)}, queued {[op.hex() for op in o.queued[-1:]]}')
         p = o.ship(mine[0])
         set_fields(o, [(p + 0x50, 2, at_sea[0])])
@@ -7981,6 +8010,45 @@ def chase_battle(o):
             (r + 0x52, 2, at_sea[3]), (o.ship(at_sea[3]) + 0x1C, 4, o.u32(o.ship(at_sea[2]) + 0x1C) + (3000 << 16))])
         pirate = listed if listed is not None else pirate_into_x_list(o)  # save 1: no pirate sails
         caught('the Hanse\'s hunt catches a pirate', at_sea[4], pirate, [(o.ship(at_sea[4]) + 0x134, 2, 0x16)])
+    return during
+
+
+def chase_no_slot(o):
+    """The two catches with no battle slot free (all 255 taken first by town battles, 0x611D80 called until it gives
+    0xFF): the chase 0x50B030 (called directly) of an AI raider ([+0x15C]) catching an AI merchant's ship under 0x190
+    away, whose sea battle 0x50B250 finds no slot (0x611CD0: nothing more); and 0x50BA80 (called directly) on an AI
+    ship at a town guarded by the Hanse fleet (an event 0x24 for the town, an AI convoy of the list in the state 9
+    there, as hanse_fleet), which finds no slot (the fleet back at the head of the convoys' list, false)."""
+    towns, _, merchants, ships = o.counts()
+    convoys = o.u16(CONVOY_COUNT)
+    player = o.u32(to.PLAYER)
+    at_sea = [s for s in range(ships) if o.u16(o.ship(s) + 0x134) == 0xF and o.u16(o.ship(s) + 8) >= convoys
+              and o.u8(o.ship(s)) < merchants and o.u8(o.ship(s)) != player and not o.u8(o.ship(s) + 0x15C)]
+    guides = [c for c in convoy_list(o, CONVOY_HEAD)
+              if o.u8(o.u32(CONVOYS) + 0x3C * c) < merchants and o.u16(o.u32(CONVOYS) + 0x3C * c + 0x10) < ships]
+    if len(at_sea) < 3 or not guides:
+        raise RuntimeError(f'at sea {len(at_sea)}, convoys {len(guides)}')
+    town = 2
+    print(f'ships {at_sea[:3]}, the fleet {guides[0]} at town {town}')
+
+    def during(o):
+        n = 0
+        while n < 300 and direct(o, 0x611D80, [], ecx=to.BATTLES) & 0xFF != 0xFF:
+            n += 1
+        print(f'{n} town battles made, the slots full ([+0x404] {o.u8(to.BATTLES + 0x404)})')
+        chaser, target = at_sea[0], at_sea[1]
+        c, t = o.ship(chaser), o.ship(target)
+        set_fields(o, [(c + 0x15C, 1, 1), (c + 0x3A, 2, target), (c + 0x1C, 4, o.u32(t + 0x1C) + (12 << 16)),
+                       (c + 0x20, 4, o.u32(t + 0x20) + (8 << 16))])
+        r = direct(o, 0x50B030, [chaser], ecx=to.SHIPS) & 0xFF
+        print(f'the catch: {r}, the chaser state {o.u16(c + 0x134):#x}, the target {o.u16(t + 0x134):#x}')
+        new_event(o, 0x100000, 0x24, b14=town)
+        a = o.u32(CONVOYS) + 0x3C * guides[0]
+        w16(o, a + 0x12, 9)
+        w16(o, a + 0x1C, town)
+        w8(o, o.ship(at_sea[2]) + 0x39, town)
+        r = direct(o, 0x50BA80, [at_sea[2]], ecx=to.SHIPS) & 0xFF
+        print(f'the fleet: {r}, the convoys head {o.u16(CONVOY_HEAD)} (the fleet {guides[0]})')
     return during
 
 
@@ -8107,6 +8175,216 @@ def convoy_states(o):
         o.advance_tick()
         print('after: ' + ', '.join(f'{c}: state {o.u16(convoy_at(o, c) + 0x12):#x}, first {o.u16(convoy_at(o, c) + 0xA)}'
                                     for c in (c1, c2, c3, c4, c5, c6, c7, c8)))
+    return during
+
+
+def ai_ship(o, s):
+    """Whether the ship is an AI merchant's."""
+    m = o.u8(o.ship(s))
+    return m < o.counts()[2] and o.u16(o.merchant(m) + 8) != 0
+
+
+def sea_ships(o, exclude=()):
+    """The AI merchants' ships of the sea's list ([0x6DD88A], next [+0x6]) in the state 0x0F, out of a convoy and not
+    raiding."""
+    ships = o.counts()[3]
+    out, x = [], o.u16(to.SHIPS + 0xEA)
+    while x < ships:
+        b = o.ship(x)
+        if (x not in exclude and o.u16(b + 0x134) == 0xF and o.u16(b + 8) >= o.u16(CONVOY_COUNT) and ai_ship(o, x)
+                and not o.u8(b + 0x15C)):
+            out.append(x)
+        x = o.u16(b + 6)
+    return out
+
+
+def unlink_ship(o, head, s):
+    """Takes the ship out of the list whose head is the u16 at `head` (next [+0x6])."""
+    link = head
+    while o.u16(link) != s:
+        link = o.ship(o.u16(link)) + 6
+    w16(o, link, o.u16(o.ship(s) + 6))
+    w16(o, o.ship(s) + 6, 0xFFFF)
+
+
+def ship_states(o):
+    """The ships' states p3vita had no handler for before 2026-11-27, in the ships' update (0x506720, a tick of the
+    world recorded): AI ships of the docked list put in the state 8 with [+0x138] 0 (half its speed), 0x1F (it
+    reaches 0x20: speed 0) and 0x20 (nothing), in the 9 with 0, in the 0xA (back to the 0: an AI ship's decisions),
+    the 0xC (nothing), the 6 and the 0x13 (deleted, 0x507FB0: by the switch's table and by its bound); AI ships of the
+    sea's list in the states 0xA and 0x16 (sunk: the 0x11, then lost, 0x507022), 5 and 0x14 (deleted: by the bound and
+    by the table), and one without hull (it sinks and, an AI merchant's, is deleted: 0x506D82); then, called
+    directly, 0x50A3D0 on an AI convoy with its ships (each deleted, 0x507FB0)."""
+    docked = [s for s in docked_ships(o, most=1) if ai_ship(o, s)]
+    sea = sea_ships(o)
+    convoys = o.u16(CONVOY_COUNT)
+    ships = o.counts()[3]
+    convoy = None
+    c = o.u16(CONVOY_HEAD)
+    while c < convoys:
+        a = convoy_at(o, c)
+        if o.u16(a + 0xA) < ships and o.u16(a + 0x10) < ships and ai_ship(o, o.u16(a + 0x10)):
+            convoy = c
+            break
+        c = o.u16(a + 8)
+    if len(docked) < 9 or len(sea) < 5 or convoy is None:
+        raise RuntimeError(f'AI ships docked {len(docked)}, at sea {len(sea)}, convoy {convoy}')
+    port = list(zip(docked, ((8, 0), (8, 0x1F), (8, 0x20), (9, 0), (0xA, 0), (0xC, 0), (6, 0), (0x13, 0))))
+    at_sea = list(zip(sea, (0xA, 0x16, 5, 0x14)))
+    sinking = sea[4]
+    print('in port: ' + ', '.join(f'{x} state {st:#x} [+0x138] {t:#x}' for x, (st, t) in port))
+    print('at sea: ' + ', '.join(f'{x} state {st:#x}' for x, st in at_sea) + f'; {sinking} without hull; convoy '
+          f'{convoy}')
+
+    def during(o):
+        for x, (st, t) in port:
+            w16(o, o.ship(x) + 0x134, st)
+            w16(o, o.ship(x) + 0x138, t)
+        for x, st in at_sea:
+            w16(o, o.ship(x) + 0x134, st)
+        w32(o, o.ship(sinking) + 0x18, 0)
+        o.advance_tick()
+        state = lambda x: o.u16(o.ship(x) + 0x134)
+        print('after: ' + ', '.join(f'{x}: {state(x):#x} [+0x138] {o.u16(o.ship(x) + 0x138):#x} speed '
+                                    f'{o.u32(o.ship(x) + 0x30)}' for x, _ in port))
+        print('       ' + ', '.join(f'{x}: {state(x):#x}' for x, _ in at_sea + [(sinking, 0)]))
+        first = o.u16(convoy_at(o, convoy) + 0xA)
+        direct(o, 0x50A3D0, [convoy], ecx=to.SHIPS)
+        print(f'0x50A3D0 on {convoy}: its first ship {first} in the state {state(first):#x}, the convoy '
+              f'{o.u16(convoy_at(o, convoy) + 0x12):#x}')
+    return during
+
+
+def ship_order_states(o):
+    """The operation 0x00 (a ship sets sail, 0x537670) on ships in the states 6 and 8 (0x5376A9, 0x5377FD): an AI
+    ship sent to its yard (the state 4 and a tick: the town's waiting list [+0x81E]; it docks and sails) and one put
+    in the list of those under repair [+0x81C] (nothing); an AI convoy sent to its yard (the state 4 and a tick: the
+    town's list [+0x820]; its guide's order brings it back, 0x50AB50); a ship made its town's guard by the operation
+    0x44 sent to that town (it goes back in: the state 3), another to another town (it is no longer the guard and
+    leaves: the state 2), and one put in the state 8 that isn't its town's guard, to another town; then a tick of the
+    ships' update. The destinations, towns next to theirs (the town after theirs)."""
+    towns, _, _, ships = o.counts()
+    docked = [s for s in docked_ships(o, most=1) if ai_ship(o, s)]
+    convoys = o.u16(CONVOY_COUNT)
+    convoy = None
+    c = o.u16(CONVOY_HEAD)
+    while c < convoys:
+        a = convoy_at(o, c)
+        lead = o.u16(a + 0x10)
+        if (o.u16(a + 0x12) in (0, 1) and o.u16(a + 0xA) < ships and lead < ships and ai_ship(o, lead) and
+                o.u16(a + 0x1C) < towns):
+            convoy = c
+            break
+        c = o.u16(a + 8)
+    town = lambda x: o.u8(o.ship(x) + 0x39)
+    yard, repair = docked[0], docked[1]
+    guards = []
+    for x in docked[2:]:
+        if all(town(x) != town(g) for g in guards):
+            guards.append(x)
+        if len(guards) == 2:
+            break
+    other = next(x for x in docked[2:] if x not in guards)
+    if convoy is None or len(guards) < 2:
+        raise RuntimeError(f'convoy {convoy}, guards {guards}')
+    print(f'to the yard {yard} (town {town(yard)}), under repair {repair} (town {town(repair)}), convoy {convoy}, '
+          f'guards {guards} (towns {[town(g) for g in guards]}), state 8 alone {other} (town {town(other)})')
+    nxt = lambda t: (t + 1) % towns
+
+    def during(o):
+        w16(o, o.ship(yard) + 0x134, 4)
+        w16(o, convoy_at(o, convoy) + 0x12, 4)
+        unlink_ship(o, to.SHIPS + 0xE8, repair)
+        w16(o, o.ship(repair) + 0x134, 6)
+        under = o.town(town(repair)) + 0x81C
+        w16(o, o.ship(repair) + 6, o.u16(under))
+        w16(o, under, repair)
+        for g in guards:
+            operation(o, 0x44, town(g), g, 100)
+        w16(o, o.ship(other) + 0x134, 8)
+        o.advance_tick()
+        state = lambda x: o.u16(o.ship(x) + 0x134)
+        lead = o.u16(convoy_at(o, convoy) + 0x10)
+        print(f'after a tick: {yard} state {state(yard):#x}, the waiting list {o.u16(o.town(town(yard)) + 0x81E)}; '
+              f'convoy {convoy} state {o.u16(convoy_at(o, convoy) + 0x12):#x}, the yard\'s convoys '
+              f'{o.u16(o.town(o.u16(convoy_at(o, convoy) + 0x1C)) + 0x820)}; guards '
+              f'{[(state(g), o.u16(o.town(town(g)) + 0x994)) for g in guards]}')
+        for x in (yard, repair, lead):
+            operation(o, 0, x, nxt(town(x)))
+        operation(o, 0, guards[0], town(guards[0]))
+        operation(o, 0, guards[1], nxt(town(guards[1])))
+        operation(o, 0, other, nxt(town(other)))
+        print('after the orders: ' + ', '.join(f'{x}: {state(x):#x}' for x in (yard, repair, lead, *guards, other)) +
+              f'; convoy {o.u16(convoy_at(o, convoy) + 0x12):#x}; the guards\' towns '
+              f'{[o.u16(o.town(town(g)) + 0x994) for g in guards]}')
+        o.advance_tick()
+    return during
+
+
+def ship_sale_branches(o):
+    """0x509250 (a ship sold; called directly on the ships object, as the auctions and the campaigns' instruction 0x5D)
+    on ships of AI convoys at sea and alone at sea, each to another AI merchant: the guide (a small ship) of a convoy
+    with no town to go to ([+0x1F] 0xFF) and [+0x14] & 4, its buyer's home town with [0x2C8] & 1 (the convoy is the
+    buyer's, the home
+    the next town without it, the order to sail there run at once, 0x535760); in another convoy, a ship sold to the
+    convoy's owner (nothing), another to the buyer (it sails home: out of the convoy), then the guide (the convoy the
+    buyer's, it has a town: no order); a ship alone at sea with no town ([+0x39], [+0x38] 0xFF: it sails home) and one
+    with its destination (nothing); then a tick of the ships' update."""
+    towns, _, merchants, ships = o.counts()
+    ais = [m for m in range(merchants) if o.u16(o.merchant(m) + 8)]
+    found = []
+    c = o.u16(CONVOY_HEAD)
+    while c < o.u16(CONVOY_COUNT):
+        a = convoy_at(o, c)
+        lead, x, ms = o.u16(a + 0x10), o.u16(a + 0xA), []
+        while x < ships and len(ms) < 50:
+            ms.append(x)
+            x = o.u16(o.ship(x) + 6)
+        if o.u16(a + 0x12) == 0xF and lead < ships and o.u8(a) in ais and len(ms) >= 2:
+            found.append((c, lead, [m for m in ms if m != lead]))
+        c = o.u16(a + 8)
+    three = next((f for f in found if len(f[2]) >= 2), None)
+    # For the home's second loop (0x5094B9) a guide of a small ship ([+0xE] < 2: the first loop, 0x5093F7, is only
+    # for the big ones); if none, the first guide's [+0xE] made 1.
+    rest = [f for f in found if f is not three]
+    other = next((f for f in rest if o.u8(o.ship(f[1]) + 0xE) < 2), rest[0] if rest else None)
+    alone = sea_ships(o)
+    if three is None or other is None or len(alone) < 2:
+        raise RuntimeError(f'AI convoys at sea {[(f[0], len(f[2]) + 1) for f in found]}, ships alone {len(alone)}')
+    owner = lambda x: o.u8(o.ship(x))
+    buyer = lambda m: next(b for b in ais if b != m)
+    print(f'convoy {other[0]} (guide {other[1]}) with no town; convoy {three[0]} (guide {three[1]}, ships {three[2]}); '
+          f'alone at sea {alone[:2]}')
+
+    def during(o):
+        c1, g1, _ = other
+        w1 = buyer(owner(g1))
+        home = o.u8(o.merchant(w1) + 0x19)
+        a1 = convoy_at(o, c1)
+        if o.u8(o.ship(g1) + 0xE) >= 2:
+            w8(o, o.ship(g1) + 0xE, 1)
+        w8(o, a1 + 0x1F, 0xFF)
+        w8(o, a1 + 0x14, o.u8(a1 + 0x14) | 4)
+        w32(o, o.town(home) + 0x2C8, o.u32(o.town(home) + 0x2C8) | 1)
+        direct(o, 0x509250, [g1, w1, 9000, 10000, towns], ecx=to.SHIPS)
+        print(f'guide {g1} to {w1} (home {home}): convoy owner {o.u8(a1)}, state {o.u16(a1 + 0x12):#x}, [+0x14] '
+              f'{o.u8(a1 + 0x14):#x}, its destination {o.u8(o.ship(g1) + 0x38)}, base {o.u8(o.ship(g1) + 0x13A)}')
+        c2, g2, (m1, m2, *_) = three
+        a2 = convoy_at(o, c2)
+        o2 = o.u8(a2)
+        w2 = buyer(o2)
+        direct(o, 0x509250, [m1, o2, 9000, 10000, towns], ecx=to.SHIPS)
+        direct(o, 0x509250, [m2, w2, 9000, 10000, towns], ecx=to.SHIPS)
+        direct(o, 0x509250, [g2, w2, 9000, 10000, towns], ecx=to.SHIPS)
+        print(f'convoy {c2}: {m1} to its owner {o2} (convoy {o.u16(o.ship(m1) + 8)}), {m2} to {w2} (convoy '
+              f'{o.u16(o.ship(m2) + 8)}, state {o.u16(o.ship(m2) + 0x134):#x}), the guide {g2}: owner {o.u8(a2)}')
+        s1, s2 = alone[:2]
+        w8(o, o.ship(s1) + 0x39, 0xFF)
+        w8(o, o.ship(s1) + 0x38, 0xFF)
+        for x in (s1, s2):
+            direct(o, 0x509250, [x, buyer(owner(x)), 9000, 10000, towns], ecx=to.SHIPS)
+        print(f'alone: {s1} destination {o.u8(o.ship(s1) + 0x38)}, {s2} destination {o.u8(o.ship(s2) + 0x38)}')
+        o.advance_tick()
     return during
 
 
@@ -9441,6 +9719,18 @@ def convoy_raid(o):
     first four AI convoys at sea (state 0xF) whose ships are all its owner's raid ([+0x15C] 1) and the world runs
     until they arrive. (With another owner's ship in the convoy the game's setup hangs: 0x5FCA7A walks past the
     convoy's list for the attacker's ships.)"""
+    guides = raid_guides(o)
+    print(f'convoys, guides and destinations: {guides}')
+
+    def during(o):
+        for _, guide, _ in guides:
+            w8(o, o.ship(guide) + 0x15C, 1)
+    return during
+
+
+def raid_guides(o):
+    """convoy_raid's raiders: (convoy, guide, destination) of the first four AI convoys at sea (state 0xF) whose ships
+    are all its owner's."""
     _, _, merchants, ships = o.counts()
     convoys = o.u16(CONVOY_COUNT)
     guides = []
@@ -9456,11 +9746,91 @@ def convoy_raid(o):
             guides.append((c, guide, o.u8(o.ship(guide) + 0x38)))
     if not guides:
         raise RuntimeError('no AI convoy at sea')
-    print(f'convoys, guides and destinations: {guides}')
+    return guides
+
+
+RAID_LOOKUP = 0x507995  # a raiding convoy at its town: 0x6130B0 gets b[esi+0x39] and b[esi]
+
+
+def raid_lookup_hook(o, seen):
+    """At each raiding convoy's lookup (RAID_LOOKUP) appends (tick, the ship esi points at, its town, its owner, the
+    guide) to `seen`."""
+    from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ESI
+
+    def hook(uc, address, size, data):
+        esi = uc.reg_read(UC_X86_REG_ESI)
+        k, r = divmod(esi - o.u32(to.SHIPS + 4), 0x180)
+        guide = o.u16(uc.reg_read(UC_X86_REG_EBP) + 0x10)
+        seen.append((o.u32(0x6DE4B4), k if r == 0 else -1, o.u8(esi + 0x39), o.u8(esi), guide))
+    o.uc.hook_add(UC_HOOK_CODE, hook, begin=RAID_LOOKUP, end=RAID_LOOKUP)
+
+
+def raid_lookups(o):
+    """For convoy_raid_join, in a process of its own: convoy_raid's raiders and 3 days of the world, printing «raid
+    lookup TICKS SHIP TOWN OWNER GUIDE» at each lookup (TICKS since the start)."""
+    start = o.u32(0x6DE4B4)
+    seen = []
+    raid_lookup_hook(o, seen)
+    convoy_raid(o)(o)
+    for _ in range(3 * 256):
+        o.advance_tick()
+    for tick, ship, town, owner, guide in seen:
+        print(f'raid lookup {tick - start} {ship} {town} {owner} {guide}')
+
+
+def convoy_raid_join(o):
+    """convoy_raid where a raider's arrival finds a town battle by the town and owner of the ship 0x506720's walk
+    went through last (0x507995: esi, the guide only when its convoy's handler set it this tick; p3vita's
+    last_ship_): a copy of the world (raid_lookups) tells the first arrival whose ship has a town, and right before
+    it a battle is made there by that ship's owner (0x611D80, 0x5FBFE0 with another ship of his alone, in port or at
+    sea, in a convoy of its own: ship_convoy). The raider joins it (0x60234C); with the guide's town and owner it
+    wouldn't. (The ship looked at is nearly always at sea, town 0xFF: in saves 1, 3 and 7 no arrival of the copy has
+    one with a town.)"""
+    import subprocess
+    towns, _, merchants, ships = o.counts()
+    convoys = o.u16(CONVOY_COUNT)
+    a = o.scenario_args
+    out = subprocess.run([sys.executable, os.path.abspath(__file__), a.exe, a.save, os.devnull, 'convoy_raid',
+                          '--barcos', a.barcos, '--cpr', a.cpr, '--raid-lookups'], capture_output=True, text=True)
+    lookups = [tuple(int(v) for v in x.split()[2:7]) for x in out.stdout.splitlines() if x.startswith('raid lookup')]
+    print(f'lookups in the copy (ticks, ship, town, owner, guide): {lookups}')
+    plan = None
+    for ticks, ship, town, owner, guide in lookups:
+        if 0 <= ship < ships and town < towns and owner < merchants:
+            other = [x for x in merchant_ships(o, owner) if x != ship and o.u16(o.ship(x) + 0x134) in (0, 0xF)
+                     and o.u16(o.ship(x) + 8) >= convoys]
+            if other:
+                plan = (ticks, town, other[0], ship, guide)
+                break
+    if plan is None:
+        raise RuntimeError(f'no lookup with a town and another ship of its owner alone: {out.stdout[-800:]} '
+                           f'{out.stderr[-800:]}')
+    ticks, town, attacker, ship, guide = plan
+    print(f'at tick {ticks}: guide {guide}, the ship looked at {ship}; battle made before it at {town} by '
+          f'{attacker} ({o.u8(o.ship(attacker))})')
+    seen = []
+    raid_lookup_hook(o, seen)
+    during_raid = convoy_raid(o)
 
     def during(o):
-        for _, guide, _ in guides:
-            w8(o, o.ship(guide) + 0x15C, 1)
+        # The battle made 32 ticks before the arrival; the world runs to the arrival's tick. In it, after 0x506720,
+        # the battle's step (0x5FD510) with the raider of another owner joined calls the vtable of a ship entry that
+        # has none (0x5FDDDC, save 5) and the emulator stops: the world ends there (a game bug, the raider joining a
+        # battle of another owner and town; whether the game crashes isn't known).
+        during_raid(o)
+        for t in range(ticks):
+            if t == max(ticks - 32, 0):
+                ship_convoy(o, attacker)
+                slot = direct(o, 0x611D80, [], ecx=to.BATTLES) & 0xFF
+                b = o.u32(to.BATTLES + 4 * slot)
+                direct(o, 0x5FBFE0, [attacker, town], ecx=b)
+                print(f'tick {t}: battle {slot} at {o.u8(b + 0x1E98)} by {o.u16(b + 0x35A)}')
+            try:
+                o.advance_tick()
+            except RuntimeError as e:
+                print(f'tick {t + 1}: the emulator stopped ({str(e).split(":")[0]}); the lookups {seen}')
+                return
+        print(f'tick {ticks}: the lookups {seen}')
     return during
 
 
@@ -15761,6 +16131,7 @@ SCENARIOS = {
     'task_branches': Scenario(task_branches, EVENTS_FUNCTIONS, 1, [
         '4ec108', '4ebf9a>4ec30c', '4eb7aa', '4eb44a>4ebf0f', '4eb45d>4ebf0f']),
     'road_expired': Scenario(road_expired, EVENTS_FUNCTIONS, 1, ['4eb25f']),
+    'new_town_found': Scenario(new_town_found, [], 0, []),
     'new_town_market': Scenario(new_town_market, EVENTS_FUNCTIONS, 1, ['4eb41e', '4ec481']),
     'nest_branches': Scenario(nest_branches, EVENTS_FUNCTIONS, 1, ['4ebd06', '4eb972', '4eb99e', '4eb9d9']),
     'nest_reinforce': Scenario(nest_reinforce, EVENTS_FUNCTIONS + [0x5144A0, 0x516170, 0x51A4E0, 0x51A750], 1,
@@ -16144,6 +16515,7 @@ SCENARIOS = {
         '@538e40', '@538e73', '@538ec0', '@538ecb', '@538ef8>5391fc', '@538f4c', '@538fac', '@538f9c', '@539005',
         '@53909a', '@539114', '@539119', '@53913c', '@539148', '@44561e', '@4457c5', '@4457de', '@445934', '@445b8f',
         '@445bd4', '@445cab', '@445cbb', '@445c8f']),
+    'offer_saved': Scenario(offer_saved, [0x535760], 0, []),
     'offer_ops': Scenario(offer_ops, [0x535760, 0x4D85C0], 0, [
         '@533936', '@533947', '@5339d1', '@5339ea', '@5339de', '@533a6e', '@533a27', '@533a63', '@533aee', '@533af8',
         '@533bc7', '@533bd1', '@533c62', '@53411a', '@534154', '@5342ad', '@5342e1', '@534389>5345f0', '@5343b9',
@@ -16172,12 +16544,22 @@ SCENARIOS = {
         '@50b274', '@50b2f6', '@50b321', '@50b40c', '@50b500', '@50b59d', '@50b5bc', '@50b627', '@50b66f',
         '@50b6bc', '@50b79c', '@50b826', '@50b84b', '@50b893', '@50b8d5', '@50b9b8', '@50b9b2>50ba46', '@50b884',
         '@50ba5e']),
+    'chase_no_slot': Scenario(chase_no_slot, [0x50B030, 0x50BA80], 0, ['@50b26e>50ba77', '@50bb78']),
     'hanse_fleet': Scenario(hanse_fleet, [0x50BA80], 0, [
         '@50bb2f', '@50bace', '@50bb09', '@50bb56', '@50bbba', '@50bbb8>50bc08', '@50bc08']),
     'raid_fleet': Scenario(raid_fleet, [0x506720], 0, ['@506e19', '@506e4d>506e7c']),
     # convoys.cpp
     'convoy_states': Scenario(convoy_states, [0x506720], 0, [
         '@5071d4', '@507255', '@507300', '@50760c', '@50761e', '@507854', '@50786e', '@507c7f']),
+    'ship_states': Scenario(ship_states, [0x506720, 0x50A3D0], 0, [
+        '@506b9b', '@506baa', '@506bd5', '@506b99>506be0', '@5067c7', '@5069e2', '@5067b2>506be5', '@5067c0>506be5',
+        '@5070cf', '@506c3e>5070e5', '@506c4c>5070e5', '@506d82', '@50a42b']),
+    'ship_order_states': Scenario(ship_order_states, [0x535760, 0x506720], 0, [
+        '@53770d', '@537739', '@537789', '@5377cd', '@537763>537831', '@53780f', '@537836', '@537859',
+        '@537857>53785c']),
+    'ship_sale_branches': Scenario(ship_sale_branches, [0x509250, 0x506720], 0, [
+        '@50946d', '@509494', '@50949a', '@5094b9', '@509503', '@50950a', '@509532>50954b', '@509530>509570',
+        '@509542', '@509549>509570']),
     'convoy_ship_branches': Scenario(convoy_ship_branches, [0x50A580, 0x502110, 0x501EB0], 0, [
         '@50a5ad>50aac3', '@502186', '@501fd2']),
     # battle/
@@ -16310,6 +16692,8 @@ SCENARIOS = {
         '@507c4c']),
     'convoy_raid': Scenario(convoy_raid, [0x506720, 0x5FD510, 0x611D80, 0x5FBFE0, 0x60234C], 3, [
         '@50797e']),
+    'convoy_raid_join': Scenario(convoy_raid_join, [0x506720, 0x5FD510, 0x611D80, 0x5FBFE0, 0x60234C], 0, [
+        '@50797e', '@5079b0']),
     'town_raids': Scenario(town_raids, [0x5FD510], 2, [
         '@5fdc1f', '@5fe6be', '@600843', '@6247c6', '@624d7c', '@6252ae', '@625c4d', '@622b09']),
     # The fourth start: the attack on a nest of the Hanse task of type 3 (0x4EBA71), the battle to its end.
@@ -16525,6 +16909,7 @@ def main():
     p.add_argument('--functions')
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--first-arrival', action='store_true', help=argparse.SUPPRESS)
+    p.add_argument('--raid-lookups', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('--write', metavar='OUT', help='at the end, the save the game writes: OUT uncompressed, OUT.pat '
                    'compressed, OUT.pst (scripts/write-scenario.sh with RETOUCH=unchecked)')
     p.add_argument('--misiones', action='store_true', help='the missions run, as with a scenario made for them')
@@ -16536,6 +16921,10 @@ def main():
     if a.first_arrival:
         o.load()
         first_arrival(o)
+        return
+    if a.raid_lookups:
+        o.load()
+        raid_lookups(o)
         return
     if a.scenario == 'inspect':
         o.load()

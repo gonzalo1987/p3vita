@@ -31,7 +31,9 @@ void fn_50dc50(SaveGame& save);
 // one's score, go to the second place (the scores move as a list of two, the places not: the game's way). At the end
 // a storm in a place is forgotten. The sea map's notices (0x452F60, 0x46F340 on *0x6CC940) are the interface's; the
 // alarm with the flag (0x459790 with 2: a storm or a fleeing ship taken, a pirate's two ships) takes the world's rand()
-// and goes to the viewer (SaveGame::sea_alarm).
+// and goes to the viewer (SaveGame::sea_alarm; 0x459790 itself, @fn in src/app/sea_sounds.hpp).
+// @skip 0x452F60: (the sea map) a ship in sight forgotten: the interface's.
+// @skip 0x46F340: (*0x6CC940, x, y) a place shown for a ship or storm in sight: the interface's.
 void fn_50d2b0(SaveGame& save, uint16_t index, bool tell);
 
 }  // namespace p3::data

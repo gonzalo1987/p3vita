@@ -117,8 +117,9 @@ public:
 	void fn_517c10(uint16_t index);
 
 	// Con false, en puerto solo se ejecutan los estados 1, 2, 3 y el 0 de los
-	// jugadores humanos, como en tools/oracle/sail_oracle.py y en
-	// town_oracle.py --sin-ia (para probar la navegación sin la IA).
+	// jugadores humanos, y en el mar el 0x0F (y el 0x11 y el 0x12 con los
+	// piratas), como en tools/oracle/sail_oracle.py y en town_oracle.py
+	// --sin-ia (para probar la navegación sin la IA).
 	void set_ai(bool enabled) { ai_ = enabled; }
 	// Con false no se recorren los convoyes (town_oracle.py --sin-convoyes).
 	void set_convoys(bool enabled) { convoys_ = enabled; }
@@ -142,9 +143,11 @@ public:
 
 	// Operación 0x00 (0x537670): el barco zarpa hacia la ciudad `town` o, si
 	// town no es una ciudad de la partida, hacia el punto (x, y) del mapa.
-	// Devuelve false si el juego no haría nada (no puede zarpar, ya está ahí...)
-	// o si es un caso que p3vita no reproduce (barcos en el astillero, estados 6 y 8).
+	// Devuelve false si el juego no haría nada (no puede zarpar, ya está ahí...).
 	bool set_sail(int ship, int town, int x = 0, int y = 0);
+	// 0x50AB50 (on the ships object): the convoy goes first in the list of convoys ([0xEC]) in the state given, with
+	// [+0x16] 0, and each of its ships in that state with [+0x138] 0 and the notice 0x20.
+	void fn_50ab50(uint16_t convoy, uint16_t state);
 
 	// The end of operation 0x0B (0x538DE0 → 0x445010): the ship's route through `points` (at least two, the first
 	// where the ship is) of which the first `count` count: below three, the route between the first two
@@ -394,9 +397,9 @@ public:
 	void fn_60234c(size_t battle, uint16_t ship);  // (town battle) A ship (and its convoy) joins it.
 	void fn_6027cc(size_t battle, uint16_t place);  // (town battle) A joining ship's start.
 	// The town battle of a raider at a town (0x506F33, sailing.cpp), a raiding convoy at a town (0x50797E) and a
-	// pirate convoy at its route's end (0x507C0B): in the battle of that town and owner (0x6130B0, 0x60234C) or
-	// a new one (0x611D80, 0x5FBFE0). The slot.
-	uint8_t town_attack(uint16_t ship, uint8_t town, bool join);
+	// pirate convoy at its route's end (0x507C0B): in the battle of the town and owner of `looked` (0x6130B0: the
+	// ship itself, or for a raiding convoy last_ship_; 0x60234C) or a new one (0x611D80, 0x5FBFE0). The slot.
+	uint8_t town_attack(uint16_t ship, uint8_t town, bool join, uint16_t looked = 0xFFFF);
 	// The attack on a nest of the Hanse task of type 3 (0x4EBA71, alderman.cpp): the ship's convoy (or the ship)
 	// leaves the sea for the nest and joins or starts its battle. False if its convoy isn't at sea. `head`: the
 	// task's look's list head (0xFFFF at first; a convoy that wasn't at sea).
@@ -408,6 +411,11 @@ public:
 	// town (its first value whatever the stack held; the oracle sets 0xFFFF at the function's entry,
 	// ATTACK_HEAD), then the battle slot of the last attack.
 	uint16_t attack_head_ = 0xFFFF;
+	// The ship 0x506720's esi last pointed at: each ship its two lists' walks go through, and in the convoys' walk
+	// the ships their handlers go through (the guide, the members: see update_convoys). A raiding convoy's guide at
+	// its town gives 0x6130B0 that ship's town [+0x39] and owner instead of its own (0x507995). 0xFFFF before any
+	// (the game's esi is then the tick, with no ship in port at the start: not reproduced).
+	uint16_t last_ship_ = 0xFFFF;
 	uint16_t fn_50cc90(uint8_t town);  // (ships) The town's guard ship out to its battle; its convoy.
 	uint32_t fn_515d30(size_t pirate, uint32_t entry) const;  // (pirate) A nest tower's strength.
 	bool fn_515ae0(size_t pirate, uint8_t& first, uint8_t& family) const;  // (pirate) A captain's names.
@@ -617,6 +625,7 @@ private:
 	void sort_x(uint16_t index);  // 0x50D0C0
 
 	void update_docked();
+	void slow_down(SavedShip& ship);  // 0x506B8E: the states 8 and 9 in port.
 	void waiting(SavedShip& ship);
 	bool leaving(SavedShip& ship, uint16_t index, uint16_t& link);
 	void arriving(SavedShip& ship, uint16_t index);

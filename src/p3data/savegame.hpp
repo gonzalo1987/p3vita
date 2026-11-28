@@ -469,9 +469,10 @@ struct SaveGame {
 		bool ended = false;
 	};
 	AuctionResults auction_results;
-	// The offers between merchants (*0x6DE584, a list of 0x14-byte nodes on the heap that the game doesn't keep in
-	// the save: empty after loading one), the head first; [+0x0] (the game's pointer to the next) kept 0
-	// (town_tick/offers.cpp). In tick_probe, region OF.
+	// The offers between merchants (*0x6DE584 = the world's [+0xE4], a list of 0x14-byte nodes on the heap, saved
+	// after the 15 world objects: 0x52FB21 and 0x533D10, read by 0x5301C4 and 0x533DA0; none of the 12 saves has
+	// any), the head first; [+0x0] (the game's pointer to the next) kept 0 (town_tick/offers.cpp). In tick_probe,
+	// region OF.
 	std::vector<GameMemory<0x14>> offers;
 	// Buzón de los avisos a los comerciantes (*0x6DD730, tantos como u16
 	// [0x6DD736]): entradas de 16 bytes con u8 [+0x0] día, u8 [+0x1] mes, u16
