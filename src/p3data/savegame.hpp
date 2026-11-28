@@ -107,9 +107,6 @@ struct SavedTown {
 		return state;
 	}
 	std::vector<BuildingRecord> records;
-	// Cabezas de las listas que dibuja el juego: edificios, murallas, torres y otra más.
-	std::array<uint16_t, 4> drawn_lists{};
-	TownFixedPoints fixed;
 };
 
 // Índice vacío en las listas enlazadas de la partida (oficinas, barcos...).
@@ -642,6 +639,8 @@ struct SaveGame {
 		// 0x58B740). Empty without the data.
 		std::vector<uint8_t> detect;
 		uint32_t detect_pitch = 0;
+		// Its point → cell (0x58D030; battle/town_battle.cpp): false off the map (the cell clamped to it).
+		bool point_cell(int32_t px, int32_t py, int32_t& cx, int32_t& cy) const;
 		// The two s32 at the end of iso/towns/<n>.town (after the 10 bytes of
 		// header, the two layers and 8 bytes) for n = 0x80..0xFF, by n − 0x80:
 		// what 0x58E760 reads for a town battle ([+0x1ED8], [+0x1EDC]) from the

@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
+#include <unordered_map>
 
 #include "p3data/town_tick/internal.hpp"
 
@@ -134,6 +136,12 @@ public:
 		for (auto& [type, list] : by_type_) {
 			std::sort(list.begin(), list.end(), [](const TileDef* a, const TileDef* b) { return a->name < b->name; });
 		}
+		// Each normalized name's first tile in that order (by_name).
+		for (const auto& [type, list] : by_type_) {
+			for (const TileDef* tile : list) {
+				by_name_.emplace(normalize_path(tile->name), tile);
+			}
+		}
 	}
 
 	template <typename Pred>
@@ -165,19 +173,13 @@ public:
 	}
 
 	const TileDef* by_name(const std::string& name) const {
-		const std::string key = normalize_path(name);
-		for (const auto& [type, list] : by_type_) {
-			for (const TileDef* tile : list) {
-				if (normalize_path(tile->name) == key) {
-					return tile;
-				}
-			}
-		}
-		return nullptr;
+		const auto it = by_name_.find(normalize_path(name));
+		return it == by_name_.end() ? nullptr : it->second;
 	}
 
 private:
 	std::map<uint32_t, std::vector<const TileDef*>> by_type_;
+	std::unordered_map<std::string, const TileDef*> by_name_;
 };
 
 bool has(const std::vector<uint32_t>& p, size_t index, uint32_t value) {
@@ -210,8 +212,9 @@ struct FootprintCell {
 	uint8_t slice;
 };
 
-std::vector<FootprintCell> footprint(int x, int y, int cols, int rows) {
-	std::vector<FootprintCell> cells;
+// Each cell given to `f` in that order (no list made: part 10, a redraw's cost).
+template <typename F>
+void for_footprint(int x, int y, int cols, int rows, F f) {
 	for (int i = 0; i < cols; ++i) {
 		for (int j = 0; j < rows; ++j) {
 			int cx = x;
@@ -225,10 +228,9 @@ std::vector<FootprintCell> footprint(int x, int y, int cols, int rows) {
 				cy -= 1;
 			}
 			const int slice = j == 0 ? cols - 1 - i : i == 0 ? cols - 1 + j : 0xFF;
-			cells.push_back({cx, cy, uint8_t(slice)});
+			f(FootprintCell{cx, cy, uint8_t(slice)});
 		}
 	}
-	return cells;
 }
 
 // (`town` null: a pirate nest's, without a church or a statue. `site`: the record's index, kNoSite for a nest's;
@@ -406,10 +408,77 @@ void kontor_objects(const TownFixedPoints& f, const TownMap& map, const TileInde
 	}
 }
 
-void put_placed(const TileSet& tiles, const std::vector<Placed>& placed, TownMap& town, CellBuildings* cells);
+// Objetos naturales del mapa (árboles, rocas...), agrupados por huella desde
+// su celda delantera, para poder quitarlos enteros si un edificio los pisa:
+// each cell's group (−1 none) and each group's cells (the group g's flat[start[g] .. start[g + 1]]: one list for all,
+// part 10).
+struct NaturalGroups {
+	std::vector<int> owner;
+	std::vector<uint32_t> start;
+	std::vector<uint32_t> flat;
+	size_t count() const { return start.empty() ? 0 : start.size() - 1; }
+	template <typename F>
+	void for_cells(int group, F f) const {
+		for (uint32_t k = start[size_t(group)]; k < start[size_t(group) + 1]; ++k) {
+			f(size_t(flat[k]));
+		}
+	}
+};
+NaturalGroups natural_groups(const TileSet& tiles, const TownMap& town) {
+	NaturalGroups g;
+	auto at = [&](int x, int y) { return size_t(y) * size_t(town.width) + size_t(x); };
+	g.owner.assign(size_t(town.width) * size_t(town.height), -1);
+	g.start.push_back(0);
+	for (int y = town.height - 1; y >= 0; --y) {
+		for (int x = 0; x < town.width; ++x) {
+			const TownCell& cell = town.objects[at(x, y)];
+			if (cell.tile == 0 || g.owner[at(x, y)] >= 0) {
+				continue;
+			}
+			const int group = int(g.count());
+			auto it = tiles.find(cell.tile);
+			if (it != tiles.end() && it->second.cols * it->second.rows > 1 &&
+				(cell.aux & 0xFF) == it->second.cols - 1) {
+				const size_t first = g.flat.size();
+				for_footprint(x, y, it->second.cols, it->second.rows, [&](const FootprintCell& c) {
+					if (in_map(town, c.x, c.y) && town.objects[at(c.x, c.y)].tile == cell.tile &&
+						g.owner[at(c.x, c.y)] < 0) {
+						g.flat.push_back(uint32_t(at(c.x, c.y)));
+					}
+				});
+				for (size_t k = first; k < g.flat.size(); ++k) {
+					g.owner[g.flat[k]] = group;
+				}
+			} else {
+				g.flat.push_back(uint32_t(at(x, y)));
+				g.owner[at(x, y)] = group;
+			}
+			g.start.push_back(uint32_t(g.flat.size()));
+		}
+	}
+	return g;
+}
+
+// (`naturals`: the town's natural_groups made already, or null.)
+void put_placed(const TileSet& tiles, const std::vector<Placed>& placed, TownMap& town, CellBuildings* cells,
+	const NaturalGroups* naturals = nullptr);
 void pave_built_streets(const SavedTown& saved, const TileSet& tiles, TownMap& town, int dx, int dy);
 
 }  // namespace
+
+// The tiles by type and the natural objects' groups of a template's map (prepare_town_template).
+struct TownPlaceCache {
+	explicit TownPlaceCache(const TileSet& tiles, const TownMap& town) : index(tiles), naturals(natural_groups(tiles, town)) {}
+	TileIndex index;
+	NaturalGroups naturals;
+};
+
+void prepare_town_template(SavedTownTemplate& base, const TileSet& tiles) {
+	if (!base.cache || base.cache_tiles != &tiles) {
+		base.cache = std::make_shared<const TownPlaceCache>(tiles, base.town);
+		base.cache_tiles = &tiles;
+	}
+}
 
 KontorView kontor_view(const SaveGame& save, size_t town) {
 	KontorView view;
@@ -476,8 +545,9 @@ std::vector<int> load_town_regions(const CprArchive& archive) {
 
 size_t place_saved_buildings(const SavedTown& saved, int merchant_count, int region, const TileSet& tiles,
 	const TownMap* editor, TownMap& town, const KontorView* kontors, CellBuildings* cells,
-	const std::vector<uint16_t>& office_heads, int dx, int dy) {
-	const TileIndex index(tiles);
+	const std::vector<uint16_t>& office_heads, int dx, int dy, const TownPlaceCache* cache) {
+	const std::unique_ptr<const TileIndex> own = cache ? nullptr : std::make_unique<const TileIndex>(tiles);
+	const TileIndex& index = cache ? cache->index : *own;
 	std::vector<Placed> placed;
 	size_t missing = 0;
 
@@ -500,84 +570,48 @@ size_t place_saved_buildings(const SavedTown& saved, int merchant_count, int reg
 		p.x += dx;
 		p.y += dy;
 	}
-	put_placed(tiles, placed, town, cells);
+	put_placed(tiles, placed, town, cells, cache ? &cache->naturals : nullptr);
 	pave_built_streets(saved, tiles, town, dx, dy);
 	return missing;
 }
 
 namespace {
 
-// Objetos naturales del mapa (árboles, rocas...), agrupados por huella desde
-// su celda delantera, para poder quitarlos enteros si un edificio los pisa:
-// each cell's group (−1 none) and each group's cells.
-struct NaturalGroups {
-	std::vector<int> owner;
-	std::vector<std::vector<size_t>> cells;
-};
-NaturalGroups natural_groups(const TileSet& tiles, const TownMap& town) {
-	NaturalGroups g;
-	auto at = [&](int x, int y) { return size_t(y) * size_t(town.width) + size_t(x); };
-	g.owner.assign(size_t(town.width) * size_t(town.height), -1);
-	for (int y = town.height - 1; y >= 0; --y) {
-		for (int x = 0; x < town.width; ++x) {
-			const TownCell& cell = town.objects[at(x, y)];
-			if (cell.tile == 0 || g.owner[at(x, y)] >= 0) {
-				continue;
-			}
-			std::vector<size_t> group = {at(x, y)};
-			auto it = tiles.find(cell.tile);
-			if (it != tiles.end() && it->second.cols * it->second.rows > 1 &&
-				(cell.aux & 0xFF) == it->second.cols - 1) {
-				group.clear();
-				for (const FootprintCell& c : footprint(x, y, it->second.cols, it->second.rows)) {
-					if (in_map(town, c.x, c.y) && town.objects[at(c.x, c.y)].tile == cell.tile &&
-						g.owner[at(c.x, c.y)] < 0) {
-						group.push_back(at(c.x, c.y));
-					}
-				}
-			}
-			for (const size_t c : group) {
-				g.owner[c] = int(g.cells.size());
-			}
-			g.cells.push_back(std::move(group));
-		}
-	}
-	return g;
-}
-
 // What place_saved_buildings and place_nest_buildings have to place, put on the map: the natural objects it
 // covers taken away whole, each cell to the last one placed on it.
-void put_placed(const TileSet& tiles, const std::vector<Placed>& placed, TownMap& town, CellBuildings* out) {
+void put_placed(const TileSet& tiles, const std::vector<Placed>& placed, TownMap& town, CellBuildings* out,
+	const NaturalGroups* made) {
 	const size_t cells = size_t(town.width) * size_t(town.height);
 	auto at = [&](int x, int y) { return size_t(y) * size_t(town.width) + size_t(x); };
-	const NaturalGroups naturals = natural_groups(tiles, town);
+	NaturalGroups own;
+	if (!made) {
+		own = natural_groups(tiles, town);
+	}
+	const NaturalGroups& naturals = made ? *made : own;
 	const std::vector<int>& natural_owner = naturals.owner;
-	const std::vector<std::vector<size_t>>& natural_cells = naturals.cells;
 
 	// Cada celda se queda con el último objeto colocado que la pisa.
 	std::vector<int> layer_owner(cells, -1);
-	std::vector<bool> removed(natural_cells.size(), false);
+	std::vector<bool> removed(naturals.count(), false);
 	for (size_t i = 0; i < placed.size(); ++i) {
-		for (const FootprintCell& c : footprint(placed[i].x, placed[i].y, placed[i].tile->cols, placed[i].tile->rows)) {
+		for_footprint(placed[i].x, placed[i].y, placed[i].tile->cols, placed[i].tile->rows, [&](const FootprintCell& c) {
 			if (!in_map(town, c.x, c.y)) {
-				continue;
+				return;
 			}
 			const int natural = natural_owner[at(c.x, c.y)];
 			if (natural >= 0 && !removed[size_t(natural)]) {
 				removed[size_t(natural)] = true;
-				for (const size_t n : natural_cells[size_t(natural)]) {
-					town.objects[n] = TownCell();
-				}
+				naturals.for_cells(natural, [&](size_t n) { town.objects[n] = TownCell(); });
 			}
 			layer_owner[at(c.x, c.y)] = int(i);
-		}
+		});
 	}
 	if (out) {
 		out->owners.assign(cells, kNoBuildingOwner);
 		out->sites.assign(cells, kNoSite);
 	}
 	for (size_t i = 0; i < placed.size(); ++i) {
-		for (const FootprintCell& c : footprint(placed[i].x, placed[i].y, placed[i].tile->cols, placed[i].tile->rows)) {
+		for_footprint(placed[i].x, placed[i].y, placed[i].tile->cols, placed[i].tile->rows, [&](const FootprintCell& c) {
 			if (in_map(town, c.x, c.y) && layer_owner[at(c.x, c.y)] == int(i)) {
 				town.objects[at(c.x, c.y)] = {placed[i].tile->id, c.slice};
 				if (out) {
@@ -585,7 +619,7 @@ void put_placed(const TileSet& tiles, const std::vector<Placed>& placed, TownMap
 					out->sites[at(c.x, c.y)] = placed[i].site;
 				}
 			}
-		}
+		});
 	}
 }
 
@@ -656,10 +690,10 @@ void pave_built_streets(const SavedTown& saved, const TileSet& tiles, TownMap& t
 			}
 			const int group = naturals.owner[at(vx, vy)];
 			if (group >= 0) {
-				for (const size_t c : naturals.cells[size_t(group)]) {
+				naturals.for_cells(group, [&](size_t c) {
 					town.objects[c] = TownCell();
 					naturals.owner[c] = -1;
-				}
+				});
 			}
 		}
 	}
@@ -668,8 +702,10 @@ void pave_built_streets(const SavedTown& saved, const TileSet& tiles, TownMap& t
 }  // namespace
 
 size_t place_nest_buildings(const PirateNest& nest, uint32_t count, int region, const TileSet& tiles,
-	TownMap& town, CellBuildings* cells, int dx, int dy, const std::vector<bool>* kept, std::vector<bool>* drawn) {
-	const TileIndex index(tiles);
+	TownMap& town, CellBuildings* cells, int dx, int dy, const std::vector<bool>* kept, std::vector<bool>* drawn,
+	const TownPlaceCache* cache) {
+	const std::unique_ptr<const TileIndex> own = cache ? nullptr : std::make_unique<const TileIndex>(tiles);
+	const TileIndex& index = cache ? cache->index : *own;
 	std::vector<Placed> placed;
 	size_t missing = 0;
 	std::vector<bool> now(nest.pool.size(), false);
@@ -695,7 +731,7 @@ size_t place_nest_buildings(const PirateNest& nest, uint32_t count, int region, 
 		p.x += dx;
 		p.y += dy;
 	}
-	put_placed(tiles, placed, town, cells);
+	put_placed(tiles, placed, town, cells, cache ? &cache->naturals : nullptr);
 	return missing;
 }
 
@@ -721,6 +757,8 @@ bool load_town_ends(const CprArchive& archive, int id, int32_t& x, int32_t& y) {
 }
 
 bool load_nest_town_template(const CprArchive& archive, int map, int region, SavedTownTemplate& out, std::string* error) {
+	out.cache.reset();  // (Another map: prepared again.)
+	out.cache_tiles = nullptr;
 	if (!load_town(archive, map, out.town, error)) {
 		return false;
 	}
@@ -757,6 +795,8 @@ namespace {
 
 bool load_town_template(const CprArchive& archive, const SavedTown& saved, int map, const std::vector<int>& regions,
 	SavedTownTemplate& out, std::string* error) {
+	out.cache.reset();  // (Another map: prepared again.)
+	out.cache_tiles = nullptr;
 	if (!load_town(archive, map, out.town, error)) {
 		return false;
 	}
@@ -782,7 +822,8 @@ void place_saved_town(const SavedTownTemplate& base, const SaveGame& save, size_
 	out = base.town;
 	const KontorView kontors = kontor_view(save, index);
 	place_saved_buildings(save.towns[index], save.merchant_count, base.region, tiles,
-		base.has_editor ? &base.editor : nullptr, out, &kontors, cells, office_list_heads(save, index), dx, dy);
+		base.has_editor ? &base.editor : nullptr, out, &kontors, cells, office_list_heads(save, index), dx, dy,
+		base.cache_tiles == &tiles ? base.cache.get() : nullptr);
 }
 
 uint64_t drawn_buildings_key(const SaveGame& save, size_t index) {

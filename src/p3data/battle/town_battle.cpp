@@ -317,6 +317,10 @@ std::pair<int32_t, int32_t> Sailing::view_cell_point(int32_t x, int32_t y) const
 	return {w * x + v.down[0], (h + 1) * half - v.down[1] + h};
 }
 
+bool Sailing::view_point_cell(int32_t px, int32_t py, int32_t& cx, int32_t& cy) const {
+	return save_.town_view.point_cell(px, py, cx, cy);
+}
+
 // The town view's point → cell (0x58D030, with 0x58B740): the point clamped
 // to the map (false then), its cell box (x / w, 2 · (y / (h + 1))) and the
 // hit mask's byte at (y in the box + 1, x in the box + 1): above 0xE0 inside,
@@ -324,8 +328,8 @@ std::pair<int32_t, int32_t> Sailing::view_cell_point(int32_t x, int32_t y) const
 // down, 0xC0 left, 0x20 / 0x60 / 0xA0 / 0xE0 up-right, down-right, down-left,
 // up-left); a neighbour off the map clamped (false). Without the mask (no
 // data) every point is inside its box.
-bool Sailing::view_point_cell(int32_t px, int32_t py, int32_t& cx, int32_t& cy) const {
-	const SaveGame::TownView& v = save_.town_view;
+bool SaveGame::TownView::point_cell(int32_t px, int32_t py, int32_t& cx, int32_t& cy) const {
+	const SaveGame::TownView& v = *this;
 	const int32_t w = v.tile[0], h = v.tile[1];
 	const int32_t cols = int32_t(v.cells[0]), rows = int32_t(v.cells[1]);
 	const uint32_t pw = uint32_t(cols * w), ph = uint32_t((rows >> 1) * (h + 1));

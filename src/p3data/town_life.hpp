@@ -103,13 +103,18 @@ struct LifeTown {
 // The map the creatures read: the town drawn (each cell's ground and object .let types, the editor's marks left
 // out as the game's town files have none) and the town's grid.
 LifeMap life_map(const TownMap& town, const TileSet& tiles, const std::vector<uint8_t>& grid);
+// Its cell `i` (y · width + x) made again from the town drawn (a redraw: only the cells that changed).
+void life_map_cell(LifeMap& map, const TownMap& town, const TileSet& tiles, size_t i);
 // What the citizens read of the save's town, but its points (N.spawn of its template_map(), from the archive).
 LifeTown life_town(const SaveGame& save, size_t town);
 
 // The town's pixel at the middle of a cell (0x58CFB0: x · 34 + 17, + 17 on odd rows; y · 11 + 10).
 TownCell2 life_cell_pixel(int x, int y);
-// The cell under a town's pixel (0x58D030; the view's DetectBitmap taken as the nearest diamond).
+// The cell under a town's pixel (0x58D030 with the view's DetectBitmap: SaveGame::TownView::point_cell, of the
+// geometry set_life_view gave; without the game's data, the tests, the nearest diamond).
 TownCell2 life_pixel_cell(int x, int y);
+// The town view's geometry for life_pixel_cell (the save's, SaveGame::town_view: load_game_scripts); kept as a copy.
+void set_life_view(const SaveGame::TownView& view);
 // The cell next to (x, y) in a direction (0x58B740: 256ths, 0 north, clockwise; 0x20, 0x60, 0xA0, 0xE0 the grid's
 // neighbours, the others two rows or a column away). False off the map.
 bool life_neighbour(int& x, int& y, uint8_t direction, int width, int height);
@@ -239,6 +244,7 @@ struct Creature {
 	int32_t move_x = 0;  // An effect's [+0x40], [+0x44]: its motion, 16.16 a ms (0x57AA36).
 	int32_t move_y = 0;
 	std::vector<TownCell2> cells;  // The cells its strips stand on (0x593540): what it blocks, where each is drawn.
+	bool indexed = false;  // Its cells counted in the cells' index (TownLife::occupants_), as one of the list's.
 	// A siege's creature (part 9): the number 0x590610 made it with; a soldier's ([+0x59] the town's, [+0x5A], [+0x5B]
 	// its gate, [+0x60], [+0x64] the effect it carries, [+0x6C], [+0x6E] its cell, [+0x7A], [+0x7B] its look's kind: 0
 	// the army's, 1 the town's, 2 a sack; [+0x80] how near it stops, [+0x82], [+0x84] its place's offset, [+0x86] its
@@ -464,6 +470,7 @@ public:
 	// The buildings changed (the town drawn again): the map and the destinations, the walkers kept.
 	void update_map(const LifeMap& map, const LifeTown& town) {
 		map_ = map;
+		walls_grid_ok_ = false;
 		town_ = town;
 	}
 	// One frame (0x568C80): `elapsed` the milliseconds since the last one (at most 1000), `view` the camera's
@@ -499,6 +506,7 @@ public:
 	}
 	void clear() {
 		creatures_.clear();
+		occ_reset();
 		precip_count_ = 0;
 		fog_banks_.fill(0);
 		made_.clear();
@@ -786,6 +794,9 @@ private:
 	bool wall_clear(int x, int y) const;  // 0x561280
 	bool wall_shows(const Creature& c, bool screen) const;  // 0x561140 (the shooters' +0x60)
 	bool walls_near(const Creature& c, int x, int y) const;  // 0x55EB73..0x55EC4C
+	mutable std::vector<uint8_t> walls_grid_;  // walls_near's cells near a piece of the walls, this frame's
+	mutable bool walls_grid_ok_ = false;  // (Checked this frame.)
+	mutable uint64_t walls_key_ = 0;  // Of the list the grid was made from.
 	bool soldier_wander(Creature& c, uint8_t f, uint32_t walked, const TownCell2& cell, uint8_t mark);  // 0x55EEF9..
 	void siege_forget(const Creature& c);  // 0x634D80 / 0x62DFB0
 	void siege_hit(int px, int py);  // 0x62FB90: who a projectile's end kills
@@ -808,6 +819,17 @@ private:
 	const Creature* walker_at(const Creature& c, int x, int y) const;
 	bool visible(const Creature& c) const;
 	void place(Creature& c);
+	// The cells' index (the game's [view+0xC310]: each cell's creatures, 0x559970 the next): how many of the list's
+	// creatures' cells (their strips') are on each cell of the map, kept as they move (place), come (occ_sync: those of
+	// the list not yet counted, when the list has more than are counted) and go (erase_at); a test of a cell looks at it
+	// first and scans the creatures only when the cell has some (part 10: the scans were n² with a siege's soldiers).
+	mutable std::vector<uint16_t> occupants_;
+	mutable size_t occ_counted_ = 0;  // How many of the list are counted.
+	void occ_cells(const Creature& c, int by) const;
+	void occ_sync() const;
+	void occ_reset();
+	uint16_t occ_at(int x, int y) const;
+	void erase_at(size_t i);
 	uint8_t anim_start(Creature& c, uint8_t request);
 	uint8_t anim_step(Creature& c, uint8_t* counter = nullptr);
 	void sequence_end(Creature& c);

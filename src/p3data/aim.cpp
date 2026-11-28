@@ -86,7 +86,8 @@ bool valid_size(uint32_t width, uint32_t height) {
 void init_image(Image& out, uint32_t width, uint32_t height) {
 	out.width = int(width);
 	out.height = int(height);
-	out.rgba.assign(size_t(width) * height * 4, 0);
+	out.rgba.clear();
+	out.rgba.resize(size_t(width) * height * 4);  // (Zeros, as a block: every decoder writes each byte after.)
 }
 
 // Un bloque {u32 N; blob[N]} que debe producir exactamente `expected` bytes.
@@ -136,16 +137,20 @@ bool decode_indexed(ByteReader& reader, Image& out, std::string* error) {
 		return false;
 	}
 
+	// Each colour as its four bytes R, G, B, A, put at once (part 10).
+	uint8_t rgba[kPaletteSize];
+	for (size_t i = 0; i < 256; ++i) {
+		rgba[4 * i] = palette[4 * i + 2];
+		rgba[4 * i + 1] = palette[4 * i + 1];
+		rgba[4 * i + 2] = palette[4 * i];
+		rgba[4 * i + 3] = palette[4 * i + 3];
+	}
 	init_image(out, width, height);
 	uint8_t* dst = out.rgba.data();
 	for (uint32_t y = 0; y < height; ++y) {
 		const uint8_t* row = indices.data() + size_t(y) * stride;
 		for (uint32_t x = 0; x < width; ++x, dst += 4) {
-			const uint8_t* bgra = palette + row[x] * 4;
-			dst[0] = bgra[2];
-			dst[1] = bgra[1];
-			dst[2] = bgra[0];
-			dst[3] = bgra[3];
+			std::memcpy(dst, rgba + size_t(row[x]) * 4, 4);
 		}
 	}
 	return true;

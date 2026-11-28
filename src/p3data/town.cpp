@@ -26,10 +26,12 @@ uint32_t read_u32_le(const uint8_t* p) {
 	return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
 
-void add_cell_sprites(const TileDef& tile, uint16_t aux, int x, int y, std::vector<TownSprite>& out) {
+// The sprite of a tile's slice on its cell (x, y): false for an inner cell of its footprint (0xFF), which the slices
+// in front cover.
+bool cell_sprite(const TileDef& tile, uint16_t aux, int x, int y, TownSprite& sprite) {
 	const size_t slice_index = tile.slices.size() == 1 ? 0 : (aux & 0xFF);
 	if (slice_index >= tile.slices.size()) {
-		return;  // Celda interior de la huella (0xFF): la tapan las franjas de delante.
+		return false;  // Celda interior de la huella (0xFF): la tapan las franjas de delante.
 	}
 	const TileSlice& slice = tile.slices[slice_index];
 
@@ -38,7 +40,7 @@ void add_cell_sprites(const TileDef& tile, uint16_t aux, int x, int y, std::vect
 	// derecha, con el lado derecho.
 	const int cell_x = cell_screen_x(x, y);
 	const int cell_y = cell_screen_y(y);
-	TownSprite sprite;
+	sprite = TownSprite();
 	sprite.tile = &tile;
 	sprite.src_x = tile.src_x + slice.x;
 	sprite.src_y = tile.src_y + slice.y;
@@ -49,24 +51,16 @@ void add_cell_sprites(const TileDef& tile, uint16_t aux, int x, int y, std::vect
 	sprite.cell_x = x;
 	sprite.cell_y = y;
 	sprite.slice = int(slice_index);
-	out.push_back(sprite);
+	return true;
 }
 
 void add_layer(const TownMap& town, const std::vector<TownCell>& layer, const TileSet& tiles,
 	std::vector<TownSprite>& out, bool objects) {
+	TownSprite sprite;
 	for (int y = 0; y < town.height; ++y) {
 		for (int x = 0; x < town.width; ++x) {
-			const TownCell& cell = layer[size_t(y) * size_t(town.width) + size_t(x)];
-			if (cell.tile == 0) {
-				continue;
-			}
-			auto it = tiles.find(cell.tile);
-			if (it != tiles.end() && !it->second.is_editor_marker()) {
-				const size_t before = out.size();
-				add_cell_sprites(it->second, cell.aux, x, y, out);
-				for (size_t k = before; k < out.size(); ++k) {
-					out[k].object = objects;
-				}
+			if (town_cell_sprite(layer[size_t(y) * size_t(town.width) + size_t(x)], tiles, x, y, objects, sprite)) {
+				out.push_back(sprite);
 			}
 		}
 	}
@@ -267,6 +261,18 @@ bool load_town(const CprArchive& archive, int id, TownMap& out, std::string* err
 		return fail(error, "no se puede leer " + path);
 	}
 	return parse_town(data.data(), data.size(), out, error);
+}
+
+bool town_cell_sprite(const TownCell& cell, const TileSet& tiles, int x, int y, bool object, TownSprite& out) {
+	if (cell.tile == 0) {
+		return false;
+	}
+	const auto it = tiles.find(cell.tile);
+	if (it == tiles.end() || it->second.is_editor_marker() || !cell_sprite(it->second, cell.aux, x, y, out)) {
+		return false;
+	}
+	out.object = object;
+	return true;
 }
 
 std::vector<TownSprite> build_town_sprites(const TownMap& town, const TileSet& tiles) {

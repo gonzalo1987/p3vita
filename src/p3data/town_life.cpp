@@ -104,7 +104,29 @@ TownCell2 life_cell_pixel(int x, int y) {
 	return {x * kTileWidth + kTileWidth / 2 + (y & 1) * (kTileWidth / 2), y * kRowStep + 10};
 }
 
+namespace {
+
+SaveGame::TownView g_life_view;  // set_life_view's (its mask empty: not set).
+
+}  // namespace
+
+void set_life_view(const SaveGame::TownView& view) {
+	const SaveGame::TownView& v = g_life_view;
+	if (v.detect == view.detect && v.detect_pitch == view.detect_pitch && v.tile[0] == view.tile[0] &&
+		v.tile[1] == view.tile[1] && v.cells[0] == view.cells[0] && v.cells[1] == view.cells[1]) {
+		return;  // (Each frame the same: nothing copied.)
+	}
+	g_life_view = view;
+}
+
 TownCell2 life_pixel_cell(int x, int y) {
+	if (!g_life_view.detect.empty()) {
+		int32_t cx = 0;
+		int32_t cy = 0;
+		g_life_view.point_cell(x, y, cx, cy);
+		return {cx, cy};
+	}
+	// Without the game's data (the tests): the nearest cell's middle by the diamond's sides.
 	TownCell2 best = {0, 0};
 	double nearest = 1e9;
 	const int row = y / kRowStep;
@@ -151,21 +173,27 @@ LifeMap life_map(const TownMap& town, const TileSet& tiles, const std::vector<ui
 	map.ground.assign(cells, 0);
 	map.object.assign(cells, -1);
 	for (size_t i = 0; i < cells; ++i) {
-		if (i < town.ground.size() && town.ground[i].tile) {
-			const auto it = tiles.find(town.ground[i].tile);
-			if (it != tiles.end()) {
-				map.ground[i] = uint8_t(it->second.type);
-			}
-		}
-		if (i < town.objects.size() && town.objects[i].tile) {
-			const auto it = tiles.find(town.objects[i].tile);
-			if (it != tiles.end() && !it->second.is_editor_marker()) {
-				map.object[i] = int16_t(it->second.type);
-			}
-		}
+		life_map_cell(map, town, tiles, i);
 	}
 	map.grid = grid;
 	return map;
+}
+
+void life_map_cell(LifeMap& map, const TownMap& town, const TileSet& tiles, size_t i) {
+	map.ground[i] = 0;
+	map.object[i] = -1;
+	if (i < town.ground.size() && town.ground[i].tile) {
+		const auto it = tiles.find(town.ground[i].tile);
+		if (it != tiles.end()) {
+			map.ground[i] = uint8_t(it->second.type);
+		}
+	}
+	if (i < town.objects.size() && town.objects[i].tile) {
+		const auto it = tiles.find(town.objects[i].tile);
+		if (it != tiles.end() && !it->second.is_editor_marker()) {
+			map.object[i] = int16_t(it->second.type);
+		}
+	}
 }
 
 LifeTown life_town(const SaveGame& save, size_t index) {
@@ -651,7 +679,11 @@ bool TownLife::cell_free(int x, int y, bool no_grass, uint16_t id) const {
 	if (object >= 0 && object != kNode && object != kSpawner) {
 		return false;
 	}
+	const bool someone = !map_.in(x, y) || occ_at(x, y) != 0;  // (Nobody's strips on the cell: no scan.)
 	for (const Creature& o : creatures_) {
+		if (!someone) {
+			break;
+		}
 		if (o.id == id) {
 			continue;
 		}
@@ -687,7 +719,7 @@ bool TownLife::cell_walkable(const Creature& c, int x, int y, bool land, bool cr
 			return false;
 		}
 	}
-	if (creatures) {
+	if (creatures && occ_at(x, y) != 0) {  // (Nobody's strips on the cell: no scan.)
 		for (const Creature& o : creatures_) {
 			if (o.id == c.id) {
 				continue;
@@ -853,6 +885,9 @@ const Creature* TownLife::walker_at(const Creature& c, int x, int y) const {
 		}
 	}
 	const Creature* found = nullptr;
+	if (map_.in(x, y) && occ_at(x, y) == 0) {
+		return nullptr;  // (Nobody's strips on the cell: no scan.)
+	}
 	for (const Creature& o : creatures_) {
 		if (o.id == c.id) {
 			continue;
@@ -889,16 +924,74 @@ bool TownLife::visible(const Creature& c) const {
 
 // 0x559790 / 0x5596C0: the cells its strips stand on (the middle of each strip's bottom).
 void TownLife::place(Creature& c) {
+	if (c.indexed) {
+		occ_cells(c, -1);
+	}
 	c.cells.clear();
 	const LcrFrame* f = c.current();
-	if (!f) {
+	if (f) {
+		for (const LcrRect& s : f->strips) {
+			const TownCell2 cell =
+				life_pixel_cell(c.px() + s.x - f->anchor_x + s.w / 2, c.py() + c.strip_dy + s.y - f->anchor_y + s.h);
+			c.cells.push_back(cell);
+		}
+	}
+	if (c.indexed) {
+		occ_cells(c, 1);
+	}
+}
+
+void TownLife::occ_cells(const Creature& c, int by) const {
+	for (const TownCell2& cell : c.cells) {
+		if (map_.in(cell[0], cell[1])) {
+			uint16_t& n = occupants_[size_t(cell[1]) * size_t(map_.width) + size_t(cell[0])];
+			n = uint16_t(n + by);
+		}
+	}
+}
+
+void TownLife::occ_sync() const {
+	const size_t cells = size_t(std::max(map_.width, 0)) * size_t(std::max(map_.height, 0));
+	if (occupants_.size() != cells) {
+		occupants_.assign(cells, 0);
+		occ_counted_ = 0;
+		for (const Creature& c : creatures_) {
+			const_cast<Creature&>(c).indexed = false;
+		}
+	}
+	if (occ_counted_ == creatures_.size()) {
 		return;
 	}
-	for (const LcrRect& s : f->strips) {
-		const TownCell2 cell =
-			life_pixel_cell(c.px() + s.x - f->anchor_x + s.w / 2, c.py() + c.strip_dy + s.y - f->anchor_y + s.h);
-		c.cells.push_back(cell);
+	for (const Creature& c : creatures_) {
+		if (!c.indexed) {
+			const_cast<Creature&>(c).indexed = true;
+			occ_cells(c, 1);
+			++occ_counted_;
+		}
 	}
+}
+
+void TownLife::occ_reset() {
+	occupants_.assign(size_t(std::max(map_.width, 0)) * size_t(std::max(map_.height, 0)), 0);
+	occ_counted_ = 0;
+	for (Creature& c : creatures_) {
+		c.indexed = false;
+	}
+}
+
+uint16_t TownLife::occ_at(int x, int y) const {
+	occ_sync();
+	return map_.in(x, y) ? occupants_[size_t(y) * size_t(map_.width) + size_t(x)] : 0;
+}
+
+void TownLife::erase_at(size_t i) {
+	Creature& c = creatures_[i];
+	if (c.indexed) {
+		occ_cells(c, -1);
+		c.indexed = false;
+		--occ_counted_;
+	}
+	creatures_.erase(creatures_.begin() + std::ptrdiff_t(i));
 }
 
 // 0x55D910: the diagonal towards its goal ([+0x3D]) and, returned, the other diagonal on the goal's main axis.
@@ -1693,8 +1786,10 @@ Creature TownLife::make_walker(int group, int32_t x, int32_t y, uint8_t dir, uin
 
 void TownLife::start(const LifeMap& map, const LifeTown& town, uint32_t now) {
 	map_ = map;
+	walls_grid_ok_ = false;
 	town_ = town;
 	creatures_.clear();
+	occ_reset();
 	now_ = now;
 	floes_made_ = false;  // (0x58B5D7: the town left, [view+0xC63C] cleared.)
 	// The creatures gone, the town's soldiers out of the siege object's lists (their destructors, 0x634D80); the new
@@ -1762,8 +1857,10 @@ void TownLife::start(const LifeMap& map, const LifeTown& town, uint32_t now) {
 
 void TownLife::start_battle(const LifeMap& map, const LifeTown& town, uint32_t now) {
 	map_ = map;
+	walls_grid_ok_ = false;
 	town_ = town;
 	creatures_.clear();
+	occ_reset();
 	made_.clear();
 	doomed_.clear();
 	now_ = now;
@@ -2017,11 +2114,11 @@ void TownLife::remove_creature(uint16_t id) {
 			if (fix_game_bugs() && c.mode == 10 && c.road < fisher_free_.size()) {
 				fisher_free_[c.road] = 1;
 			}
-			creatures_.erase(creatures_.begin() + std::ptrdiff_t(i));
+			erase_at(i);
 			// A ship figure's pennant goes with it (0x56CD50).
 			for (size_t k = 0; k < creatures_.size(); ++k) {
 				if (creatures_[k].mode == 12 && creatures_[k].owner == id) {
-					creatures_.erase(creatures_.begin() + std::ptrdiff_t(k));
+					erase_at(k);
 					break;
 				}
 			}
@@ -2183,7 +2280,7 @@ void TownLife::warning_signs(const std::vector<WarningSign>& signs) {
 	}
 	for (size_t i = 0; i < creatures_.size();) {
 		if (creatures_[i].mode == 24 && !warning_sign_step(creatures_[i])) {
-			creatures_.erase(creatures_.begin() + std::ptrdiff_t(i));
+			erase_at(i);
 		} else {
 			++i;
 		}
@@ -4236,7 +4333,7 @@ void TownLife::life_tick() {
 				}
 			}
 			if (pick < creatures_.size()) {
-				creatures_.erase(creatures_.begin() + std::ptrdiff_t(pick));
+				erase_at(pick);
 			}
 		}
 	}
@@ -4256,7 +4353,7 @@ void TownLife::life_tick() {
 			const bool seen = c.px() + 50 >= view_[0] && c.px() <= view_[0] + view_[2] + 50 &&
 				c.py() + 50 >= view_[1] && c.py() <= view_[1] + view_[3] + 50;
 			if (!seen) {
-				creatures_.erase(creatures_.begin() + std::ptrdiff_t(i));
+				erase_at(i);
 				break;
 			}
 		}
@@ -4341,8 +4438,8 @@ void TownLife::step(uint32_t now, uint32_t elapsed, const std::array<int, 4>& vi
 			++i;
 		} else {
 			siege_forget(creatures_[i]);  // (0x593E47 → 0x634D80: a siege's creature out of the scene's lists.)
-			const Creature gone = std::move(creatures_[i]);
-			creatures_.erase(creatures_.begin() + std::ptrdiff_t(i));
+			const Creature gone = creatures_[i];
+			erase_at(i);
 			if (gone.mode == 14 || gone.mode == 15) {
 				--precip_count_;  // (0x593F69: the pool's last in its place, the count down.)
 			}

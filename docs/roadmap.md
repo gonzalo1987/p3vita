@@ -40,14 +40,14 @@ Cómo leerla:
 - **El visor** (lo que se juega en la Vita): la pantalla de inicio, la partida nueva, las campañas y el tutorial,
   guardar y cargar, las opciones; la ciudad con el panel lateral del juego entero; el mapa del mar; los 13 edificios con
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, partes 1
-  a 9 de 11 (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
+  a 10 de 11 (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva (apartado 4): siguen el coste en la Vita (parte 10) y el mapa del mar (parte 11), en
-    `ENCARGO_CIUDAD_VIVA.md`.
+  - La ciudad viva (apartado 4): sigue el mapa del mar (parte 11), en `ENCARGO_CIUDAD_VIVA.md`.
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
-  1 a 8 (de b54f737 a ec0d456); el 28-11-2026, la parte 9 de la ciudad viva, el asedio.
+  1 a 8 (de b54f737 a ec0d456); el 28-11-2026, la parte 9 de la ciudad viva, el asedio, y la parte 10, el coste en la
+  Vita.
 - **Siguiente**, en el orden que eligió el usuario el 17-11-2026 (abajo, «Decisiones del usuario»): hechos los restos de
   las pantallas y las misiones, toca **el final de la partida** (apartado 1); siguen en paralelo la ciudad viva y el
   sonido; luego los fallos del juego con su pantalla de ajustes (apartado 7) y la partida en red (apartado 8).
@@ -65,7 +65,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); queda lo de la red (apartado 8), lo que el juego no usa y comprobar más de 60 días |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 92 % | 23 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 9 de 11 partes; quedan el coste en la Vita, el mapa del mar y detalles (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan el mapa del mar y detalles (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la tormenta y los icebergs del mapa del mar, con la parte 11 de la ciudad viva; la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -75,7 +75,7 @@ la tabla de abajo.
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
 **Lo grande que falta**, en el orden del usuario (el final de la partida y el sonido, acabados el 28-11-2026): la
-ciudad viva (el coste en la Vita; el mapa del mar, apartado 4); probar todo en la Vita (apartado 6); los fallos del
+ciudad viva (el mapa del mar, apartado 4); probar todo en la Vita (apartado 6); los fallos del
 juego con su pantalla de ajustes (apartado 7, `ENCARGO_FALLOS.md`); y la partida en red, entera (apartado 8).
 
 Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operaciones en `run_operation`,
@@ -93,7 +93,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 9 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego y el asedio | el coste en la Vita y el mapa del mar (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la tormenta y los icebergs, la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -378,13 +378,20 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     una torre en la batalla; la ciudad viva en la vista de una batalla (el humo de las llamas y de los derrumbes, los
     banderines de las torres, los peces, las olas, las sombras). Comprobado: `world_tree.sh 7` y los escenarios del
     asedio iguales. Quedan para el apartado 5 los sonidos del asedio y los de la ciudad en una batalla.
-  - [ ] **Parte 10, el coste en la Vita**: cada redibujado rehace la ciudad entera (2 ms en el PC más la lista de
-    sprites): si da tirones en avance rápido, redibujar solo las celdas que cambian. Las criaturas se buscan unas a
-    otras recorriéndolas (n² con los soldados de un asedio) y preguntan al campo de distancias y a la rejilla en cada
-    paso; mirar también las animaciones de los tiles, la escena del puerto, las olas, el oleaje, el pase de niebla, las
-    224 nubes de una batalla en el mar y `update_sites`. La nieve: al cambiar de estación (o al entrar en una ciudad en
-    invierno) se decodifican los atlas de nieve de sus tiles además de los normales, y se guardan: mirar el tirón y la
-    memoria. Y quitar `SavedTown::drawn_lists` y `SavedTown::fixed`, que ya no se usan para dibujar.
+  - [x] **Parte 10, el coste en la Vita** (28-11-2026, el README, «Part 10, batch 1» .. «batch 6»): medido con callgrind
+    (instrucciones: el PC sin pantalla dibuja por software lo que en la Vita hace la GPU) y recortado sin cambiar lo que
+    se ve, comparando las capturas byte a byte: las casillas ocupadas contadas por casilla; el dibujo, el brillo del
+    edificio señalado, las animaciones y las obras solo en las celdas a la vista; el edificio señalado buscado solo
+    donde una imagen puede tocar su píxel; los muros cerca de un soldado con una rejilla; las copias con niebla por la
+    dirección de sus cadenas. El redibujo de la ciudad al cambiar un edificio, de ~23 M a ~4,4 M instrucciones (solo las
+    filas que cambian, la plantilla preparada una vez). Las imágenes se decodifican más deprisa (el LZ, la paleta, la
+    clave magenta): el cambio de estación de 198 M a 107 M, el arranque de 1 101 M a 822 M. Los atlas de tiles que la
+    ciudad no dibuja se liberan al cambiar de ciudad o de estación (~14 MB vivos tras las 40 ciudades; las imágenes de
+    las criaturas, ~55 MB, se quedan). Y, más cerca del juego, la casilla bajo un píxel es la del juego (0x58D030 con su
+    DetectBitmap) y no el rombo más cercano: la gente se aparta de sus caminos de antes en el borde de una casilla.
+    Quitados `SavedTown::drawn_lists` y `SavedTown::fixed`. Comprobado también: `world_tree.sh 7`, 0 diferencias. Leer
+    el `sound.ini` al arrancar cuesta ~55 M instrucciones (el 7 % del arranque; no en cada fotograma, como se apuntó
+    antes): para la sesión del sonido (`ENCARGO_SONIDO.md`).
   - [ ] **Parte 11, las animaciones del mapa del mar** (`images/Animationen_Seekarte`, `scrollmaps.ini` [Wetter]:
     tormentas, calma, icebergs, la sombra de la tormenta, ballena, peces, gaviotas, olas).
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
@@ -744,7 +751,9 @@ usuario):
   empedradas; el fuego, el humo de las llamas y de los barcos dañados, la ruina y el derrumbe; y la parte 9, el asedio
   (22..28-11-2026): el ejército con su campo, sus filas, sus tiradores, sus escaleras, sus trebuchets y su ariete, los
   soldados de la ciudad, las puertas, el fuego del objetivo, los paseantes que huyen; el cartel de aviso de las
-  empresas, los soldados de guardia en paz, la marca de una torre y la ciudad viva en la vista de una batalla;
+  empresas, los soldados de guardia en paz, la marca de una torre y la ciudad viva en la vista de una batalla; y la
+  parte 10, el coste en la Vita (28-11-2026): el fotograma, el redibujo de la ciudad, las imágenes decodificadas más
+  deprisa y los atlas que no se dibujan liberados;
 - el sonido, partes 1 a 4 (20..22-11-2026; `re/emu/sesion51/README.md`, [formats/sound.md](formats/sound.md)): la base
   (el objeto de sonido del juego, *0x6CBDB8, sobre el audio de SDL, `src/app/audio.hpp`: la música y la atmósfera con
   sus fundidos, los 20 canales de efectos y los 4 de la interfaz; los MP3 con dr_mp3, los WAV IMA ADPCM y el

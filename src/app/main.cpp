@@ -23,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "p3data/aim.hpp"
@@ -635,81 +636,289 @@ public:
 				}
 			}
 		}
+		release_unused_atlases();  // (The other season's pictures.)
+	}
+
+	// The atlases the town shown doesn't draw freed (part 10, the memory on the Vita: they were all kept, ~78 MB after
+	// every town and about 10 MB more for each snow level and region's style), after a town shown anew or a season's
+	// change: a tile's own atlas or one of its season pictures (its variants of the kind 2: the snow, the trees'
+	// seasons) that no item or shadow draws and that isn't the own atlas or the season's picture of a tile drawn; the
+	// creatures' and the effects' pictures, the tiles' animations and shadows are kept. Each cache of them forgets them
+	// (atlases_, by_address_, tile_textures_, masked_'s fogged copies); they are decoded again when asked for.
+	void release_unused_atlases() {
+		if (tile_atlas_paths_.empty()) {
+			for (const auto& [id, tile] : tiles_) {
+				tile_atlas_paths_.insert(tile.atlas);
+				for (const TileVariant& v : tile.variants) {
+					if (v.kind == 2 && !v.atlas.empty()) {
+						tile_atlas_paths_.insert(v.atlas);
+					}
+				}
+			}
+		}
+		std::unordered_set<const SDL_Texture*> used;
+		std::unordered_set<std::string> keep;
+		auto drawn = [&](const TileDef* tile, const SDL_Texture* texture) {
+			used.insert(texture);
+			if (tile) {
+				keep.insert(tile->atlas);
+				keep.insert(season_atlas(tile));
+			}
+		};
+		for (const Item& item : items_) {
+			drawn(item.tile, item.texture);
+		}
+		for (const Shadow& shadow : shadows_) {
+			drawn(shadow.tile, shadow.texture);
+		}
+		std::unordered_set<const SDL_Texture*> freed;
+		std::unordered_set<std::string> freed_paths;
+		for (auto it = atlases_.begin(); it != atlases_.end();) {
+			if (it->second && tile_atlas_paths_.count(it->first) && !keep.count(it->first) && !used.count(it->second)) {
+				freed.insert(it->second);
+				freed_paths.insert(it->first);
+				SDL_DestroyTexture(it->second);
+				it = atlases_.erase(it);
+			} else {
+				++it;
+			}
+		}
+		if (freed.empty()) {
+			return;
+		}
+		for (auto it = by_address_.begin(); it != by_address_.end();) {
+			it = freed.count(it->second.second) ? by_address_.erase(it) : std::next(it);
+		}
+		for (auto it = tile_textures_.begin(); it != tile_textures_.end();) {
+			it = freed.count(it->second) ? tile_textures_.erase(it) : std::next(it);
+		}
+		masked_by_address_.clear();  // (Its textures may be some of those.)
+		for (auto it = masked_.begin(); it != masked_.end();) {
+			if (freed_paths.count(it->first.substr(0, it->first.find('|')))) {
+				if (it->second) {
+					SDL_DestroyTexture(it->second);
+				}
+				it = masked_.erase(it);
+			} else {
+				++it;
+			}
+		}
 	}
 
 	// The town's drawing; `cells`, each cell's building (place_saved_town; empty for a template map): its owner, and
 	// its building site's source, a site of sites_ for each (the objects of a record share it: a gate's three pieces,
 	// 0x582820).
-	void show(const TownMap& town, CellBuildings cells = {}) {
+	// A redraw of a map of the same size (the town's buildings changed: part 10, the cost on the Vita) makes again only
+	// the rows that differ from the map shown before (a cell's tile or slice, or an object's owner or site); the others'
+	// items and shadows are taken over (each item stands for its cell alone: build_town_sprites), the same as made anew.
+	void show(TownMap town, CellBuildings cells = {}) {
+		const int columns = std::max(0, town.width);
+		const int rows = std::max(0, town.height);
+		const size_t count = size_t(columns) * size_t(rows);
+		const bool again = count > 0 && town.width == shown_.width && town.height == shown_.height &&
+			town.ground.size() >= count && town.objects.size() >= count && shown_.ground.size() >= count &&
+			shown_.objects.size() >= count && row_reach_[0].size() == size_t(rows) &&
+			row_reach_[1].size() == size_t(rows) && shadow_rows_.size() == size_t(rows) + 1 &&
+			cell_types_.size() == count && life_base_.ground.size() == count && life_base_.object.size() == count;
+		std::vector<Item> old_items = std::move(items_);
+		std::vector<Shadow> old_shadows = std::move(shadows_);
+		const std::vector<uint8_t> old_owners = std::move(owners_);
+		const std::array<std::vector<size_t>, 2> old_rows = {std::move(ground_rows_), std::move(object_rows_)};
+		const std::vector<size_t> old_shadow_rows = std::move(shadow_rows_);
 		items_.clear();
 		shadows_.clear();
+		items_.reserve(old_items.size());
+		shadows_.reserve(old_shadows.size());
 		width_ = 0;
 		height_ = 0;
 		first_object_ = 0;
+		reach_up_ = 0;
+		reach_down_ = 0;
+		reach_left_ = 0;
+		reach_right_ = 0;
 		owners_ = std::move(cells.owners);
 		const std::vector<ViewSite> before = std::move(sites_);
 		sites_.clear();
-		std::map<uint16_t, int> site_index;
-		const std::vector<TownSprite> sprites = build_town_sprites(town, tiles_);
-		items_.reserve(sprites.size());
-		for (const TownSprite& sprite : sprites) {
-			SDL_Texture* texture = season_texture(sprite.tile);
-			if (!texture) {
-				continue;
+		// Each source's site in sites_ and in the ones before (−1 none): a source has one site.
+		std::vector<int32_t> site_index;
+		std::vector<int32_t> before_index;
+		for (size_t k = 0; k < before.size(); ++k) {
+			const uint16_t source = before[k].source;
+			if (source >= before_index.size()) {
+				before_index.resize(size_t(source) + 1, -1);
 			}
-			const size_t cell = size_t(sprite.cell_y) * size_t(town.width) + size_t(sprite.cell_x);
-			const uint8_t owner = sprite.object && cell < owners_.size() ? owners_[cell] : kNoBuildingOwner;
-			const uint16_t source = sprite.object && cell < cells.sites.size() ? cells.sites[cell] : kNoSite;
-			int site = -1;
-			if (source != kNoSite) {
-				const auto [it, made] = site_index.emplace(source, int(sites_.size()));
-				if (made) {
-					ViewSite v;
-					v.source = source;
-					v.type = sprite.tile->type;
-					v.col = sprite.cell_x;
-					v.row = sprite.cell_y;
-					// The same building drawn again (its works or fire begun or ended, a house's variant changed): its
-					// object kept, as the game's view does (it makes again only what is new: 0x590680, 0x599040).
-					for (const ViewSite& old : before) {
-						if (old.source == v.source && old.type == v.type && old.col == v.col && old.row == v.row) {
-							v.state = old.state;
-							v.works = old.works;
-							break;
+			if (before_index[source] < 0) {
+				before_index[source] = int32_t(k);
+			}
+		}
+		auto owner_in = [](const std::vector<uint8_t>& owners, size_t cell) {
+			return cell < owners.size() ? owners[cell] : kNoBuildingOwner;
+		};
+		auto site_in = [](const std::vector<uint16_t>& sites, size_t cell) {
+			return cell < sites.size() ? sites[cell] : kNoSite;
+		};
+		// Its building's site (the first item of a source makes it, its state kept from the same building before).
+		auto site_of = [&](const Item& item, uint16_t source) {
+			if (source >= site_index.size()) {
+				site_index.resize(size_t(source) + 1, -1);
+			}
+			int32_t& at = site_index[source];
+			if (at < 0) {
+				at = int32_t(sites_.size());
+				ViewSite v;
+				v.source = source;
+				v.type = item.tile->type;
+				v.col = item.col;
+				v.row = item.row;
+				// The same building drawn again (its works or fire begun or ended, a house's variant changed): its
+				// object kept, as the game's view does (it makes again only what is new: 0x590680, 0x599040).
+				if (source < before_index.size() && before_index[source] >= 0) {
+					const ViewSite& old = before[size_t(before_index[source])];
+					if (old.type == v.type && old.col == v.col && old.row == v.row) {
+						v.state = old.state;
+						v.works = old.works;
+					}
+				}
+				sites_.push_back(v);
+			}
+			return int(at);
+		};
+		// Whether a layer's row is as it was shown (its cells; the objects' owners and sites too).
+		auto row_same = [&](int layer, int y) {
+			const size_t from = size_t(y) * size_t(columns);
+			const std::vector<TownCell>& now = layer == 1 ? town.objects : town.ground;
+			const std::vector<TownCell>& was = layer == 1 ? shown_.objects : shown_.ground;
+			if (std::memcmp(&now[from], &was[from], size_t(columns) * sizeof(TownCell)) != 0) {
+				return false;
+			}
+			for (size_t cell = from; layer == 1 && cell < from + size_t(columns); ++cell) {
+				if (owner_in(old_owners, cell) != owner_in(owners_, cell) ||
+					site_in(shown_sites_, cell) != site_in(cells.sites, cell)) {
+					return false;
+				}
+			}
+			return true;
+		};
+		std::vector<uint8_t> remade(size_t(rows), again ? 0 : 1);  // The rows made again (show_rows_again).
+		if (!again) {
+			row_reach_[0].assign(size_t(rows), RowReach());
+			row_reach_[1].assign(size_t(rows), RowReach());
+		}
+		shadow_rows_.assign(size_t(rows) + 1, 0);
+		TownSprite sprite;
+		for (int layer = 0; layer < 2; ++layer) {
+			const bool object = layer == 1;
+			const std::vector<TownCell>& now = object ? town.objects : town.ground;
+			for (int y = 0; y < rows; ++y) {
+				if (object) {
+					shadow_rows_[size_t(y)] = shadows_.size();
+				}
+				RowReach& reach = row_reach_[size_t(layer)][size_t(y)];
+				if (again && row_same(layer, y)) {
+					// Its items and shadows taken over as they were (their sites in sites_ given again).
+					const std::vector<size_t>& starts = old_rows[size_t(layer)];
+					const size_t end = starts.empty() ? 0 : starts.back();  // (The layer's end: starts' last.)
+					const size_t a = size_t(y) < starts.size() ? starts[size_t(y)] : end;
+					const size_t b = size_t(y) + 1 < starts.size() ? starts[size_t(y) + 1] : end;
+					const size_t first = items_.size();
+					items_.insert(items_.end(), old_items.begin() + std::ptrdiff_t(a), old_items.begin() + std::ptrdiff_t(b));
+					for (size_t k = first; k < items_.size(); ++k) {
+						Item& item = items_[k];
+						if (item.site >= 0) {
+							item.site = site_of(item, site_in(cells.sites, size_t(item.row) * size_t(columns) + size_t(item.col)));
 						}
 					}
-					sites_.push_back(v);
+					if (object) {
+						shadows_.insert(shadows_.end(), old_shadows.begin() + std::ptrdiff_t(old_shadow_rows[size_t(y)]),
+							old_shadows.begin() + std::ptrdiff_t(old_shadow_rows[size_t(y) + 1]));
+					}
+				} else {
+					remade[size_t(y)] = 1;
+					reach = RowReach();
+					for (int x = 0; x < columns; ++x) {
+						const size_t cell = size_t(y) * size_t(columns) + size_t(x);
+						if (!p3::data::town_cell_sprite(now[cell], tiles_, x, y, object, sprite)) {
+							continue;
+						}
+						SDL_Texture* texture = season_texture(sprite.tile);
+						if (!texture) {
+							continue;
+						}
+						const uint8_t owner = object ? owner_in(owners_, cell) : kNoBuildingOwner;
+						const uint16_t source = object ? site_in(cells.sites, cell) : kNoSite;
+						Item item = {texture, {sprite.src_x, sprite.src_y, sprite.width, sprite.height},
+							{sprite.dst_x, sprite.dst_y, sprite.width, sprite.height}, sprite.tile, owner, sprite.cell_y,
+							!object && sprite.tile->type == kWaterTileType, sprite.cell_x, sprite.slice, -1};
+						item.site = source != kNoSite ? site_of(item, source) : -1;
+						items_.push_back(item);
+						const TileDef* tile = sprite.tile;
+						const TileVariant* shadow = object ? tile->shadow() : nullptr;
+						const size_t k = size_t(std::max(1, tile->cols) - 1);
+						if (shadow && !shadow->frames.empty() && sprite.slice == int(k) && k < tile->slices.size()) {
+							// Its shadow, placed as 0x551F70 from the cell's left and bottom (the slice cols − 1 stands on
+							// the cell's left side, no more right than the front one).
+							if (SDL_Texture* picture = shadow_texture(tile, shadow)) {
+								const TileSlice& s = tile->slices[k];
+								const TileSlice& f = shadow->frames[0];
+								const int left = cell_screen_x(sprite.cell_x, sprite.cell_y);
+								const int bottom = cell_screen_y(sprite.cell_y) + kTileHeight;
+								shadows_.push_back({picture, {f.x, f.y, f.width, f.height},
+									{left + shadow->x - s.x, bottom + shadow->y - s.y - s.height, f.width, f.height}, tile,
+									shadow});
+							}
+						}
+						const int cx = cell_screen_x(item.col, item.row);
+						const int cy = cell_screen_y(item.row);
+						reach.width = std::max(reach.width, item.dst.x + item.dst.w);
+						reach.height = std::max(reach.height, item.dst.y + item.dst.h);
+						reach.up = std::max(reach.up, cy - item.dst.y);
+						reach.down = std::max(reach.down, item.dst.y + item.dst.h - cy);
+						reach.left = std::max(reach.left, cx - item.dst.x);
+						reach.right = std::max(reach.right, item.dst.x + item.dst.w - cx);
+					}
 				}
-				site = it->second;
+				width_ = std::max(width_, reach.width);
+				height_ = std::max(height_, reach.height);
+				reach_up_ = std::max(reach_up_, reach.up);
+				reach_down_ = std::max(reach_down_, reach.down);
+				reach_left_ = std::max(reach_left_, reach.left);
+				reach_right_ = std::max(reach_right_, reach.right);
 			}
-			items_.push_back({texture, {sprite.src_x, sprite.src_y, sprite.width, sprite.height},
-				{sprite.dst_x, sprite.dst_y, sprite.width, sprite.height}, sprite.tile, owner, sprite.cell_y,
-				!sprite.object && sprite.tile->type == kWaterTileType, sprite.cell_x, sprite.slice, site});
-			const TileDef* tile = sprite.tile;
-			const TileVariant* shadow = sprite.object ? tile->shadow() : nullptr;
-			const size_t k = size_t(std::max(1, tile->cols) - 1);
-			if (shadow && !shadow->frames.empty() && sprite.slice == int(k) && k < tile->slices.size()) {
-				// Its shadow, placed as 0x551F70 from the cell's left and bottom (the slice cols − 1 stands on the
-				// cell's left side, no more right than the front one).
-				if (SDL_Texture* picture = shadow_texture(tile, shadow)) {
-					const TileSlice& s = tile->slices[k];
-					const TileSlice& f = shadow->frames[0];
-					const int left = cell_screen_x(sprite.cell_x, sprite.cell_y);
-					const int bottom = cell_screen_y(sprite.cell_y) + kTileHeight;
-					shadows_.push_back({picture, {f.x, f.y, f.width, f.height},
-						{left + shadow->x - s.x, bottom + shadow->y - s.y - s.height, f.width, f.height}, tile, shadow});
-				}
+			if (!object) {
+				first_object_ = items_.size();  // (The ground's items first: build_town_sprites.)
 			}
-			if (!sprite.object) {
-				first_object_ = items_.size();
+		}
+		shadow_rows_[size_t(rows)] = shadows_.size();
+		// Where each row's items begin, the ground's and the objects' (they go row by row, each row by its columns).
+		int last_row = 0;
+		for (const Item& item : items_) {
+			last_row = std::max(last_row, item.row);
+		}
+		for (int k = 0; k < 2; ++k) {
+			std::vector<size_t>& starts = k == 0 ? ground_rows_ : object_rows_;
+			const size_t begin = k == 0 ? 0 : first_object_;
+			const size_t end = k == 0 ? first_object_ : items_.size();
+			starts.assign(size_t(last_row) + 2, end);
+			for (size_t i = end; i-- > begin;) {
+				starts[size_t(items_[i].row)] = i;
 			}
-			width_ = std::max(width_, sprite.dst_x + sprite.width);
-			height_ = std::max(height_, sprite.dst_y + sprite.height);
+			for (size_t r = starts.size() - 1; r-- > 0;) {
+				starts[r] = std::min(starts[r], starts[r + 1]);
+			}
 		}
 		// Each cell's kind as the game's town view keeps it (its map [+0xC308]: the building or object on it, else
-		// its ground): the .let type of what covers it.
-		cell_types_.assign(size_t(town.width) * size_t(town.height), 0);
-		for (size_t i = 0; i < cell_types_.size(); ++i) {
+		// its ground): the .let type of what covers it. The rows made again only, as the minimap and the creatures'
+		// map.
+		if (!again) {
+			cell_types_.assign(count, 0);
+			life_base_ = p3::data::life_map(town, tiles_, {});
+		}
+		for (size_t i = 0; i < count; ++i) {
+			if (!remade[i / size_t(columns)]) {
+				i += size_t(columns) - 1;
+				continue;
+			}
+			cell_types_[i] = 0;
 			for (const std::vector<TownCell>* layer : {&town.objects, &town.ground}) {
 				if (i >= layer->size() || (*layer)[i].tile == 0) {
 					continue;
@@ -720,9 +929,13 @@ public:
 					break;
 				}
 			}
+			if (again) {
+				p3::data::life_map_cell(life_base_, town, tiles_, i);
+			}
 		}
-		make_minimap(town);
-		life_base_ = p3::data::life_map(town, tiles_, {});
+		make_minimap(town, again ? &remade : nullptr);
+		shown_ = std::move(town);
+		shown_sites_ = std::move(cells.sites);
 		// The surf's list of the coast in view made again (its items are others now).
 		surf_cells_.clear();
 		surf_place_.clear();
@@ -841,23 +1054,24 @@ public:
 	void step_anims(uint32_t now, int camera_x, int camera_y, int width, const std::vector<uint8_t>& grid,
 		bool all_active = false) {
 		sound_offers_.clear();
-		for (size_t i = first_object_; i < items_.size(); ++i) {
+		for_cells(true, (camera_y - kTileHeight) / kRowStep - 1, (camera_y + kScreenHeight) / kRowStep + 1,
+			(camera_x - kTileWidth) / kTileWidth - 1, (camera_x + width) / kTileWidth + 1, [&](size_t i) {
 			const Item& item = items_[i];
 			const int facility = item.tile ? p3::data::tile_anim_facility(item.tile->type) : -2;
 			const bool offers = item.tile && !all_active && p3::app::tile_offers_sound(item.tile->type);
 			const bool site = site_shown(item) != nullptr;
 			if (facility == -2 && !offers && !site) {
-				continue;
+				return;
 			}
 			const int x = cell_screen_x(item.col, item.row);
 			const int y = cell_screen_y(item.row);
 			if (x + kTileWidth < camera_x || x > camera_x + width || y + kTileHeight < camera_y ||
 				y > camera_y + kScreenHeight) {
-				continue;
+				return;
 			}
 			if (site) {
 				step_site(item, now, x, y);  // (Its step 0x550A70 says «a site», and nothing more: 0x552C2F.)
-				continue;
+				return;
 			}
 			p3::data::TileAnimTown town;
 			if (facility >= 0 && !all_active) {
@@ -869,7 +1083,7 @@ public:
 				sound_offers_.push_back({x, y, int(item.tile->type)});
 			}
 			if (facility == -2) {
-				continue;
+				return;
 			}
 			town.busy = repair_busy_;
 			town.employees = shipyard_employees_;
@@ -889,7 +1103,7 @@ public:
 				life_.remove_creature(a.fisherman);
 				a.fisherman = 0;
 			}
-		}
+		});
 		// Then the trees' sway (0x5927B3..): every tree type, by number ([view+0x2A0]), from the rotating cursor.
 		if (!trees_listed_) {
 			trees_listed_ = true;
@@ -1332,7 +1546,7 @@ public:
 				continue;
 			}
 			const p3::data::LcrFrame* f = c.current();
-			SDL_Texture* texture = f ? atlas_texture(c.look->image) : nullptr;
+			SDL_Texture* texture = f ? named_texture(c.look->image) : nullptr;
 			if (!texture) {
 				continue;
 			}
@@ -1436,7 +1650,7 @@ public:
 				continue;
 			}
 			const p3::data::LcrFrame* f = c.current();
-			SDL_Texture* texture = f ? atlas_texture(c.look->image) : nullptr;
+			SDL_Texture* texture = f ? named_texture(c.look->image) : nullptr;
 			if (!texture) {
 				continue;
 			}
@@ -1655,19 +1869,20 @@ public:
 	// as the view's step does (0x550A70); with the living town under the battle (`living`), their smoke and sound offers.
 	void step_battle_sites(uint32_t now, int camera_x, int camera_y, int width, bool living = false) {
 		load_flames();
-		for (size_t i = first_object_; i < items_.size(); ++i) {
+		for_cells(true, (camera_y - kTileHeight) / kRowStep - 1, (camera_y + kScreenHeight) / kRowStep + 1,
+			(camera_x - kTileWidth) / kTileWidth - 1, (camera_x + width) / kTileWidth + 1, [&](size_t i) {
 			const Item& item = items_[i];
 			if (!site_shown(item)) {
-				continue;
+				return;
 			}
 			const int x = cell_screen_x(item.col, item.row);
 			const int y = cell_screen_y(item.row);
 			if (x + kTileWidth < camera_x || x > camera_x + width || y + kTileHeight < camera_y ||
 				y > camera_y + kScreenHeight) {
-				continue;
+				return;
 			}
 			step_site(item, now, x, y, living);
-		}
+		});
 	}
 	// The fire's flames (0x54E310: the house `.let`s' variants of kinds 3 and 4 into 0x6E11E8 and 0x6E1200, the last
 	// read; only `armenhausb_s1` has them): their pictures and their counts, loop and time.
@@ -1701,7 +1916,7 @@ public:
 		for (const TowerFlag& t : tower_flags_) {
 			const p3::data::Creature* pennant = life_.find(t.pennant);
 			const p3::data::LcrFrame* f = pennant ? pennant->current() : nullptr;
-			SDL_Texture* texture = f ? atlas_texture(pennant->look->image) : nullptr;
+			SDL_Texture* texture = f ? named_texture(pennant->look->image) : nullptr;
 			if (!texture) {
 				continue;
 			}
@@ -1786,7 +2001,7 @@ public:
 			const p3::data::Creature& c = *pennant;
 			const uint32_t colour = p->colour;
 			const p3::data::LcrFrame* f = c.current();
-			SDL_Texture* texture = f ? atlas_texture(c.look->image) : nullptr;
+			SDL_Texture* texture = f ? named_texture(c.look->image) : nullptr;
 			if (!texture) {
 				continue;
 			}
@@ -1812,7 +2027,7 @@ public:
 				continue;
 			}
 			const p3::data::LcrFrame* f = c.current();
-			SDL_Texture* texture = f ? atlas_texture(c.look->image) : nullptr;
+			SDL_Texture* texture = f ? named_texture(c.look->image) : nullptr;
 			if (!texture) {
 				continue;
 			}
@@ -2150,22 +2365,13 @@ public:
 		size_t next_strip = 0;
 		const p3::data::WeatherTint& tint = life_.tint();
 		const int over = ((tint.colour | tint.previous) >> 24) != 0 ? int(tint.over >> 24) : -1;
-		for (size_t i = 0; i < items_.size(); ++i) {
+		// Only the cells whose pictures may meet the screen (the others drew nothing): the ground's, then the objects'.
+		const auto [r0, r1] = picture_rows(camera_y, kScreenHeight);
+		const auto [c0, c1] = picture_cols(camera_x, kScreenWidth);
+		auto draw_item = [&](size_t i) {
 			const Item& item = items_[i];
-			if (i == first_object_) {
-				draw_sparkles(screen);  // The water's sparkles, after the ground (0x588988).
-				draw_fish(screen);  // In the water (0x59A320; the game masks them to it: here under the objects).
-				draw_waves(screen);  // The water list's waves after its fish (0x59A371..).
-				draw_floes(screen);  // Then its other effects: the ice floes (0x59A3C3..).
-				draw_shadows(screen);  // After the ground, before the objects (0x588900: 0x590F30, 0x591C50).
-				draw_people_shadows(screen);
-			}
-			// The walkers' strips of the rows above this object's, after those rows' objects.
-			for (; i >= first_object_ && next_strip < strips_.size() && strips_[next_strip].row < item.row; ++next_strip) {
-				draw_strip(strips_[next_strip], camera_x, camera_y);
-			}
 			if (!SDL_HasIntersection(&item.dst, &screen)) {
-				continue;
+				return;
 			}
 			SDL_Rect dst = item.dst;
 			dst.x -= camera_x;
@@ -2173,7 +2379,7 @@ public:
 			const bool rival = rival_shaded(item, player);
 			if (const p3::data::BuildingSite* site = site_shown(item)) {
 				draw_site(item, *site, camera_x, camera_y, rival);  // (Without its animations: 0x552D07.)
-				continue;
+				return;
 			}
 			if (rival) {
 				SDL_SetTextureColorMod(item.texture, kRivalGrey, kRivalGrey, kRivalGrey);
@@ -2198,7 +2404,23 @@ public:
 			if (i >= first_object_ && item.tile) {
 				draw_item_anims(item, camera_x, camera_y, rival, over);
 			}
+		};
+		for_cells(false, r0, r1, c0, c1, draw_item);
+		if (first_object_ < items_.size()) {
+			draw_sparkles(screen);  // The water's sparkles, after the ground (0x588988).
+			draw_fish(screen);  // In the water (0x59A320; the game masks them to it: here under the objects).
+			draw_waves(screen);  // The water list's waves after its fish (0x59A371..).
+			draw_floes(screen);  // Then its other effects: the ice floes (0x59A3C3..).
+			draw_shadows(screen);  // After the ground, before the objects (0x588900: 0x590F30, 0x591C50).
+			draw_people_shadows(screen);
 		}
+		for_cells(true, r0, r1, c0, c1, [&](size_t i) {
+			// The walkers' strips of the rows above this object's, after those rows' objects.
+			for (; next_strip < strips_.size() && strips_[next_strip].row < items_[i].row; ++next_strip) {
+				draw_strip(strips_[next_strip], camera_x, camera_y);
+			}
+			draw_item(i);
+		});
 		for (; next_strip < strips_.size(); ++next_strip) {
 			draw_strip(strips_[next_strip], camera_x, camera_y);
 		}
@@ -2218,9 +2440,10 @@ public:
 		if (highlight < 0) {
 			return;
 		}
-		for (const Item& item : items_) {
+		auto glow = [&](size_t i) {
+			const Item& item = items_[i];
 			if (!item.tile || int(item.tile->type) != highlight || !SDL_HasIntersection(&item.dst, &screen)) {
-				continue;
+				return;
 			}
 			SDL_Rect dst = item.dst;
 			dst.x -= camera_x;
@@ -2230,27 +2453,75 @@ public:
 			SDL_RenderCopy(renderer_, item.texture, &item.src, &dst);
 			SDL_SetTextureColorMod(item.texture, 255, 255, 255);
 			SDL_SetTextureBlendMode(item.texture, SDL_BLENDMODE_BLEND);
-		}
+		};
+		for_cells(false, r0, r1, c0, c1, glow);
+		for_cells(true, r0, r1, c0, c1, glow);
 	}
 
+	// The items on the rows r0..r1 and the columns c0..c1 (`f` with each one's index, in their order: row by row, each
+	// row by its columns), of the ground or of the objects: what a frame's loop needs of the town's thousands (part 10).
+	template <typename F>
+	void for_cells(bool objects, int r0, int r1, int c0, int c1, F&& f) const {
+		const std::vector<size_t>& starts = objects ? object_rows_ : ground_rows_;
+		if (starts.size() < 2) {
+			return;
+		}
+		r0 = std::max(r0, 0);
+		r1 = std::min(r1, int(starts.size()) - 2);
+		for (int r = r0; r <= r1; ++r) {
+			const auto first = items_.begin() + std::ptrdiff_t(starts[size_t(r)]);
+			const auto last = items_.begin() + std::ptrdiff_t(starts[size_t(r) + 1]);
+			auto it = std::lower_bound(first, last, c0, [](const Item& item, int c) { return item.col < c; });
+			for (; it != last && it->col <= c1; ++it) {
+				f(size_t(it - items_.begin()));
+			}
+		}
+	}
+	// The columns whose pictures may meet the band [x, x + w) (by how far a picture reaches left and right of its
+	// cell's left, reach_left_ and reach_right_; an odd row's cells half a cell on).
+	std::pair<int, int> picture_cols(int x, int w) const {
+		return {(x - reach_right_ - kTileWidth / 2) / kTileWidth - 1, (x + w + reach_left_) / kTileWidth + 1};
+	}
+	// The rows whose pictures may meet the band [y, y + h) of the town's pixels (by how far a picture reaches above and
+	// below its row, reach_up_ and reach_down_).
+	std::pair<int, int> picture_rows(int y, int h) const {
+		return {(y - reach_down_) / kRowStep - 1, (y + h + reach_up_) / kRowStep + 1};
+	}
 	// The .let type of the building of kPlaces under the town's pixel (x, y)
 	// (the front one, where its picture isn't transparent), or -1.
+	// Only the items whose pictures may hold the pixel (picture_rows, picture_cols), from the front one back as they
+	// are drawn: the objects' rows from the last, each row's from its last column, then the ground's (part 10: it ran
+	// over every item of the town each frame).
 	int place_at(int x, int y) const {
-		for (auto it = items_.rbegin(); it != items_.rend(); ++it) {
-			const Item& item = *it;
-			if (!item.tile || x < item.dst.x || y < item.dst.y || x >= item.dst.x + item.dst.w ||
-				y >= item.dst.y + item.dst.h) {
+		const auto [r0, r1] = picture_rows(y, 1);
+		const auto [c0, c1] = picture_cols(x, 1);
+		for (const bool objects : {true, false}) {
+			const std::vector<size_t>& starts = objects ? object_rows_ : ground_rows_;
+			if (starts.size() < 2) {
 				continue;
 			}
-			const auto mask = masks_.find(item.tile);
-			if (mask == masks_.end()) {
-				continue;
-			}
-			const int mx = item.src.x - item.tile->src_x + (x - item.dst.x);
-			const int my = item.src.y - item.tile->src_y + (y - item.dst.y);
-			if (mx >= 0 && my >= 0 && mx < mask->second.width && my < mask->second.height &&
-				mask->second.opaque[size_t(my) * size_t(mask->second.width) + size_t(mx)]) {
-				return int(item.tile->type);
+			for (int r = std::min(r1, int(starts.size()) - 2); r >= std::max(r0, 0); --r) {
+				const auto first = items_.begin() + std::ptrdiff_t(starts[size_t(r)]);
+				const auto last = items_.begin() + std::ptrdiff_t(starts[size_t(r) + 1]);
+				const auto begin = std::lower_bound(first, last, c0, [](const Item& item, int c) { return item.col < c; });
+				auto it = std::upper_bound(begin, last, c1, [](int c, const Item& item) { return c < item.col; });
+				while (it != begin) {
+					const Item& item = *--it;
+					if (!item.tile || x < item.dst.x || y < item.dst.y || x >= item.dst.x + item.dst.w ||
+						y >= item.dst.y + item.dst.h) {
+						continue;
+					}
+					const auto mask = masks_.find(item.tile);
+					if (mask == masks_.end()) {
+						continue;
+					}
+					const int mx = item.src.x - item.tile->src_x + (x - item.dst.x);
+					const int my = item.src.y - item.tile->src_y + (y - item.dst.y);
+					if (mx >= 0 && my >= 0 && mx < mask->second.width && my < mask->second.height &&
+						mask->second.opaque[size_t(my) * size_t(mask->second.width) + size_t(mx)]) {
+						return int(item.tile->type);
+					}
+				}
 			}
 		}
 		return -1;
@@ -2274,7 +2545,7 @@ public:
 			const TileVariant* shadow = tile->shadow();
 			const size_t k = size_t(std::max(1, tile->cols) - 1);
 			if (shadow && !shadow->frames.empty() && k < tile->slices.size()) {
-				SDL_Texture* texture = shadow->atlas.empty() ? item.texture : atlas_texture(shadow->atlas);
+				SDL_Texture* texture = shadow->atlas.empty() ? item.texture : named_texture(shadow->atlas);
 				if (texture) {
 					const TileSlice& s = tile->slices[k];
 					const TileSlice& f = shadow->frames[0];
@@ -2478,7 +2749,7 @@ private:
 			const TileSlice& first = page->frames[0];
 			const int x = int16_t(picture->x - (first.width >> 1) + int(point >> 16));
 			const int y = int16_t(picture->y - first.height + int(point & 0xFFFF));
-			draw_frame_clipped(item, atlas_texture(page->atlas), page->frames[size_t(frame)], x, y, camera_x, camera_y,
+			draw_frame_clipped(item, named_texture(page->atlas), page->frames[size_t(frame)], x, y, camera_x, camera_y,
 				rival, 0xFFFFFF, 255, SDL_BLENDMODE_ADD);
 		}
 	}
@@ -2739,7 +3010,7 @@ private:
 		if (it != tile_textures_.end()) {
 			return it->second;
 		}
-		return tile_textures_[tile] = atlas_texture(tile->atlas);
+		return tile_textures_[tile] = named_texture(tile->atlas);
 	}
 
 	// The tile's atlas for the season shown (0x591EC0: the town's [0x9BC], the mode; the level 0 for the modes 0, 1
@@ -2754,7 +3025,7 @@ private:
 		SDL_Texture* own = tile_texture(tile);
 		if (tile->type == kTreeTileType) {
 			const TileVariant* picture = tree_picture(tile, tree_index(tile));
-			SDL_Texture* texture = picture ? atlas_texture(picture->atlas) : nullptr;
+			SDL_Texture* texture = picture ? named_texture(picture->atlas) : nullptr;
 			return texture ? texture : own;
 		}
 		if (snow_mode_ <= 0 || snow_mode_ > 6) {
@@ -2762,7 +3033,7 @@ private:
 		}
 		const int index = snow_mode_ == 1 || snow_mode_ == 6 ? 0 : snow_mode_ - 1;
 		const TileVariant* snowy = tile->snow(index);
-		SDL_Texture* texture = snowy ? atlas_texture(snowy->atlas) : nullptr;
+		SDL_Texture* texture = snowy ? named_texture(snowy->atlas) : nullptr;
 		return texture ? texture : own;
 	}
 	// A tree's picture of an index (0x5513F0's array: its kind 2 variant of that first parameter, the last one; the
@@ -2784,11 +3055,11 @@ private:
 	SDL_Texture* shadow_texture(const TileDef* tile, const TileVariant* shadow) {
 		if (tile->type == kTreeTileType && tree_index(tile) == 3) {
 			const TileVariant* winter = anims_for(tile).winter_shadow;
-			if (SDL_Texture* texture = winter && !winter->atlas.empty() ? atlas_texture(winter->atlas) : nullptr) {
+			if (SDL_Texture* texture = winter && !winter->atlas.empty() ? named_texture(winter->atlas) : nullptr) {
 				return texture;
 			}
 		}
-		return shadow->atlas.empty() ? tile_texture(tile) : atlas_texture(shadow->atlas);
+		return shadow->atlas.empty() ? tile_texture(tile) : named_texture(shadow->atlas);
 	}
 	// Whether a tree type sways with its season's atlas (tree_sways: the atlas's size).
 	void update_tree_sway(const TileDef* tile, p3::data::TileAnims& a) {
@@ -2811,16 +3082,24 @@ private:
 			(!decode_aim(data.data(), data.size(), image) && !decode_standard_image(data.data(), data.size(), image))) {
 			return false;
 		}
-		apply_magenta_key(image);
 		{
-			// Two snowy atlases have their background 254, 0, 254 instead of the colour key 0xFF00FF (their palette's
+			// The colour key 0xFF00FF transparent (apply_magenta_key: this pass takes it too, part 10). Two snowy
+			// atlases have their background 254, 0, 254 instead of the colour key 0xFF00FF (their palette's
 			// entry: Schnee_RathausR4 Rathaus_02..04, Schnee_8bitKomplett_Stadtkontor01..04), and a few others a pixel
 			// or two so at their edges. The game never shows them pink (the user, 17-11-2026), though its 32-bit
 			// textures' loader compares the key exactly (ddraw_Dll.dll 0x50132B7; a palette's texture takes its key at
 			// the blit, not read): a magenta that 16 bits (5, 6, 5) don't tell from the key is taken as it.
-			for (size_t i = 0; i + 3 < image.rgba.size(); i += 4) {
-				uint8_t* p = &image.rgba[i];
-				if ((p[0] & 0xF8) == 0xF8 && p[1] < 4 && (p[2] & 0xF8) == 0xF8) {
+			// (Each pixel's bytes R, G, B, A read as one little-endian word: R and B 0xF8 and up, G below 4; part 10.)
+			uint8_t* p = image.rgba.data();
+			uint8_t* const end = p + image.rgba.size() / 4 * 4;
+			for (; p != end; p += 4) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+				uint32_t w = 0;
+				std::memcpy(&w, p, 4);
+#else
+				const uint32_t w = uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16;
+#endif
+				if ((w & 0x00F8FCF8u) == 0x00F800F8u) {
 					p[3] = 0;
 				}
 			}
@@ -2861,9 +3140,16 @@ private:
 	// An atlas through a fog map (sgl_DrawBitmapRectWithAlphaMask): its pixels' alpha times the map's grey at the same
 	// place (none past the map), a texture of its own, made the first time it is asked for (at most `budget` of them a
 	// frame: those after wait for the next) and kept; null without one.
+	// (Part 10: found first by the two strings' addresses, their texts checked, as named_texture: no key made for each
+	// object in view each frame.)
 	SDL_Texture* masked_texture(const std::string& atlas, const std::string& map, int& budget) {
+		const auto at = masked_by_address_.find({&atlas, &map});
+		if (at != masked_by_address_.end() && at->second.atlas == atlas && at->second.map == map) {
+			return at->second.texture;
+		}
 		const std::string key = atlas + '|' + map;
 		if (const auto it = masked_.find(key); it != masked_.end()) {
+			masked_by_address_[{&atlas, &map}] = {atlas, map, it->second};
 			return it->second;
 		}
 		if (budget <= 0) {
@@ -2887,10 +3173,35 @@ private:
 				a = uint8_t(a * g / 255);
 			}
 		}
-		return texture = p3::app::make_texture(renderer_, image);
+		texture = p3::app::make_texture(renderer_, image);
+		masked_by_address_[{&atlas, &map}] = {atlas, map, texture};
+		return texture;
 	}
+	struct MaskedByAddress {
+		std::string atlas;
+		std::string map;
+		SDL_Texture* texture = nullptr;
+	};
+	struct AddressPairHash {
+		size_t operator()(const std::pair<const std::string*, const std::string*>& p) const {
+			return std::hash<const void*>()(p.first) * 31 + std::hash<const void*>()(p.second);
+		}
+	};
+	std::unordered_map<std::pair<const std::string*, const std::string*>, MaskedByAddress, AddressPairHash>
+		masked_by_address_;  // masked_texture's, by its strings' addresses.
 
 	// Los atlas se decodifican y suben una sola vez, y se comparten entre ciudades.
+	// The texture of a picture named by a string that lives on (a tile's, a look's): found by the string's address, its
+	// name checked (part 10: the map by names took a string compare at each of its levels, for each strip drawn).
+	SDL_Texture* named_texture(const std::string& path) {
+		const auto it = by_address_.find(&path);
+		if (it != by_address_.end() && it->second.first == path) {
+			return it->second.second;
+		}
+		SDL_Texture* texture = atlas_texture(path);
+		by_address_[&path] = {path, texture};
+		return texture;
+	}
 	SDL_Texture* atlas_texture(const std::string& path) {
 		auto it = atlases_.find(path);
 		if (it != atlases_.end()) {
@@ -2952,18 +3263,28 @@ private:
 
 	// The minimap's pixels (RGBA32, little-endian ABGR words) from the town's
 	// cells: the object's colour where there is one, the ground's otherwise.
-	void make_minimap(const TownMap& town) {
-		if (minimap_) {
+	// With `changed` (show: a redraw of a map of the same size), only those rows' pixels made again.
+	void make_minimap(const TownMap& town, const std::vector<uint8_t>* changed = nullptr) {
+		const int width = 2 * town.width + 1;
+		const size_t size = size_t(std::max(0, width)) * size_t(std::max(0, town.height));
+		if (changed && (!minimap_ || minimap_pixels_.size() != size || town.width != map_columns_ ||
+			town.height != map_rows_ || changed->size() != size_t(town.height))) {
+			changed = nullptr;
+		}
+		if (minimap_ && !changed) {
 			SDL_DestroyTexture(minimap_);
 			minimap_ = nullptr;
 		}
 		map_columns_ = town.width;
 		map_rows_ = town.height;
 		if (town.width <= 0 || town.height <= 0) {
+			minimap_pixels_.clear();
 			return;
 		}
-		const int width = 2 * town.width + 1;
-		std::vector<uint32_t> pixels(size_t(width) * size_t(town.height), 0xFF203040u);
+		if (!changed) {
+			minimap_pixels_.assign(size, kMinimapBackground);
+		}
+		std::vector<uint32_t>& pixels = minimap_pixels_;
 		auto colour_of = [&](const TownCell& cell, uint32_t& out) {
 			const auto it = tiles_.find(cell.tile);
 			if (cell.tile == 0 || it == tiles_.end() || it->second.is_editor_marker()) {
@@ -2977,22 +3298,29 @@ private:
 			return true;
 		};
 		for (int y = 0; y < town.height; ++y) {
+			if (changed && !(*changed)[size_t(y)]) {
+				continue;
+			}
 			for (int x = 0; x < town.width; ++x) {
 				const size_t i = size_t(y) * size_t(town.width) + size_t(x);
-				uint32_t colour = 0;
-				if ((i < town.objects.size() && colour_of(town.objects[i], colour)) ||
-					(i < town.ground.size() && colour_of(town.ground[i], colour))) {
-					const size_t at = size_t(y) * size_t(width) + size_t(2 * x + (y & 1));
-					pixels[at] = colour;
-					pixels[at + 1] = colour;
+				uint32_t colour = kMinimapBackground;  // (Each cell's two pixels are its own.)
+				if (!(i < town.objects.size() && colour_of(town.objects[i], colour)) && i < town.ground.size()) {
+					colour_of(town.ground[i], colour);
 				}
+				const size_t at = size_t(y) * size_t(width) + size_t(2 * x + (y & 1));
+				pixels[at] = colour;
+				pixels[at + 1] = colour;
 			}
 		}
-		minimap_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, width, town.height);
+		if (!minimap_) {
+			minimap_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, width, town.height);
+		}
 		if (minimap_) {
 			SDL_UpdateTexture(minimap_, nullptr, pixels.data(), width * 4);
 		}
 	}
+	static constexpr uint32_t kMinimapBackground = 0xFF203040u;
+	std::vector<uint32_t> minimap_pixels_;  // make_minimap's, kept for a redraw's changed cells.
 
 	SDL_Renderer* renderer_;
 	const CprArchive& archive_;
@@ -3027,16 +3355,39 @@ private:
 	int map_columns_ = 0;
 	int map_rows_ = 0;
 	std::map<std::string, SDL_Texture*> atlases_;
+	int reach_up_ = 0;  // How far the items' pictures reach above their row's top, and below it (show).
+	int reach_down_ = 0;
+	int reach_left_ = 0;  // How far they reach left of their cell's left, and right of it.
+	int reach_right_ = 0;
+	std::vector<size_t> ground_rows_;  // Where each row's ground items begin, and its objects (show; one more at the end).
+	std::vector<size_t> object_rows_;
+	std::unordered_map<const std::string*, std::pair<std::string, SDL_Texture*>> by_address_;  // named_texture's.
 	// The fog pass's (the weather's tint): each tile's fog map (fog_map_of) and the atlases through them.
 	std::unordered_map<const TileDef*, std::string> fog_maps_;
 	std::unordered_map<const TileVariant*, std::string> site_fog_maps_;  // The sites' pictures' (0x551534).
 	std::unordered_map<const TileDef*, std::unique_ptr<TileVariant>> borrowed_sites_;  // site_picture
 	std::map<std::string, SDL_Texture*> masked_;
 	std::unordered_map<const TileDef*, SDL_Texture*> tile_textures_;
+	std::unordered_set<std::string> tile_atlas_paths_;  // Every tile's own atlas and season pictures (release_unused_atlases).
 	std::map<std::string, std::vector<const TileDef*>> places_by_atlas_;  // The tiles of kPlaces, by atlas.
 	std::unordered_map<const TileDef*, Mask> masks_;
 	std::vector<Item> items_;
 	std::vector<Shadow> shadows_;  // The objects' shadows (Item::shadow).
+	// The map shown last (show) and its cells' sites, where each row's shadows begin in shadows_ (and their end), and
+	// how far each layer's row's items reach (their largest of width_ .. reach_right_): what a redraw compares with and
+	// takes over.
+	TownMap shown_;
+	std::vector<uint16_t> shown_sites_;
+	std::vector<size_t> shadow_rows_;
+	struct RowReach {
+		int width = 0;
+		int height = 0;
+		int up = 0;
+		int down = 0;
+		int left = 0;
+		int right = 0;
+	};
+	std::array<std::vector<RowReach>, 2> row_reach_;
 	int snow_mode_ = 0;  // The season shown (set_snow): the town's [0x9BC].
 	int snow_month_ = 0;  // The world's month when it was set (the trees' pictures read it).
 	size_t first_object_ = 0;  // items_: the ground's, then the objects' row by row (build_town_sprites).
@@ -3283,7 +3634,7 @@ private:
 	void draw_strip(const Strip& s, int camera_x, int camera_y) {
 		const p3::data::Creature& c = *s.creature;
 		const p3::data::LcrFrame* f = c.current();
-		SDL_Texture* texture = f ? atlas_texture(c.look->image) : nullptr;
+		SDL_Texture* texture = f ? named_texture(c.look->image) : nullptr;
 		if (!texture) {
 			return;
 		}
@@ -3355,7 +3706,7 @@ private:
 			if (!SDL_HasIntersection(&dst, &screen)) {
 				continue;
 			}
-			SDL_Texture* texture = atlas_texture(c.look->shadow_image);
+			SDL_Texture* texture = named_texture(c.look->shadow_image);
 			if (!texture) {
 				continue;
 			}
@@ -3405,7 +3756,7 @@ private:
 			const TileVariant* page = shown.page;
 			SDL_Texture* texture = picture ? picture
 				: page->atlas.empty()      ? tile_texture(item.tile)
-										   : atlas_texture(page->atlas);
+										   : named_texture(page->atlas);
 			draw_frame_clipped(item, texture, *shown.frame, page->x, page->y, camera_x, camera_y, rival, rgb, alpha);
 		}
 	}
@@ -3484,7 +3835,7 @@ private:
 	void draw_creature(const p3::data::Creature& c, const SDL_Rect& screen, int dx, int dy, uint8_t grey, uint8_t alpha,
 		uint32_t rgb = 0xFFFFFF) {
 		const p3::data::LcrFrame* f = c.current();
-		SDL_Texture* texture = f ? atlas_texture(c.look->image) : nullptr;
+		SDL_Texture* texture = f ? named_texture(c.look->image) : nullptr;
 		if (!texture) {
 			return;
 		}
@@ -3688,7 +4039,7 @@ private:
 	void draw_bird_shadows(const SDL_Rect& screen) {
 		for (const p3::data::Creature* c : birds()) {
 			const p3::data::LcrFrame* f = c->current();
-			SDL_Texture* texture = f && f->shadowed ? atlas_texture(c->look->shadow_image) : nullptr;
+			SDL_Texture* texture = f && f->shadowed ? named_texture(c->look->shadow_image) : nullptr;
 			if (!texture) {
 				continue;
 			}
@@ -4238,6 +4589,7 @@ public:
 
 	// The town as it is now (and each cell's building: its owner, its site's source).
 	void draw(const SaveGame& save, const TileSet& tiles, TownMap& out, CellBuildings* cells = nullptr) {
+		p3::data::prepare_town_template(base_, tiles);  // (Once: what doesn't change from one placing to the next.)
 		place_saved_town(base_, save, index_, tiles, out, cells);
 		key_ = drawn_buildings_key(save, index_);
 		drawn_ = true;
@@ -4304,13 +4656,14 @@ public:
 	}
 
 	void draw(const SaveGame& save, const TileSet& tiles, TownMap& out, CellBuildings* cells) {
+		p3::data::prepare_town_template(base_, tiles);  // (Once: what doesn't change from one placing to the next.)
 		if (nest_) {
 			const size_t k = size_t(0xFE - place_);
 			out = base_.town;
 			// (A tower drawn and then fallen keeps its object while it burns: 0x515C00.)
 			const std::vector<bool> kept = nest_drawn_;
 			place_nest_buildings(save.pirate_nests[k], save.pirates[k]->u16(0x8), base_.region, tiles, out, cells,
-				origin_.x, origin_.y, &kept, &nest_drawn_);
+				origin_.x, origin_.y, &kept, &nest_drawn_, base_.cache.get());
 		} else {
 			place_saved_town(base_, save, place_, tiles, out, cells, origin_.x, origin_.y);
 		}
@@ -24173,6 +24526,7 @@ int main(int argc, char** argv) {
 			sailing->set_texts(game_texts.get());
 		}
 		live = LiveTown();
+		battle_town = BattleTown();  // (Its template prepared for the old view's tiles: prepare_town_template.)
 		reload = true;
 		keep_camera = true;
 		mail.stale = true;  // The letter again, in the new language.
@@ -25906,6 +26260,9 @@ int main(int argc, char** argv) {
 		start_intro();
 	}
 	while (running) {
+		if (has_save) {
+			p3::data::set_life_view(save.town_view);  // (The view's point → cell of this game's data: 0x58D030.)
+		}
 		if (script) {
 			script->start_frame();
 			if (script->finished()) {
@@ -25977,7 +26334,7 @@ int main(int argc, char** argv) {
 			CellBuildings cells;
 			(void)b;
 			battle_town.draw(save, view->tiles(), map, &cells);
-			view->show(map, std::move(cells));
+			view->show(std::move(map), std::move(cells));
 			live.forget_drawn();
 		};
 		{
@@ -27144,7 +27501,8 @@ int main(int argc, char** argv) {
 				break;
 			}
 			if (!drawn) {
-				view->show(town, std::move(cells));
+				view->show(std::move(town), std::move(cells));
+				view->release_unused_atlases();  // (Another town: the atlases only the one before drew.)
 			}
 			if (!keep_camera) {
 				// In the middle of the town's part of the screen (left of the side panel).
@@ -28469,7 +28827,7 @@ int main(int argc, char** argv) {
 			TownMap town;
 			CellBuildings cells;
 			live.draw(save, view->tiles(), town, &cells);
-			view->show(town, std::move(cells));
+			view->show(std::move(town), std::move(cells));
 		}
 		// The season of the town on screen, its [0x9BC] (0x58B7F0 with the view's town): the tiles' snow. A town's
 		// template map (not a save's) as in summer.

@@ -22,37 +22,12 @@ uint32_t read_u32_le(const uint8_t* p) {
 	return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
 
-// Flujo de bits LSB primero: los bytes en orden, cada uno del bit 0 al 7.
-// Equivale a las palabras u32 que lee la DLL.
-class BitReader {
-public:
-	BitReader(const uint8_t* data, size_t size) : p_(data), end_(data + size) {}
-
-	// `count` <= 32.
-	bool get(int count, uint32_t& value) {
-		while (available_ < count) {
-			if (p_ == end_) {
-				return false;
-			}
-			acc_ |= uint64_t(*p_++) << available_;
-			available_ += 8;
-		}
-		value = uint32_t(acc_ & ((uint64_t(1) << count) - 1));
-		acc_ >>= count;
-		available_ -= count;
-		return true;
-	}
-
-private:
-	const uint8_t* p_;
-	const uint8_t* end_;
-	uint64_t acc_ = 0;
-	int available_ = 0;
-};
-
 }  // namespace
 
 // With `prefix`, a blob bigger than `capacity` is decoded only up to it.
+// (Part 10, the cost on the Vita: the bits taken from a 64-bit word filled four bytes at a time, a literal's flag and
+// byte read at once, a match copied by memcpy when it doesn't overlap its source and by memset when it repeats a
+// byte; the same bytes and errors as reading bit by bit.)
 static bool decompress(const uint8_t* blob, size_t blob_size, uint8_t* out, size_t capacity, size_t& produced,
 	std::string* error, bool prefix) {
 	produced = 0;
@@ -83,37 +58,75 @@ static bool decompress(const uint8_t* blob, size_t blob_size, uint8_t* out, size
 		return fail(error, "bloque LZ mayor que el búfer de salida");
 	}
 	const size_t wanted = total < capacity ? total : capacity;
-	BitReader bits(blob + 4, blob_size - 4);
+	// Flujo de bits LSB primero: los bytes en orden, cada uno del bit 0 al 7 (las palabras u32 que lee la DLL).
+	const uint8_t* p = blob + 4;
+	const uint8_t* const end = blob + blob_size;
+	uint64_t acc = 0;
+	int avail = 0;
+	// At least 32 bits when there are (with fewer, the next four bytes; near the end, all that is left): then fewer
+	// than a field needs means the stream's end.
+	auto fill = [&]() {
+		if (avail >= 32) {
+			return;
+		}
+		if (end - p >= 4) {
+			acc |= uint64_t(read_u32_le(p)) << avail;
+			p += 4;
+			avail += 32;
+			return;
+		}
+		while (avail <= 56 && p != end) {
+			acc |= uint64_t(*p++) << avail;
+			avail += 8;
+		}
+	};
+	auto take = [&](int count) {
+		const uint32_t value = uint32_t(acc & ((uint64_t(1) << count) - 1));
+		acc >>= count;
+		avail -= count;
+		return value;
+	};
 	size_t o = 0;
 	while (o < wanted) {
-		uint32_t is_match = 0;
-		if (!bits.get(1, is_match)) {
+		fill();
+		if (avail < 1) {
 			return fail(error, kTruncated);
 		}
-		if (!is_match) {
-			uint32_t literal = 0;
-			if (!bits.get(8, literal)) {
+		if (!(acc & 1)) {
+			if (avail < 9) {
 				return fail(error, kTruncated);
 			}
-			out[o++] = uint8_t(literal);
+			out[o++] = uint8_t(acc >> 1);
+			acc >>= 9;
+			avail -= 9;
 			continue;
 		}
+		take(1);
 
 		// Distancia: clase c de 3 bits y c+1 bits extra; va de 1 a 510.
-		uint32_t distance_class = 0;
-		uint32_t extra = 0;
-		if (!bits.get(3, distance_class) || !bits.get(int(distance_class) + 1, extra)) {
+		if (avail < 3) {
 			return fail(error, kTruncated);
 		}
+		const uint32_t distance_class = take(3);
+		if (avail < int(distance_class) + 1) {
+			return fail(error, kTruncated);
+		}
+		const uint32_t extra = take(int(distance_class) + 1);
 		const size_t distance = extra + (size_t(2) << distance_class) - 1;
 
 		// Longitud: 2 más campos de 2, 3, 4... bits; sigue mientras el campo vale todo unos.
 		uint64_t length = 2;
 		for (int width = 2;; ++width) {
-			uint32_t value = 0;
-			if (width > 32 || !bits.get(width, value)) {
+			if (width > 32) {
 				return fail(error, "longitud LZ inválida");
 			}
+			if (avail < width) {
+				fill();
+				if (avail < width) {
+					return fail(error, "longitud LZ inválida");
+				}
+			}
+			const uint32_t value = take(width);
 			length += value;
 			if (value != (uint32_t(0xFFFFFFFF) >> (32 - width))) {
 				break;
@@ -124,10 +137,18 @@ static bool decompress(const uint8_t* blob, size_t blob_size, uint8_t* out, size
 			return fail(error, "referencia LZ fuera del bloque");
 		}
 		// Byte a byte: si la distancia es menor que la longitud, repite el patrón.
-		const size_t end = o + size_t(length) < wanted ? o + size_t(length) : wanted;
-		for (; o < end; ++o) {
-			out[o] = out[o - distance];
+		const size_t stop = o + size_t(length) < wanted ? o + size_t(length) : wanted;
+		const size_t count = stop - o;
+		if (distance >= count) {
+			std::memcpy(out + o, out + o - distance, count);
+		} else if (distance == 1) {
+			std::memset(out + o, out[o - 1], count);
+		} else {
+			for (size_t k = o; k < stop; ++k) {
+				out[k] = out[k - distance];
+			}
 		}
+		o = stop;
 	}
 	produced = wanted;
 	return true;

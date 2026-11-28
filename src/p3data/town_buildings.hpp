@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,9 @@
 #include "p3data/town.hpp"
 
 namespace p3::data {
+
+// What placing the buildings on a template works out of its map and the tiles alone (prepare_town_template).
+struct TownPlaceCache;
 
 // Región de cada ciudad (0..39) según scripts/StadtDaten.ini. De ella depende
 // el estilo de murallas, casas, torres e iglesias.
@@ -52,7 +56,7 @@ struct CellBuildings {
 // the map file's two numbers: the town view's [+0x528], [+0x52C], 0x590680); what falls off the map is left out.
 size_t place_saved_buildings(const SavedTown& saved, int merchant_count, int region, const TileSet& tiles,
 	const TownMap* editor, TownMap& town, const KontorView* kontors = nullptr, CellBuildings* cells = nullptr,
-	const std::vector<uint16_t>& office_heads = {}, int dx = 0, int dy = 0);
+	const std::vector<uint16_t>& office_heads = {}, int dx = 0, int dy = 0, const TownPlaceCache* cache = nullptr);
 
 // A building site's progress now, as the engine gives it to the view (0x521310 → 0x5891C0 when the town is shown,
 // then each day of the works, 0x5204D7): a record (`source`, its index) whose [+0x6] isn't 0, but the road's (type
@@ -86,7 +90,15 @@ struct SavedTownTemplate {
 	TownMap editor;
 	bool has_editor = false;
 	int region = 0;
+	// prepare_town_template's, made for the tile set `cache_tiles`: placing with another one doesn't use it.
+	std::shared_ptr<const TownPlaceCache> cache;
+	const TileSet* cache_tiles = nullptr;
 };
+
+// The template prepared for its buildings placed with `tiles` again and again (part 10, the cost on the Vita): the
+// tiles by type and the natural objects of its map in their groups, made once (again for another tile set). It keeps
+// pointers into `tiles`: a template kept past its tile set's end is to be loaded again.
+void prepare_town_template(SavedTownTemplate& base, const TileSet& tiles);
 
 bool load_saved_town_template(const CprArchive& archive, const SavedTown& saved, const std::vector<int>& regions,
 	SavedTownTemplate& out, std::string* error = nullptr);
@@ -109,14 +121,14 @@ bool load_nest_town_template(const CprArchive& archive, int map, int region, Sav
 // is shown, and burns it); `drawn` gets the entries drawn, by index.
 size_t place_nest_buildings(const PirateNest& nest, uint32_t count, int region, const TileSet& tiles, TownMap& town,
 	CellBuildings* cells = nullptr, int dx = 0, int dy = 0, const std::vector<bool>* kept = nullptr,
-	std::vector<bool>* drawn = nullptr);
+	std::vector<bool>* drawn = nullptr, const TownPlaceCache* cache = nullptr);
 // A key of what place_nest_buildings reads: it changes when the nest's buildings do.
 uint64_t nest_buildings_key(const PirateNest& nest, uint32_t count);
 // The last two s32 of iso/towns/<id>.town (0x58E8C0 puts them in the view's [+0x528], [+0x52C]).
 bool load_town_ends(const CprArchive& archive, int id, int32_t& x, int32_t& y);
 
 // The template with the buildings of the town `index` of the save as they are now (moved by `dx`, `dy` cells on
-// a battle map).
+// a battle map); quicker with the template prepared for `tiles` (prepare_town_template).
 void place_saved_town(const SavedTownTemplate& base, const SaveGame& save, size_t index, const TileSet& tiles,
 	TownMap& out, CellBuildings* cells = nullptr, int dx = 0, int dy = 0);
 

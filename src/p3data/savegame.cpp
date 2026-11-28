@@ -436,11 +436,9 @@ bool parse_town(Reader& r, int month, SavedTown& town, GlobalMemory& globals, st
 	}
 	const uint16_t record_count = r.u16();
 	r.skip(2);  // Lista de registros libres.
-	town.drawn_lists[0] = r.u16();
-	town.drawn_lists[1] = r.u16();  // Edificios.
-	town.drawn_lists[3] = r.u16();
-	town.drawn_lists[2] = r.u16();  // Murallas, puertas y torres.
-	r.skip(2);  // Lista que el juego no dibuja (murallas antiguas).
+	// The heads of the lists the game draws (the buildings, the walls with their gates and towers, two more) and one it
+	// doesn't (the old walls): the town's memory has them ([0x762..0x76A], walk_drawn_records).
+	r.skip(5 * 2);
 	r.skip(3 + 4 + 2 + 5 + 10 + 2 + 12);
 	r.skip(16);  // Iglesia.
 	town.records.resize(record_count);
@@ -460,16 +458,12 @@ bool parse_town(Reader& r, int month, SavedTown& town, GlobalMemory& globals, st
 	if (r.ok() && (width != kMapWidth || height != kMapHeight)) {
 		return fail(error, "rejilla de ciudad de tamaño inesperado" + where);
 	}
-	r.bytes(town.fixed.walls);
-	r.bytes(town.fixed.lighthouses);
-	r.bytes(town.fixed.cranes);
-	r.bytes(town.fixed.market_stalls);
-	r.bytes(town.fixed.stall_models);
-	r.bytes(town.fixed.sites);
-	r.bytes(town.fixed.shipyards);
+	// The fixed points (the walls', the lighthouses', the cranes', the market's stalls and their wares, the statue's and
+	// the kontors', the shipyards'): the town's memory has them too ([0x7B0..0x80B], current_fixed_points).
+	static_assert(sizeof(TownFixedPoints) == 92, "the fixed points' bytes");
+	r.skip(sizeof(TownFixedPoints));
 	r.skip(size_t(width) * height);
 	fix_loaded_records(town);
-	town.drawn_lists[1] = town.memory.u16(0x764);
 
 	// Partes 4 y 5, instalaciones y nodos: aún no se usan.
 	if (!r.separator()) {

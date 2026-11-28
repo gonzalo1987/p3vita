@@ -144,6 +144,10 @@ struct TownSprite {
 
 using TileSet = std::unordered_map<uint16_t, TileDef>;
 
+// The sprite of a layer's cell (x, y) (build_town_sprites: one at most for each cell of each layer): false for an
+// empty cell, an editor's marker, a tile not in `tiles` or an inner cell of a footprint.
+bool town_cell_sprite(const TownCell& cell, const TileSet& tiles, int x, int y, bool object, TownSprite& out);
+
 // Carga todos los iso/let/*.let del archivo. Once ids están repetidos; gana el
 // último del archivo, que es lo que encaja con los mapas (p. ej. el 570 es un
 // borde de calle en el suelo, no el árbol con el que comparte id).

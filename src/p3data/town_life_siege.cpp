@@ -1673,9 +1673,52 @@ bool TownLife::soldier_shown(const Creature& c) const {
 // 0x55EB73..0x55EC4C: a piece of the walls standing near a town's soldier: along the town's list of the walls' records
 // ([0x768], each record's next [+0x4] below [0x776]) one within 2 cells either way, finished ([+0x6] 0), not a tower
 // (0x30, 0x31) and at full strength ([+0x2] = 0xFF less 0x5252F0's).
+// (Part 10: a grid of the cells within 2 of such a piece, made again only when the list's pieces change: the first time
+// it is asked for after the town's records are given again, siege_frame, the list walked once for a key of what it
+// reads; a cell off the map walks the list.)
 bool TownLife::walls_near(const Creature& c, int x, int y) const {
 	(void)c;
 	const uint8_t whole = uint8_t(0xFF - siege_w_.walls_level);
+	if (map_.in(x, y)) {
+		if (!walls_grid_ok_) {
+			walls_grid_ok_ = true;
+			uint64_t key = 0xCBF29CE484222325ull;
+			auto add = [&](uint64_t v) { key = (key ^ v) * 0x100000001B3ull; };
+			add(uint64_t(map_.width) << 32 | uint32_t(map_.height));
+			add(uint64_t(whole));
+			for (uint32_t i = siege_w_.walls_head, k = 0; i < siege_w_.record_count && k < 0x10000; ++k) {
+				const BuildingRecord* r = siege_w_.record(i);
+				if (!r) {
+					break;
+				}
+				add(uint64_t(r->x) | uint64_t(r->y) << 8 | uint64_t(r->pending == 0) << 16 | uint64_t(r->type) << 24 |
+					uint64_t(r->owner) << 32);
+				i = r->next;
+			}
+			if (key == walls_key_ && walls_grid_.size() == size_t(map_.width) * size_t(map_.height)) {
+				return walls_grid_[size_t(y) * size_t(map_.width) + size_t(x)] != 0;
+			}
+			walls_key_ = key;
+			walls_grid_.assign(size_t(map_.width) * size_t(map_.height), 0);
+			for (uint32_t i = siege_w_.walls_head, k = 0; i < siege_w_.record_count && k < 0x10000; ++k) {
+				const BuildingRecord* r = siege_w_.record(i);
+				if (!r) {
+					break;
+				}
+				if (r->pending == 0 && r->type != 0x30 && r->type != 0x31 && r->owner == whole) {
+					for (int cy = int(r->y) - 2; cy <= int(r->y) + 2; ++cy) {
+						for (int cx = int(r->x) - 2; cx <= int(r->x) + 2; ++cx) {
+							if (map_.in(cx, cy)) {
+								walls_grid_[size_t(cy) * size_t(map_.width) + size_t(cx)] = 1;
+							}
+						}
+					}
+				}
+				i = r->next;
+			}
+		}
+		return walls_grid_[size_t(y) * size_t(map_.width) + size_t(x)] != 0;
+	}
 	for (uint32_t i = siege_w_.walls_head, k = 0; i < siege_w_.record_count && k < 0x10000; ++k) {
 		const BuildingRecord* r = siege_w_.record(i);
 		if (!r) {
@@ -2389,6 +2432,7 @@ void TownLife::siege_frame(const SiegeWorld& w) {
 			siege_take_away(true);
 		}
 		siege_w_ = w;
+		walls_grid_ok_ = false;
 		trebuchets_gone_ = 0;
 		// 0x5960E9: a town just shown without an army, its soldiers on duty.
 		if (guards_due_) {
@@ -2398,6 +2442,7 @@ void TownLife::siege_frame(const SiegeWorld& w) {
 		return;
 	}
 	siege_w_ = w;
+	walls_grid_ok_ = false;
 	guards_due_ = false;  // (With an army the scene is built instead, 0x596112.)
 	const SiegeArmyMemory& a = army();
 	if (w.tick - scene_.u32(0x618) > 0x100 && scene_.u8(0x7A) != 0) {
