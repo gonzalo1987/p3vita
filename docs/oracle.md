@@ -2953,6 +2953,33 @@ the famine, `facilities.cpp` a ship launched, `diet.cpp` the blockade, `battle_e
   `battle_end_window` save 5 and `mission_unused` save 3 are missing on `main` too); `world.sh 7`: 0 in the 12
   saves; ctest; the VPK.
 
+## The game's end, part 3, batch 1: the event videos' window's news lines (2026-11-28)
+
+With the videos off the window's codes but the end's (0x0F, 0x10, 0x19, 0x1A) and the Alderman's video (0x25) are a
+news line of the game screen (0x469AF0's jump table 0x46AB50, then 0x42B4C0). `compose_event_news` (letters.cpp) makes
+it from the window's code, a, b and its first string; the viewer shows it as the game screen's events' lines. Its 43
+new texts paired with the Spanish exe by `re/emu/sesion53/fn_texts.py 469af0 46ab26` (the Spanish function 0x469BC0,
+the same code 0xD0 further; texts cache 52).
+
+- `scripts/event-news-check.sh` (`tools/oracle/event_news_oracle.py`, `p3save ... event-news`; this session's runner
+  `re/emu/sesion56/evcheck.sh`): the game's 0x469AF0 on a window object of its own with the videos off, for every code
+  with arguments from each save's world (merchants, the player, towns, names by b, a history title; the merchant a
+  made a woman for some, [+0x1A] 0), the line taken where it goes to 0x42B4C0 (0x46A211, or 0x46A863 the Alderman's
+  after his video, its Bink's files reported missing). The 12 saves, English and Spanish (the Spanish exe's code):
+  122 lines each, equal. Broken on purpose (a woman councillor's text): caught in both languages.
+- What it showed: the Alderman elected (6) reads the names the merchant keeps ([+0xE8], [+0xE4]: the first one by the
+  mark [+0x1C], not again by the sex), the wedding (0xE) and the treasure (0x1D) of another merchant take them again
+  with 0x4F6420 and 0x4F6450.
+- The engine (`open_event_window`): with the videos off (the settings' [+0x26] not 1; 1 in every save) the news line
+  is written at once during the event, so 0x4F6420's mark on another merchant of a wedding or a treasure (bit 0x80 of
+  [+0x1C]) and, in a game of one player ([+0xD] >= 3), the operation 0xC8 {−1, −1, 0, −1} (0x46A23B) are the world's:
+  the new scenario `videos_off_wedding` (saves 1, 3, 5, 7: an AI merchant made a woman without the mark, her wedding in
+  the player's home town with the videos off): equal; the mark and the operation, each left out on purpose, caught.
+  The oracle: `town_oracle.py` skips the window's 0x42B4C0 (EVENT_WINDOW_NEWS) and gives its window object a table
+  of methods that answer 0.
+- Also equal after it: `world.sh 7` (0 in the 12 saves), the part 2's window scenarios, `wedding_feast_branches`, the
+  mission scenarios; ctest; the VPK.
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:

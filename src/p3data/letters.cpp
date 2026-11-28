@@ -2416,6 +2416,100 @@ std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts&
 	}
 }
 
+std::optional<std::string> compose_event_news(const SaveGame& save, const GameTexts& t, uint32_t code, uint16_t a,
+	uint16_t b, const std::string& first) {
+	const GameMemory<0x10> none;
+	const Composer c{save, t, none, 0, {}, {}};
+	auto raw = [&](uint32_t english) -> const std::string& { return t.raw_at(english); };
+	auto print = [](const std::string& format, const std::vector<std::string>& args) {
+		return GameTexts::sprintf_raw(format, args);
+	};
+	// The merchant a (0x5303C0; the game doesn't check it) and his sex ([+0x1A]: the first text, a man's).
+	const MerchantMemory* m = a < save.globals.u16(global::kWorldMerchantCount) ? c.merchant(a) : nullptr;
+	const bool man = m && m->u8(0x1A) != 0;
+	const bool player = a == save.globals.u32(global::kPlayer);
+	// The promotions (codes 0..5, 0x469C16..0x469D59): a man's and a woman's.
+	static constexpr uint32_t kRank[6][2] = {{0x6A3BD0, 0x6A3C34}, {0x6A3BD4, 0x6A3C38}, {0x6A3BD8, 0x6A3C3C},
+		{0x6A3BE0, 0x6A3C44}, {0x6A3BDC, 0x6A3C40}, {0x6A3BE4, 0x6A3C48}};
+	switch (code) {
+	case 0:
+	case 1:
+	case 2:
+	case 3:
+	case 4:
+	case 5:
+		return raw(kRank[code][man ? 0 : 1]);
+	case 6:  // Another human elected Alderman: his title's adjective (0x4F9430), the names he keeps ([+0xE8] and
+			 // [+0xE4], read as they are: the first one by the mark [+0x1C]), his home town.
+		if (!m) {
+			return std::string();
+		}
+		return print(raw(man ? 0x6AAB84 : 0x6AAB88),
+			{c.table(0x69EE48, tick::merchants_detail::fn_4f9430(save, int(a))), c.first(m->u8(0x1C)),
+				c.merchant_family(m), c.town(m->u8(0x19))});
+	case 7:
+		return raw(0x6A3BEC);
+	case 8:
+		return raw(0x6A3C08);
+	case 9:
+		return print(raw(0x6A3C04), {c.town(a)});
+	case 0xA:
+	case 0xB:
+	case 0xC:
+	case 0xD:  // A ship launched, by its type.
+		return raw(0x6A3BF0 + 4 * (code - 0xA));
+	case 0xE:  // A wedding: the bride's first name b >> 8 and family name b & 0xFF; the groom's names if not the player.
+		if (player) {
+			return print(raw(0x6A3C00), {c.first(b >> 8), c.family(b & 0xFFu)});
+		}
+		return print(raw(0x6AAB8C), {c.merchant_first(m), c.merchant_family(m), c.first(b >> 8), c.family(b & 0xFFu)});
+	case 0x0F:
+	case 0x10:
+	case 0x19:
+	case 0x1A:
+		return std::nullopt;
+	case 0x11:
+		return print(raw(0x6A3C18), {c.town(a)});
+	case 0x12:
+		return print(raw(0x6A3C1C), {c.town(a)});
+	case 0x13:
+		return print(raw(0x6A3C20), {c.town(a)});
+	case 0x14:  // A pirate (a family name, 0x512AE0).
+		return print(raw(0x6A3C24), {c.family(a)});
+	case 0x15:
+		return print(raw(0x6A3C28), {c.town(a)});
+	case 0x16:  // A history event: its title.
+		return first;
+	case 0x17:
+		return print(raw(0x6A3C54), {c.town(a)});
+	case 0x18:
+		return raw(0x6A3C58);
+	case 0x1D:  // A treasure found.
+		if (player) {
+			return raw(0x6AAB94);
+		}
+		return print(raw(0x6AAB90), {c.merchant_first(m), c.merchant_family(m)});
+	case 0x1E:
+		return print(raw(0x6AAB98), {c.town(a)});
+	case 0x1F:  // The Hanse's tasks done (their texts take no argument here).
+		return print(raw(0x6AAB70), {c.town(b >> 8)});
+	case 0x20:
+		return print(raw(0x6AAB74), {c.town(b >> 8), c.town(b & 0xFFu)});
+	case 0x21:
+		return print(raw(0x6AAB78), {c.first(b >> 8), c.family(b & 0xFFu)});
+	case 0x22:
+		return raw(0x6AAB7C);
+	case 0x23:
+		return print(raw(0x6AAB80), {c.town(b >> 8)});
+	case 0x24:  // A task failed: b 0 or 1 (past them the game reads past its table).
+		return b < 2 ? raw(0x6AAB68 + 4u * b) : std::string();
+	case 0x25:  // The Alderman, after his video.
+		return raw(man ? 0x6A3BE8 : 0x6A3C4C);
+	default:  // 0x1B, 0x1C and past 0x25: the empty text.
+		return std::string();
+	}
+}
+
 std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts& t, const SaveGame::TickerLine& line) {
 	if (line.text != 0) {
 		return GameTexts::sprintf_raw(t.raw_at(line.text), {table_town(save, line.e)});

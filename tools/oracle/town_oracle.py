@@ -266,6 +266,10 @@ END_SCREEN_POINTER, END_SCREEN_SIZE = 0x6CBB30, 0x350
 EVENT_WINDOW_OPEN = 0x469AF0
 EVENT_WINDOW_CLASS = (0x466D70, 0x46AB50)  # the window's own code (its queue calls 0x469AF0 again at 0x469793)
 EVENT_WINDOWS_KEPT = 32
+# With the videos off (the settings' [+0x26] not 1; never in the saves) the window gives the game screen (*0x6CBB40)
+# a news line at once: its call 0x42B4C0 (thiscall, a CString by value) skipped (the viewer composes the line,
+# compose_event_news, checked by scripts/event-news-check.sh). event_news_oracle.py takes the line there instead.
+EVENT_WINDOW_NEWS = (0x46A211, 0x46A863)
 # Two of the CRT's static initializers fill tables of text pointers at start
 # (0x6A0BC8.., among them the monument letter's adjectives 0x6A0C18, and
 # 0x6A1778.., the battles' «Your snaikka»...): only constant stores, so the
@@ -792,8 +796,16 @@ class TownOracle(SaveOracle):
             block = self.alloc(size)
             self.uc.mem_write(block, bytes(size))
             self.write_u32(pointer, block)
+        # The window's table of methods: each answers 0 (xor eax, eax; ret), as a window not open (its methods
+        # 0xC8 and 0x118, without arguments, after a news line: 0x46A216).
+        methods, stub = self.alloc(0x400), self.alloc(0x10)
+        self.uc.mem_write(stub, bytes([0x31, 0xC0, 0xC3]))
+        self.uc.mem_write(methods, struct.pack('<256I', *([stub] * 256)))
+        self.write_u32(self.u32(EVENT_WINDOW_POINTER), methods)
         self.event_windows = []
         self.uc.hook_add(UC_HOOK_CODE, self._event_window, begin=EVENT_WINDOW_OPEN, end=EVENT_WINDOW_OPEN)
+        self.event_news_hooks = [self.uc.hook_add(UC_HOOK_CODE, self._event_news, begin=at, end=at)
+                                 for at in EVENT_WINDOW_NEWS]
         self.navdata = navdata
         self.operations = set(operations)
         self.cpr = read_cpr(cpr) if cpr else None
@@ -895,6 +907,10 @@ class TownOracle(SaveOracle):
             record += struct.pack('<H', len(text)) + bytes(text)
         self.event_windows.append(record)
         del self.event_windows[:-EVENT_WINDOWS_KEPT]
+
+    def _event_news(self, uc, address, size, user_data):
+        uc.reg_write(UC_X86_REG_ESP, uc.reg_read(UC_X86_REG_ESP) + 4)
+        uc.reg_write(UC_X86_REG_EIP, address + 5)
 
     def _quiet(self, uc, address, size, user_data):
         if address == MAIL_SEND and self.letters != 'none':

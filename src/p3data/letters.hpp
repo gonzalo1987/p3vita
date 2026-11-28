@@ -90,6 +90,13 @@ std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts&
 // The same for a line of the queue (take_ticker), also the game's own lines.
 std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts& texts, const SaveGame::TickerLine& line);
 
+// The news line the event videos' window gives with the videos off (0x469AF0's jump table 0x46AB50, then 0x42B4C0)
+// for its code, a, b and its first string (raw), raw; the Alderman's (0x25) after his video (0x46A81E). nullopt for
+// the codes shown in the window anyway (0x0F, 0x10, 0x19, 0x1A); an empty text for the codes without one (0x1B, 0x1C,
+// past 0x25).
+std::optional<std::string> compose_event_news(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a,
+	uint16_t b, const std::string& first);
+
 // A letter's text as the game's text box reads it (0x462540): paragraphs
 // (at each '\n'; a 0 byte ends the text) with the alignment set by the codes
 // \l (left), \r (right) and \c (centre), which stays for the next ones, in

@@ -457,7 +457,12 @@ with the game's text (the jump table 0x46AB50, then 0x42B4C0). The 25 calls:
 
 In p3vita `open_event_window` (mail.hpp) keeps them in
 `SaveGame::event_windows` (the last 32) for the viewer; the oracle records
-the game's (region EW) and tick_probe compares them.
+the game's (region EW) and tick_probe compares them. The news line of a code
+(the videos off): `compose_event_news` (letters.hpp), checked by
+`scripts/event-news-check.sh`. With the videos off the line is written during
+the event, which touches the world: the wedding's and the treasure's 0x4F6420
+marks another merchant's first name (bit 0x80 of [+0x1C]), and in a game of
+one player the operation 0xC8 is queued; `open_event_window` does both.
 
 ## 7. In p3vita
 

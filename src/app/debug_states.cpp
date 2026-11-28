@@ -771,6 +771,22 @@ bool mission_letters(SaveGame& save) {
 // (an event 0x1B) runs at once a program of its own: 0x37 with the history mission 1305's title and text (from the
 // game's file, in the archive's language), 0xE8 for the player and for the first AI merchant (the treasure found),
 // 0xF5 to the player with the same text, then a wait. False without the file or a script.
+// The event videos' windows of a few of the player's events, for their news lines (the roadmap's section 1, part 3,
+// batch 1): his promotion, his wedding, the plague and a siege in his home town, a Hanse day.
+bool event_news(SaveGame& save) {
+	if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+		return false;
+	}
+	const uint16_t player = uint16_t(save.player);
+	const uint8_t home = save.merchants[player].memory.u8(0x19);
+	open_event_window(save, 1, player, home, std::string(), std::string());
+	open_event_window(save, 0xE, player, 0x0503, std::string(), std::string());
+	open_event_window(save, 0x12, home, 0, std::string(), std::string());
+	open_event_window(save, 0x15, home, 0, std::string(), std::string());
+	open_event_window(save, 0x1E, save.globals.u8(0x6DE52E), 0, std::string(), std::string());
+	return true;
+}
+
 bool mission_windows(SaveGame& save) {
 	const MissionProgram history = mission_file(save, 1305);
 	uint16_t event = 0xFFFF;
@@ -1261,6 +1277,8 @@ const char kDebugStatesHelp[] =
 	"  letters     letters with buttons: a suitor, a proposal, the prince's request\n"
 	"              and a townsman who can't pay back the player's loan\n"
 	"  informer-map  the informer in Luebeck and a treasure map's letter of the player's\n"
+	"  event-news  the event videos' windows of a few events (the player's promotion and\n"
+	"              wedding, the plague and a siege at home, a Hanse day): their news lines\n"
 	"  mission-windows  the mission interpreter's windows: a history event, two treasures\n"
 	"              found and a message window\n"
 	"  mission-letters  the missions' letters from the game's files: two answers, one,\n"
@@ -1720,6 +1738,11 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			}
 		} else if (state == "letters") {
 			letters_with_buttons(save);
+		} else if (state == "event-news") {
+			if (!event_news(save)) {
+				error = "the save has no player";
+				return false;
+			}
 		} else if (state == "mission-windows") {
 			if (!mission_windows(save)) {
 				error = "the save has no mission script or the game's mission 1305 isn't there";

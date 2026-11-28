@@ -57,6 +57,7 @@ int usage() {
 		"       p3save <archivo.cpr> <partida> letter-picture <entry> <out.png>\n"
 		"       p3save <archivo.cpr> <partida> ticker <Patrician3.exe> <ticker_oracle.py's output>\n"
 		"       p3save <archivo.cpr> <partida> ranking <tools/oracle/ranking_cases.txt>\n"
+		"       p3save <archivo.cpr> <partida> event-news <Patrician3.exe> <event_news_oracle.py's output>\n"
 		"\n"
 		"Sin más argumentos, lista las ciudades de la partida (p. ej. missav/1.pat).\n"
 		"Con el número de una ciudad, muestra su almacén, producción y consumo.\n"
@@ -537,6 +538,60 @@ int main(int argc, char** argv) {
 				std::printf("-");
 			}
 			for (unsigned char ch : line.value_or(std::string())) {
+				std::printf("%02x", unsigned(ch));
+			}
+			std::printf("\n");
+		}
+		std::fclose(in);
+		return 0;
+	}
+	if (command == "event-news") {
+		// The cases of tools/oracle/event_news_oracle.py's output (code, a, b, the merchant a made a woman, the first
+		// string), with p3vita's news lines (compose_event_news) in the same format.
+		if (argc < 6) {
+			return usage();
+		}
+		std::unique_ptr<GameTexts> texts = GameTexts::load(argv[4], &error);
+		std::FILE* in = std::fopen(argv[5], "r");
+		if (!texts || !in) {
+			std::fprintf(stderr, "%s\n", texts ? argv[5] : error.c_str());
+			return 1;
+		}
+		auto unhex = [](const char* s) {
+			std::string out;
+			for (size_t k = 0; s[k] && s[k + 1] && s[k] != '-'; k += 2) {
+				out += char(std::strtoul(std::string(s + k, 2).c_str(), nullptr, 16));
+			}
+			return out;
+		};
+		char line_text[8192];
+		while (std::fgets(line_text, sizeof(line_text), in)) {
+			// code, a, b, f or -, the first string (hex, - or empty), the game's text: by tabs.
+			std::vector<std::string> f(1);
+			for (const char* c = line_text; *c && *c != '\n'; ++c) {
+				if (*c == '\t') {
+					f.emplace_back();
+				} else {
+					f.back() += *c;
+				}
+			}
+			if (f.size() < 5) {
+				continue;
+			}
+			const unsigned code = unsigned(std::strtoul(f[0].c_str(), nullptr, 16));
+			const unsigned a = unsigned(std::strtoul(f[1].c_str(), nullptr, 10));
+			const unsigned b = unsigned(std::strtoul(f[2].c_str(), nullptr, 10));
+			SaveGame retouched = save;
+			if (f[3] == "f" && a < retouched.merchants.size()) {
+				retouched.merchants[a].memory.u8(0x1A) = 0;
+			}
+			const std::optional<std::string> news =
+				compose_event_news(retouched, *texts, code, uint16_t(a), uint16_t(b), unhex(f[4].c_str()));
+			std::printf("0x%02x\t%u\t%u\t%s\t%s\t", code, a, b, f[3].c_str(), f[4].c_str());
+			if (!news) {
+				std::printf("-");
+			}
+			for (unsigned char ch : news.value_or(std::string())) {
 				std::printf("%02x", unsigned(ch));
 			}
 			std::printf("\n");

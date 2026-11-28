@@ -443,6 +443,31 @@ def event_windows_player(o):
     return during
 
 
+def videos_off_wedding(o):
+    """With the videos off (the settings' [+0x26] 0), the wedding (event 0x15) of an AI merchant made a woman without the
+    women's list's mark (bit 0x80 of [+0x1C]) and living in the player's home town (where he has an office): the
+    window's news line (0x46A1FA) takes her first name with 0x4F6420, which marks her (open_event_window)."""
+    towns, _, merchants, _ = o.counts()
+    player = o.u32(to.PLAYER)
+    home = o.u8(o.merchant(player) + 0x19)
+    now = o.u32(WORLD + 0x14)
+    ai = next(m for m in range(0x14, merchants) if m != player and o.u16(o.merchant(m) + 8)
+              and not o.u8(o.merchant(m) + 8) & 4)
+    print(f'the AI merchant {ai} made a woman of {home}, the player {player}\'s home town')
+
+    def during(o):
+        w8(o, o.u32(to.SETTINGS_POINTER) + 0x26, 0)
+        m = o.merchant(ai)
+        w8(o, m + 0x1A, 0)
+        w8(o, m + 0x1C, o.u8(m + 0x1C) & 0x7F)
+        w8(o, m + 0x19, home)
+        w32(o, m + 0x28, 0xFFFFFFFF)
+        new_event(o, 0, 0x15, d8=now, wC=5500, bE=0xFF, bF=7, b10=0x85, b11=3, b12=home, b13=200, b14=0, b15=ai, w16=0)
+        direct(o, 0x4D85C0, [now], ecx=to.EVENTS)
+        print(f'her [+0x1C] after: {o.u8(m + 0x1C):#x}')
+    return during
+
+
 def siege_army_window(o):
     """A siege made with the game's code (operation 0x8E, as siege_branches) on a town whose mayor is made the player:
     the new army's event videos' window to him (0x629CEA: 0x15 with the town; region EW)."""
@@ -15567,6 +15592,7 @@ SCENARIOS = {
     'road_expired': Scenario(road_expired, EVENTS_FUNCTIONS, 1, ['4eb25f']),
     'task_windows': Scenario(task_windows, EVENTS_FUNCTIONS, 1, ['4ec54f', '4eb803', '4eb8de']),
     'siege_army_window': Scenario(siege_army_window, [0x535760], 0, ['@629cea']),
+    'videos_off_wedding': Scenario(videos_off_wedding, [0x4D85C0], 0, ['@4e8146', '@469f28']),
     'battle_news_window': Scenario(battle_news_window, [0x605420, 0x606CC0, 0x535760, 0x611CD0, 0x60D299], 0,
                                    ['@60eb55']),
     'event_windows_player': Scenario(event_windows_player, [0x4D85C0, 0x527D40, 0x535760, 0x5083B0, 0x52D0B0], 0,

@@ -154,8 +154,10 @@ lo que llega por las cartas y las líneas de noticias; y el final de una campañ
 enseña.
 
 Lo que hace el juego (leído el 27-11-2026):
-- La elección ganada por el jugador (0x4DBBD0): la ventana con el código 0x25 (el vídeo `eldermann`), aunque los
-  vídeos estén apagados, y 0x5499F0, que escribe `LastWon.eld` (el comerciante ganador con el tiempo de juego; nadie lo
+- La elección ganada por el jugador (0x4DBBD0): el código 0x25 de la ventana, aunque los vídeos estén apagados, que
+  no abre la ventana sino un vídeo Bink a pantalla entera, `binkplay.exe sound.cp0 /k /r /c /u1 /d508` (`sound.cp0`,
+  14,7 MB, es un Bink disfrazado; 0x46A5C6..0x46A7DA, leído el 28-11-2026), y después (o si falta el programa o el
+  vídeo) la línea de noticias «You are Alderman»; y 0x5499F0, que escribe `LastWon.eld` (el comerciante ganador con el tiempo de juego; nadie lo
   lee en el ejecutable). Ganada por otro jugador humano, el código 6. La partida sigue.
 - El final (0x4E4A44, sus 9 salidas): la línea de noticias 0xC, [0x6DFC04] = 0, el ganador de la clasificación
   (0x4220B0) y la ventana con 0x0F (`Spiel_gewonnen.sks`, si es el jugador local) o 0x10 (`Spiel_verloren.sks`). Con
@@ -177,7 +179,11 @@ Lo que hace el juego (leído el 27-11-2026):
 - La ventana de los vídeos sale de `scripts/animation.ini` [Video] (el marco 31002, el pergamino 31061, el fondo
   31000; por código, el vídeo `Name%i` y la imagen final `Schluss%i`) y su música de sound.ini [Videos]. Con los
   vídeos apagados, los códigos normales dan una línea de noticias con el texto del juego (la tabla 0x46AB50); 0x0F,
-  0x10, 0x19, 0x1A y 0x25 abren siempre la ventana.
+  0x10, 0x19 y 0x1A abren siempre la ventana (trazada en el emulador el 28-11-2026, `re/emu/sesion56/evtrace.sh`:
+  429 × 432, la imagen final de 400 × 300 en (15, 17) con un filete negro de 3, el pergamino 31061 en (12, 316), el
+  título en la letra 4 y el texto en la 1, el marco 31002 y los botones «continue playing» y «quit» a 40 del borde de
+  abajo, 5 a cada lado del centro). Mientras está abierta, en una partida de un jugador, el tiempo se para
+  (operaciones 0xC8 y 0xCA, [0x6DFC04]).
 
 El plan (27-11-2026; las fotos, sacadas del emulador, a petición del usuario):
 - [x] **Parte 1, la clasificación en el motor** (28-11-2026; `game_end.cpp`, `fn_4220d0` y `fn_4220b0`, solo lee la
@@ -196,15 +202,19 @@ El plan (27-11-2026; las fotos, sacadas del emulador, a petición del usuario):
   barco nuevo, la sorpresa...: 25 llamadas a 0x469AF0 en todo el ejecutable). 0x5499F0 (`LastWon.eld`), `@skip`:
   nadie lo lee y nada de ficheros no pedidos en `ux0:data/p3vita/`. Comprobada con el oráculo grabando los argumentos
   de 0x469AF0 en vez de saltarse las ventanas (como las líneas de noticias, la región TK), y `world.sh 7` igual.
-- [ ] **Parte 3, la ventana de los vídeos de sucesos, con los vídeos apagados** (como está la opción): los códigos
-  normales, como líneas de noticias con los textos del juego; los que salen siempre, en su ventana con el marco, el
-  pergamino, la imagen final, el texto, los botones y su cola; sin la proyección del `.sks`. Fuera la ventana propia del
-  visor y su aviso de la elección. (Pasa del apartado 5 a este, a petición del usuario, 27-11-2026; avisada la sesión
-  del sonido, que se queda con la proyección de los `.sks` y su música.)
+- [ ] **Parte 3, la ventana de los vídeos de sucesos, con los vídeos apagados** (como está la opción), por tandas:
+  (a) **hecha** (28-11-2026): las líneas de noticias de los códigos normales con los textos del juego
+  (`compose_event_news`), iguales al juego en las 12 partidas y en los dos idiomas (`scripts/event-news-check.sh`), y
+  lo que su composición toca de la partida con los vídeos apagados (la marca del nombre, la operación 0xC8;
+  [oracle.md](oracle.md), «The game's end, part 3, batch 1»); (b) la ventana de los códigos del final (0x0F, 0x10,
+  0x19, 0x1A) como la del juego, con sus botones, su cola y la partida parada mientras está abierta; (c) el 0x25: la
+  línea «You are Alderman» (el vídeo Bink, con el sonido); (d) fuera la ventana propia del visor y su aviso de la
+  elección. Sin la proyección del `.sks`. (Pasa del apartado 5 a este, a petición del usuario, 27-11-2026; avisada la
+  sesión del sonido, que se queda con la proyección de los `.sks`, su música y el Bink del Gobernador.)
 - [ ] **Parte 4, la pantalla del final** y lo que viene después: seguir jugando o volver a la pantalla de inicio,
   también al acabar una campaña. Los textos nuevos, con su sitio en el exe español.
-- [ ] Con el sonido (apartado 5): la proyección de los vídeos en esa ventana (`Eldermann.sks`, `Spiel_gewonnen.sks`,
-  `Spiel_verloren.sks`...) con su música.
+- [ ] Con el sonido (apartado 5): la proyección de los vídeos en esa ventana (`Spiel_gewonnen.sks`,
+  `Spiel_verloren.sks`...) con su música, y el vídeo Bink del Gobernador (`sound.cp0`), con el de la introducción.
 
 Del camino queda también, en el apartado 2, el encargo de fundar una ciudad (si la ciudad nueva crece en el juego).
 
@@ -367,14 +377,18 @@ abajo, en «Hecho»). Falta:
   juego. Y el sonido del abordaje (0x61F1BF) tendrá que guardar en [+0x14A] lo que devuelve la vista de la ciudad del
   PC con la vista abierta (1, suponiendo un hueco de sonido libre); hoy guarda 0, como el emulador.
 - [ ] **Parte 6, los vídeos**: los de los sucesos (`Videos/*.sks`: imágenes JPEG en pase con su música de
-  `Musik/Rendering`, [Videos]), el final de Gobernador (`Eldermann.sks`) y la introducción (Bink, `Intro_2.bik`: con
+  `Musik/Rendering`, [Videos]), el final de Gobernador (un Bink, `sound.cp0`, que el juego pasa con `binkplay.exe`;
+  apartado 1) y la introducción (Bink, `Intro_2.bik`: con
   FFmpeg u otro descodificador). Con ellos, la casilla «Notificación de sucesos» de los ajustes de las cartas ([+0x3B]
   del jugador), que no usa ningún efecto.
 - [ ] La proyección de los vídeos dentro de la ventana de los vídeos de sucesos (*0x6CC7E8: 0x469380, 0x469AF0 por
   códigos 0..0x25). La ventana, su cola, sus botones, sus líneas de noticias con los vídeos apagados y lo que le manda
   el motor pasaron al apartado 1 (partes 2 y 3), a petición del usuario (27-11-2026); aquí queda pasar las imágenes del
   `.sks` de cada código (`Name%i` de animation.ini [Video]) en ella, con su música, y la opción «VIDEOS», que hoy sale
-  como «No».
+  como «No». Ojo (28-11-2026): el visor enseña los sucesos como el juego con los vídeos apagados, pero el motor sigue
+  el byte de esa opción en los ajustes de la partida ([+0x26], 1 en todas las partidas), y con él apagado el suceso
+  toca la partida (la marca del nombre, la operación 0xC8; apartado 1, parte 3). Mientras el visor no tenga vídeos,
+  decidir si la opción del visor pone ese byte a 0, como haría el juego al apagarla.
 - [ ] **La voz del tutorial**: el MP3 de cada paso (`Musik/Tutorial/*fr.mp3`, solo en la versión española, 45 MB;
   `campaigns.cpp` ya lee `windowmp3_N` en `speech`).
 

@@ -517,6 +517,24 @@ void open_event_window(SaveGame& save, uint32_t code, uint16_t a, uint16_t b, co
 		save.event_windows.erase(save.event_windows.begin());
 	}
 	save.event_windows.push_back({code, a, b, first, second});
+	// With the videos off (the settings' [+0x26] not 1) 0x469AF0 writes the news line at once (0x46A1FA): for the
+	// wedding and the treasure of another merchant it takes his first name with 0x4F6420, which marks him (the women's
+	// list's bit 0x80 of [+0x1C], set for a woman, cleared for a man).
+	const bool news = save.settings.u8(0x26) != 1 && code != 0xF && code != 0x10 && code != 0x19 && code != 0x1A &&
+		code != 0x25;
+	if (news && (code == 0xE || code == 0x1D) && a != save.globals.u32(global::kPlayer) &&
+		a < save.globals.u16(global::kWorldMerchantCount) && a < save.merchants.size()) {
+		MerchantMemory& m = save.merchants[a].memory;
+		m.u8(0x1C) = m.u8(0x1A) ? uint8_t(m.u8(0x1C) & 0x7F) : uint8_t(m.u8(0x1C) | 0x80);
+	}
+	// Then, in a game of one player (the settings' [+0xD] at least 3), the operation 0xC8 {−1, −1, 0, −1} (0x46A23B: the
+	// real-time loop's, the game running; p3vita's run_operation leaves it).
+	if (news && save.settings.u8(0xD) >= 3) {
+		std::vector<uint8_t> op(0x14, 0);
+		const uint32_t words[5] = {0xC8, 0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF};
+		std::memcpy(op.data(), words, sizeof(words));
+		save.queued_operations.push_back(std::move(op));
+	}
 }
 
 std::vector<SaveGame::EventWindow> take_event_windows(SaveGame& save) {
