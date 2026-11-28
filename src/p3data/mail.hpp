@@ -135,6 +135,23 @@ std::vector<SaveGame::TickerLine> take_ticker(SaveGame& save);
 void open_event_window(SaveGame& save, uint32_t code, uint16_t a, uint16_t b, const std::string& first,
 	const std::string& second);
 std::vector<SaveGame::EventWindow> take_event_windows(SaveGame& save);
+// [0x6DFC04], the real-time loop's [+0x914] (on 0x6DF2F0): the time goes on. Not in the save: the game's 0xC8 after a
+// load or a start sets it (0x546DEC: the viewer, time_goes_on at a game's start); the end of the game clears it
+// (0x4E4A44), and so does the event videos' window while it is open in a game of one player.
+constexpr uint32_t kTimeGoesOn = 0x6DFC04;
+inline bool time_goes_on(const SaveGame& save) { return save.globals.u32(kTimeGoesOn) != 0; }
+inline void time_goes_on(SaveGame& save, bool on) { save.globals.u32(kTimeGoesOn) = on ? 1 : 0; }
+// The event videos' window opened (0x46A8BA..0x46A90E) or closed (0x469510) by the viewer for `code`: in a game of one
+// player (the settings' [+0xD] at least 3) the operations it queues, opened 0xC8 {−1, −1, 0, −1} and 0xCA, closed (but
+// for a ship launched, 0xA..0xD, whose close opens the shipyard's window instead, 0x4695A2) 0xC8 {−1, −1, −1, −1}; and
+// what the real-time loop does with them to [0x6DFC04] (0x546DCF: 0xC8 sets it, 0x546E81: 0xCA clears it, unless a
+// network game's [+0x928]): the time stops, the time goes on. (run_operation leaves the time's mode −1 as it is.)
+void event_window_shown(SaveGame& save, uint32_t code, bool open);
+// The Alderman's code 0x25 when the window opens for it (0x46A5C6..0x46A863) without its video (binkplay.exe and
+// sound.cp0, a Bink: the viewer has no Bink player yet): the window 0x469380 has just shown is closed at once (its
+// method 0x118, 0x469510: event_window_shown closed) and, in a game of one player, 0xC8 {−1, −1, 0, −1} queued
+// (0x46A7DC); the news line «You are Alderman» follows (compose_event_news).
+void alderman_video_skipped(SaveGame& save);
 void open_player_message(SaveGame& save, const std::string& text);
 std::vector<std::string> take_player_messages(SaveGame& save);
 

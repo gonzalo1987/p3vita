@@ -1140,6 +1140,44 @@ void GameWindowArt::draw_frame() const {
 	}
 }
 
+void GameWindowArt::draw_video_frame(int w, int h) {
+	ensure_common();
+	if (!frame_) {
+		return;
+	}
+	auto put = [&](const SDL_Rect& src, int x, int y) {
+		const SDL_Rect dst = {x, y, src.w, src.h};
+		SDL_RenderCopy(renderer_, frame_, &src, &dst);
+	};
+	const SDL_Rect* f = frame_frames_;
+	put(f[0], 0, 0);
+	put(f[1], w - f[1].w + 3, 0);
+	put(f[2], w - f[2].w + 3, h - f[2].h + 3);
+	put(f[3], 0, h - f[3].h + 3);
+	for (int k = 0; k < 16; ++k) {
+		put(f[4], 12 + k * f[4].w, 0);
+	}
+	put({f[4].x, f[4].y, 6, f[4].h}, 12 + 16 * f[4].w, 0);
+	for (int k = 0; k < 16; ++k) {
+		put(f[5], 12 + k * f[5].w, h - f[5].h + 3);
+	}
+	put({4, f[5].y, 6, f[5].h}, 12 + 16 * f[5].w, h - f[5].h + 3);
+	for (int k = 0; k < 27; ++k) {
+		put(f[7], 0, 12 + k * f[7].h);
+	}
+	put({f[7].x, f[7].y, f[7].w, 6}, 0, 12 + 27 * f[7].h);
+	for (int k = 0; k < 27; ++k) {
+		put(f[6], w - f[6].w + 3, 12 + k * f[6].h);
+	}
+	put({f[6].x, f[6].y, f[6].w, 6}, w - f[6].w + 3, 12 + 27 * f[6].h);
+}
+
+uint32_t GameWindowArt::video_picture(uint32_t code) {
+	ensure_common();
+	const int tex = std::atoi(ini_value(animation_ini_, "Video", ("Schluss" + std::to_string(code)).c_str()).c_str());
+	return tex > 0 ? uint32_t(tex) : 0;
+}
+
 int GameWindowArt::pill_end() const {
 	return pill_ && pill_frames_[0].w > 0 ? pill_frames_[0].w : 8;
 }

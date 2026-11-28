@@ -5474,6 +5474,7 @@ struct PlaceView {
 		SDL_Color color = {0, 0, 0, 255};
 		bool right = false;  // x is its right end (0x4BBA10(2)).
 		bool head_font = false;  // The game's font 0 (Tiepolo black): the tables' heads.
+		bool label_font = false;  // The game's font 4 (Tiepolo bold 22 × 23): the event videos' window's titles.
 		bool clipped = false;  // In the page's scrolled text box (PageScroll::clip): drawn only inside it.
 	};
 	struct PageIcon {
@@ -5881,7 +5882,7 @@ int add_box(PlaceView::Page& page, const std::string& text, int x, int y, int wi
 
 // A game's text box with its own fonts and alignment (0x462540: «\fN» sets the font from there on, the box's own being
 // 0; «\c», «\l» and «\r» the alignment from there on, 0x462659..0x46269A): each line in the font it starts with,
-// wrapped, 15 high (20 in the title font, 3), centred in `width` or at its right end by its alignment; a line that is
+// wrapped, 15 high (20 in the title font, 3; 23 in the font 4, its height in ttffonts.ini), centred in `width` or at its right end by its alignment; a line that is
 // only a picture («\tN_», textures.ini's TEX N: 0x4627AB) as large as the picture, the line as high as it (0x462F00: a
 // line is as high as its pieces). With a page, its lines as the page's texts and pictures from (x, y). Its height.
 int game_box(PlaceView::Page* page, const std::string& raw, int x, int y, int width, SDL_Color color = {0, 0, 0, 255}) {
@@ -5900,7 +5901,7 @@ int game_box(PlaceView::Page* page, const std::string& raw, int x, int y, int wi
 				break;
 			}
 		}
-		const int step = font == 3 ? 20 : kBoxLine;
+		const int step = font == 3 ? 20 : font == 4 ? 23 : kBoxLine;
 		if (line.size() > 3 && line[0] == '\\' && line[1] == 't' && line.back() == '_' &&
 			std::all_of(line.begin() + 2, line.end() - 1, [](char c) { return std::isdigit(uint8_t(c)) != 0; })) {
 			const uint32_t tex = uint32_t(std::strtoul(line.c_str() + 2, nullptr, 10));
@@ -5916,6 +5917,7 @@ int game_box(PlaceView::Page* page, const std::string& raw, int x, int y, int wi
 		const TextRenderer* f = !g_game_art ? nullptr
 			: font == 0						? g_game_art->head_text()
 			: font == 3						? g_game_art->title_text()
+			: font == 4						? g_game_art->screen_label_text()
 											: g_game_art->page_text();
 		for (const std::string& part : text.empty() || !f ? std::vector<std::string>{text} : wrap_text(*f, text, width)) {
 			if (page && !part.empty()) {
@@ -5924,6 +5926,7 @@ int game_box(PlaceView::Page* page, const std::string& raw, int x, int y, int wi
 				t.right = align == 'r';
 				t.head_font = font == 0;
 				t.title_font = font == 3;
+				t.label_font = font == 4;
 				t.color = color;
 				page->texts.push_back(t);
 			}
@@ -14606,7 +14609,9 @@ void draw_page_items(SDL_Renderer* renderer, TextRenderer& text, GameWindowArt& 
 											  page.scroll->clip.w, page.scroll->clip.h}
 										 : SDL_Rect{};
 	for (const PlaceView::PageText& t : page.texts) {
-		TextRenderer& font = t.title_font ? title : t.head_font ? head : text;
+		// (The font 4 read only when a page has it: the full screens' fonts, read the first time.)
+		TextRenderer* label = t.label_font ? art.screen_label_text() : nullptr;
+		TextRenderer& font = t.title_font ? title : label ? *label : t.head_font ? head : text;
 		const int x = panel.x + (t.centred ? t.x - font.measure(t.text) / 2 : t.right ? t.x - font.measure(t.text) : t.x);
 		if (t.clipped) {
 			if (panel.y + t.y >= clip.y + clip.h || panel.y + t.y + font.line_height() <= clip.y) {
@@ -18872,46 +18877,138 @@ std::vector<std::string> wrap_text(const TextRenderer& text, const std::string& 
 	return lines;
 }
 
-// The Alderman: a merchant, or a citizen of the town [0x6DE52E].
-std::string alderman_name(const SaveGame& save, const NameLists& names, const std::vector<std::string>& town_names) {
-	const int chief = alderman(save);
-	if (chief < save.merchant_count && chief < int(save.merchants.size())) {
-		return merchant_name(save, names, chief);
-	}
-	const int town = save.globals.u8(0x6DE52E);
-	return town < int(save.towns.size()) ? tr("un ciudadano de ", "a citizen of ") + town_name(save, town_names, town)
-										 : tr("un ciudadano", "a citizen");
-}
+// The event videos' window (*0x6CC7E8, the class 0x66E7F0 of 0x480 bytes) as the game shows it with the videos off
+// (the roadmap's section 1, part 3, batch 2): 0x469AF0 turns the other codes into news lines (compose_event_news) and
+// opens the window for the end (0x0F, 0x10) and a mission won or lost (0x19, 0x1A). 0x1AD × 0x1B0, centred (0x469380:
+// in the town view here, under the top bar). It opens at once unless it can't (0x469380: [+0x3EA]): a modal window
+// open (*0x6CC3BC, 0x462310: this one, the viewer's menus and messages here) or a sea battle on the screen (the battles'
+// [+0x3FC] not 0xFF or [+0x3FD] not 0: 0x6E59CC, 0x6E59CD); then it waits in its queue ([+0x3C4..+0x3D8]) and the game
+// screen tries again each frame (0x423D2B → 0x469700). Opened, in a game of one player, it queues 0xC8 {−1, −1, 0, −1}
+// and 0xCA: the time stops ([0x6DFC04] = 0, the real-time loop's [+0x914]); closed (0x469510), 0xC8 {−1, −1, −1, −1}:
+// the time goes on ([0x6DFC04] = 1). Its drawing (0x4674E0; traced with re/emu/sesion56/evtrace.sh): the picture
+// Schluss<code> of animation.ini [Video] (400 × 300) at ((w − 400 + 3) / 2 − 1, 17), a black line of 3 round it
+// (0x4BB430), the parchment PergamentID (TEX31061, 406 × 105) at (12, 316), the title and the text (compose_event_window)
+// and the frame (draw_video_frame). Its controls on the game screen: the close button [+0x28C] (Button5, 32 × 18) 15
+// from its right and bottom ends (0x4694C9..0x4694F4) and, for these codes, «continue playing» [+0xBC] and «quit»
+// [+0x1A4] (Button4, 128 × 18) 40 over its bottom, 5 each side of its middle (0x46A93F..0x46AA22). The Vita's keys in
+// them (X, Square; Circle before the close button), each grown away from the middle when its label needs it.
+constexpr int kEventWindowW = 0x1AD;  // [+0x2C]
+constexpr int kEventWindowH = 0x1B0;  // [+0x30]
+constexpr int kEventPictureTop = 0x11;  // [+0x3DC] (0x4693F2)
+constexpr int kEventPictureW = 400;
+constexpr int kEventPictureH = 300;  // Where the title's place starts ([esp+0x34]).
+constexpr int kEventFrameW = kEventWindowW + 3;  // The frame's right and bottom pieces reach 3 past the window.
+constexpr int kEventFrameH = kEventWindowH + 3;
 
-// The end: the window when the player is elected Alderman (the game also
-// plays the video `eldermann` here: not yet in p3vita).
-struct EndWindow {
-	bool open = false;
-	std::string text;
+struct EventVideoWindow {
+	std::deque<p3::data::SaveGame::EventWindow> queue;  // [+0x3C4..+0x3D8]: the calls while it couldn't open.
+	std::optional<p3::data::SaveGame::EventWindow> shown;  // [+0x3C0] the code, [+0x3DE] a, [+0x3E0] b.
+	bool quit = false;  // [+0x3EB]: «quit» pressed.
+	static bool in_window(uint32_t code) { return code == 0x0F || code == 0x10 || code == 0x19 || code == 0x1A; }
 };
 
-void draw_end_window(SDL_Renderer* renderer, TextRenderer& title, TextRenderer& text, const EndWindow& end,
-	const HanseContext& c) {
-	const int width = 620;
-	const std::vector<std::string> lines = wrap_text(text, end.text, width - 40);
-	const int height = 40 + title.line_height() + 16 + int(lines.size()) * text.line_height() + 24 +
-		text.line_height() + 8;
-	const SDL_Rect box = {(kScreenWidth - width) / 2, (kScreenHeight - height) / 2, width, height};
-	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-	SDL_SetRenderDrawColor(renderer, 30, 22, 14, 240);
-	SDL_RenderFillRect(renderer, &box);
-	SDL_SetRenderDrawColor(renderer, 190, 150, 90, 255);
-	SDL_RenderDrawRect(renderer, &box);
-	const std::string heading = c.text(GameText::AldermanOffice, tr("Gobernador de la Hansa", "Alderman's office"));
-	int y = box.y + 20;
-	title.draw(heading, box.x + (width - title.measure(heading)) / 2, y, kTextColor);
-	y += title.line_height() + 16;
-	for (const std::string& line : lines) {
-		text.draw(line, box.x + (width - text.measure(line)) / 2, y, kTextColor);
-		y += text.line_height();
+// The game screen's flags the window's buttons and close set (*0x6CBB40: [+0x2637] back to the main menu, [+0x2639]
+// the end screen alone, [+0x263A] there is a winner (a under the world's merchants, or the code 0x0F or 0x19), [+0x2638]
+// a's low byte): the game screen then shows the end screen (0x42CE50, which clears [+0x2639]) and, with [+0x2637], goes
+// back to the main menu (−3: 0x4238D1..0x42392F, 0x423CF9..0x423D1F).
+struct EndScreenRequest {
+	bool to_menu = false;
+	bool has_winner = false;
+	uint8_t winner = 0;
+};
+
+struct EventWindowFrame {
+	SDL_Rect on_screen{};
+	EventWindowFrame() {
+		const int view_h = kScreenHeight - kBarHeight;
+		on_screen = {(g_town_right - kEventFrameW) / 2, kBarHeight + (view_h - kEventFrameH) / 2, kEventFrameW, kEventFrameH};
 	}
-	const std::string hint = tr(BTN_CROSS " continuar", BTN_CROSS " continue");
-	text.draw(hint, box.x + (width - text.measure(hint)) / 2, box.y + height - 8 - text.line_height(), kDimColor);
+	// In the window's coordinates.
+	static SDL_Rect close() { return {kEventWindowW - 32 - 15, kEventWindowH - 18 - 15, 32, 18}; }
+	// «continue playing» (left of the middle) and «quit», each as wide as its key and label need, grown away from the
+	// middle.
+	static SDL_Rect button(bool quit) {
+		const TextRenderer* text = g_game_art ? g_game_art->page_text() : nullptr;
+		const std::string label = quit ? BTN_SQUARE " " + exe_text(0x6A3400, "abandonar", "quit")
+									   : BTN_CROSS " " + exe_text(0x6A3404, "seguir jugando", "continue playing");
+		const int w = std::max(128, text ? text->measure(label) + 14 : 128);
+		return {quit ? kEventWindowW / 2 + 5 : kEventWindowW / 2 - 5 - w, kEventWindowH - 0x28, w, 18};
+	}
+	SDL_Point window(int x, int y) const { return {x - on_screen.x, y - on_screen.y}; }
+};
+
+void draw_event_video_window(SDL_Renderer* renderer, TextRenderer& fallback, const p3::data::SaveGame& save,
+	const EventVideoWindow& ew) {
+	if (!g_game_art || !g_texts || !ew.shown) {
+		return;
+	}
+	GameWindowArt& art = *g_game_art;
+	const EventWindowFrame f;
+	art.begin_sized(f.on_screen, kEventFrameW, kEventFrameH);
+	const uint32_t code = ew.shown->code;
+	const uint32_t schluss = art.video_picture(code);
+	const int px = (kEventWindowW - kEventPictureW + 3) / 2 - 1;
+	if (schluss > 0) {
+		art.draw_tex(schluss, 0, px, kEventPictureTop);
+	}
+	// Its black line (as 0x4BB430 gets them: the across ones the window's width less 14 long, under the frame's right).
+	SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+	const int across = kEventWindowW - 14;
+	for (const SDL_Rect& r : {SDL_Rect{px - 3, kEventPictureTop - 3, across, 3},
+			 SDL_Rect{px - 3, kEventPictureTop - 3, 3, kEventPictureH},
+			 SDL_Rect{px - 3, kEventPictureTop + kEventPictureH - 3, across, 3},
+			 SDL_Rect{px + kEventPictureW, kEventPictureTop - 3, 3, kEventPictureH}}) {
+		SDL_RenderFillRect(renderer, &r);
+	}
+	art.draw_tex(31061, 0, 12, 316);
+	const p3::data::EventWindowText t = p3::data::compose_event_window(save, *g_texts, code, ew.shown->a);
+	PlaceView::Page page;
+	const int title_y = kEventPictureH + t.title_y;
+	const int box_w = kEventWindowW - 40;
+	// The title in the font 4. One that needs two lines there (the English «Competitor has achieved the game's
+	// objective») would push the text under the buttons, as the game's code lays it out: on one line in the font 2 (the
+	// next heads' font, Tiepolo black 16 × 17) instead, centred (improvised: no photo of the game's window).
+	int title_h = game_box(nullptr, t.title, 20, title_y, box_w);
+	TextRenderer* small_title = nullptr;
+	std::string plain;
+	if (title_h > 23 && art.info_text()) {
+		plain = t.title;
+		const size_t at = plain.find("\\f4_");
+		if (at != std::string::npos) {
+			plain.erase(0, at + 4);
+		}
+		plain = clean_game_text(plain);
+		if (art.info_text()->measure(plain) <= box_w) {
+			small_title = art.info_text();
+			title_h = 17;
+		}
+	}
+	if (!small_title) {
+		game_box(&page, t.title, 20, title_y, box_w);
+	}
+	if (!t.text.empty()) {
+		game_box(&page, t.text, 20, title_y + title_h + t.gap, box_w);
+	}
+	TextRenderer& page_text = art.page_text() ? *art.page_text() : fallback;
+	draw_page_items(renderer, page_text, art, page, {0, 0, kEventFrameW, kEventFrameH}, nullptr);
+	if (small_title) {
+		small_title->draw(plain, 20 + (box_w - small_title->measure(plain)) / 2, title_y, kButtonInk);
+	}
+	art.draw_video_frame(kEventWindowW, kEventWindowH);
+	// Its controls.
+	const SDL_Rect c = EventWindowFrame::close();
+	page_text.draw(BTN_CIRCLE, c.x - page_text.measure(BTN_CIRCLE) - 2, c.y + (c.h - page_text.line_height()) / 2,
+		kButtonInk);
+	art.draw_close(c, false);
+	if (EventVideoWindow::in_window(code)) {
+		for (const bool quit : {false, true}) {
+			const SDL_Rect b = EventWindowFrame::button(quit);
+			const std::string label = quit ? BTN_SQUARE " " + exe_text(0x6A3400, "abandonar", "quit")
+										   : BTN_CROSS " " + exe_text(0x6A3404, "seguir jugando", "continue playing");
+			draw_pill_button(art, page_text, b, label, true, 0);
+		}
+	}
+	art.end();
 }
 
 // The game's messages to the player (Sailing::take_player_messages: what the engine tells him of a battle the computer
@@ -22150,8 +22247,6 @@ int main(int argc, char** argv) {
 		}
 	}
 	// To tell the player the result of each election of the Alderman.
-	int last_alderman = alderman(save);
-	uint32_t last_election = alderman_election_tick(save);
 	std::vector<int> regions = load_town_regions(*archive);
 	NameLists names = load_name_lists(*archive);
 	// The game's interface texts, from the executable of the language (--exe,
@@ -22167,7 +22262,9 @@ int main(int argc, char** argv) {
 	HanseContext hanse_context{town_names, names, regions, game_texts.get()};
 	g_hanse = &hanse_context;  // (The town hall's page 7 tells the tasks with it.)
 	g_texts = game_texts.get();
-	EndWindow end_window;  // When the player is elected Alderman.
+	EventVideoWindow event_window;  // The event videos' window: the end's and the missions' (videos off).
+	std::optional<EndScreenRequest> end_screen;  // What its buttons and close ask of the game screen.
+	bool touch_on_event_window = false;  // The touch began with that window open: it is the window's.
 	MessageWindow messages;  // The game's messages to the player (a battle...).
 	// The game's message window over the screen (game_message_layout): the ship menu's convoy question and note;
 	// `ship` the ship whose «Yes» it asks (−1: a note).
@@ -22212,6 +22309,9 @@ int main(int argc, char** argv) {
 		sailing->set_battle_window(true);  // The viewer is the game's battle window (battle_window_box).
 		sailing->set_real_time_battles(true);  // In time mode 2 the viewer's clock drives the battles (0x612DB0).
 		sailing->fn_611e50(uint8_t(save.player));  // After a load (0x43C5C7): the battle the player directs on the screen.
+	}
+	if (has_save) {
+		time_goes_on(save, true);  // (The real-time loop's 0xC8 after a load.)
 	}
 	size_t fleet_index = 0;  // Barco del jugador al que se dan las órdenes en el mapa del mar.
 	int game_speed = kNormalSpeed;
@@ -22520,13 +22620,13 @@ int main(int argc, char** argv) {
 			battle_view->clear();  // Another game's battle; the next frame takes the new one's.
 		}
 		battle_shown = -1;
-		last_alderman = alderman(save);
-		last_election = alderman_election_tick(save);
 		market = MarketUi();
 		place = PlaceUi();
 		tavern_town = -1;
 		messages = MessageWindow();
-		end_window = EndWindow();
+		event_window = EventVideoWindow();
+		end_screen.reset();
+		time_goes_on(save, true);  // (The real-time loop's 0xC8 after a load or a start, 0x546DEC.)
 		fleet_index = 0;
 		sea_route.clear();
 		live = LiveTown();
@@ -26302,6 +26402,27 @@ int main(int argc, char** argv) {
 		// The game's message's answer: «Yes» does what it asks (the convoy question: as 0x4950D0, 0x16 for the ship that
 		// guides its convoy, else 0x17, run at once; the route files' questions: route_file_answer); anything else
 		// shuts it.
+		// The event videos' window's buttons (0x46ADC7..0x46AE72: 0 «continue playing», 1 «quit») and its close (2:
+		// 0x469510, 0x4695DB..0x4696CB): the game screen's flags for the end screen (EndScreenRequest); the close shuts
+		// the window and lets the time go on.
+		auto event_window_press = [&](int which) {
+			if (!event_window.shown) {
+				return;
+			}
+			const SaveGame::EventWindow w = *event_window.shown;
+			const bool winner =
+				w.a < save.globals.u16(p3::data::global::kWorldMerchantCount) || w.code == 0x0F || w.code == 0x19;
+			if (which == 2) {
+				event_window.shown.reset();
+				event_window_shown(save, w.code, false);
+				if (EventVideoWindow::in_window(w.code)) {
+					end_screen = EndScreenRequest{event_window.quit, winner, uint8_t(w.a)};
+				}
+			} else if (EventVideoWindow::in_window(w.code)) {
+				end_screen = EndScreenRequest{which == 1, winner, uint8_t(w.a)};
+				event_window.quit = event_window.quit || which == 1;
+			}
+		};
 		auto screen_message_answer = [&](bool yes) {
 			const int ship = screen_message ? screen_message->ship : -1;
 			const bool route = screen_message && screen_message->route_question != 0;
@@ -26673,7 +26794,15 @@ int main(int argc, char** argv) {
 			const Uint32 now = app_ticks();
 			const Uint32 elapsed = now - clock;
 			clock = now - elapsed % tick_ms;
-			const int ticks = std::min(int(elapsed / tick_ms), max_ticks) + (script ? script->extra_ticks() : 0);
+			// While the time doesn't go on ([0x6DFC04] 0: the end of the game, the event videos' window open) the
+			// real-time loop gives the world no tick (0x546642 → 0x546868), though it still runs the battles' clock and
+			// the queue.
+			const bool time_on = time_goes_on(save);
+			if (!time_on) {
+				clock = now;
+			}
+			const int ticks =
+				time_on ? std::min(int(elapsed / tick_ms), max_ticks) + (script ? script->extra_ticks() : 0) : 0;
 			// What a step of the world leaves for the viewer: the battles' messages and the sea map's icons.
 			auto after_step = [&]() {
 				for (const std::string& message : sailing->take_player_messages()) {
@@ -26750,10 +26879,15 @@ int main(int argc, char** argv) {
 			}
 			// The event videos' windows the world opened (0x469AF0; SaveGame::event_windows): the viewer has no videos
 			// yet (roadmap section 5), so as the game with its videos off (0x46A1FA → 0x42B4C0) a news line with the
-			// game's text (compose_event_news, letters.hpp). The codes the game always shows in its window (0x0F, 0x10,
-			// 0x19, 0x1A: the end) and the Alderman's video (0x25): the roadmap's section 1, part 3, batches 2 and 3.
+			// game's text (compose_event_news, letters.hpp); the codes the game always shows in its window (0x0F, 0x10,
+			// 0x19, 0x1A: the end, a mission won or lost) and the Alderman's video (0x25) to the window's queue
+			// (0x46A2BF; EventVideoWindow).
 			for (const SaveGame::EventWindow& w : take_event_windows(save)) {
-				if (!g_texts || w.code == 0x25) {
+				if (EventVideoWindow::in_window(w.code) || w.code == 0x25) {
+					event_window.queue.push_back(w);
+					continue;
+				}
+				if (!g_texts) {
 					continue;
 				}
 				const std::optional<std::string> news = compose_event_news(save, *g_texts, w.code, w.a, w.b, w.first);
@@ -26767,41 +26901,39 @@ int main(int argc, char** argv) {
 			for (const std::string& text : take_player_messages(save)) {
 				screen_message = ScreenMessage{game_message_layout(text, {}, false, 27, 0.5f, kScreenWidth, kScreenHeight)};
 			}
-			// The election of the Alderman (event 0x20): its result. The game also
-			// shows a window and, for the player, the video `eldermann` (pending).
-			const uint32_t election = alderman_election_tick(save);
-			if (alderman(save) != last_alderman || (election != last_election && last_election != 0 &&
-				(election & ~0xFFu) != (last_election & ~0xFFu))) {
-				const bool same = alderman(save) == last_alderman;
-				last_alderman = alderman(save);
-				if (last_alderman == save.player) {
-					notify(same ? tr("Sigues siendo Gobernador de la Hansa.", "You are still the Alderman of the Hanseatic League.")
-								: tr("¡Has sido elegido Gobernador de la Hansa!", "You have been elected Alderman of the Hanseatic League!"));
-					if (!same) {
-						// The end window, with the game's text (0x5299F0 gives title and
-						// rank too; here only the name) and the player's votes.
-						int votes = 0;
-						for (const ElectionCandidate& c : election_candidates(save, election_event(save))) {
-							if (c.merchant && c.index == save.player) {
-								votes = c.votes;
-							}
-						}
-						const std::string home = town_name(save, town_names, save.merchants[size_t(save.player)].hometown());
-						end_window.text = game_texts
-							? game_texts->format(GameText::Elected, {"", "", merchant_name(save, names, save.player), "",
-								  home, std::to_string(votes)})
-							: g_spanish ? "¡Has sido elegido Gobernador de la Hansa por " + std::to_string(votes) + " votos!"
-										: "You have been elected Alderman of the Hanseatic League by " + std::to_string(votes) +
-									" votes!";
-						end_window.open = true;
+			// The event videos' window: the next one waiting opens when it can (each frame, 0x423D2B → 0x469700 →
+			// 0x469380): no modal window over the screen (the game's messages) and no sea battle on it.
+			// The Alderman's (0x25) opens no window: without its video (a Bink: the sound's, roadmap section 5) the game
+			// closes the window at once and writes the news line «You are Alderman» (0x46A7DC..0x46A863).
+			while (!event_window.shown && !event_window.queue.empty() && !screen_message && !messages.open &&
+				save.battles.get<uint8_t>(0, 0x3FC) == 0xFF && save.battles.get<uint8_t>(0, 0x3FD) == 0) {
+				const SaveGame::EventWindow w = event_window.queue.front();
+				event_window.queue.pop_front();
+				if (w.code == 0x25) {
+					alderman_video_skipped(save);
+					const std::optional<std::string> news =
+						g_texts ? compose_event_news(save, *g_texts, w.code, w.a, w.b, w.first) : std::nullopt;
+					const std::string shown = news ? one_line(clean_game_text(*news)) : std::string();
+					if (!shown.empty()) {
+						notify(shown);
 					}
-				} else {
-					notify((same ? tr("Elección de Gobernador: sigue ", "Election of Alderman: still ")
-								 : tr("Nuevo Gobernador de la Hansa: ", "New Alderman of the Hanseatic League: ")) +
-						alderman_name(save, names, town_names) + ".");
+					continue;
+				}
+				event_window.shown = w;
+				event_window.quit = false;
+				event_window_shown(save, w.code, true);
+			}
+			// The game screen after them (0x423CF9): the end screen (0x42CE50: the roadmap's section 1, part 4, not yet in
+			// the viewer), then after «quit» back to the main menu (−3), the game left behind.
+			if (end_screen) {
+				const EndScreenRequest r = *end_screen;
+				end_screen.reset();
+				if (r.to_menu) {
+					event_window = EventVideoWindow();
+					start_open = true;
+					start_lit = int(p3::app::StartEntry::Single);
 				}
 			}
-			last_election = election;
 		}
 		// While the letter window is open the game queues 0x71 {player, 0} once a tick (0x47CD83: when the
 		// tick's low byte isn't the one it last saw): the player's old letters removed (0x4D6780).
@@ -27143,7 +27275,7 @@ int main(int argc, char** argv) {
 		const bool tutorial_on = tutorial_now && has_save && save.player >= 0 && g_game_art && small_text &&
 			(selection.mode == Mode::Saved || selection.mode == Mode::Sea) && !trading && !in_place && !in_mail &&
 			!in_menu && !stats_open && !ship_list.open && !convoy_window.open && !screen_message && !battle_popup() &&
-			!messages.open && !end_window.open;
+			!messages.open && !event_window.shown;
 		const bool tutorial_before_on = tutorial.window > 0;
 		const bool tutorial_next_on = tutorial_now &&
 			(tutorial.window < int(tutorial.chapters[size_t(tutorial.chapter)].windows.size()) - 1 ||
@@ -27581,6 +27713,19 @@ int main(int argc, char** argv) {
 					menu_button(event.cbutton.button);
 					break;
 				}
+				if (event_window.shown && event.cbutton.button != SDL_CONTROLLER_BUTTON_START) {
+					// The event videos' window, modal: X «continue playing», Square «quit», Circle its close button; the
+					// other keys nothing (Start still opens the options).
+					const bool end = EventVideoWindow::in_window(event_window.shown->code);
+					if (event.cbutton.button == SDL_CONTROLLER_BUTTON_A && end) {
+						event_window_press(0);
+					} else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_X && end) {
+						event_window_press(1);
+					} else if (event.cbutton.button == SDL_CONTROLLER_BUTTON_B) {
+						event_window_press(2);
+					}
+					break;
+				}
 				if (battle_button(event.cbutton.button)) {
 					break;  // The battles' window, over the others.
 				}
@@ -27650,13 +27795,6 @@ int main(int argc, char** argv) {
 						break;
 					}
 					break;
-				}
-				if (end_window.open) {
-					// The end window takes X and Circle.
-					if (event.cbutton.button == SDL_CONTROLLER_BUTTON_A || event.cbutton.button == SDL_CONTROLLER_BUTTON_B) {
-						end_window.open = false;
-						break;
-					}
 				}
 				if (messages.open) {
 					// So does the window of the game's messages: the next one, or closed.
@@ -27898,6 +28036,19 @@ int main(int argc, char** argv) {
 						: SDL_CONTROLLER_BUTTON_INVALID);
 					break;
 				}
+				if (event_window.shown) {
+					// The event videos' window: Enter as X, D as Square, Escape as Circle.
+					const SDL_Keycode key = event.key.keysym.sym;
+					const bool end = EventVideoWindow::in_window(event_window.shown->code);
+					if ((key == SDLK_RETURN || key == SDLK_c) && end) {
+						event_window_press(0);
+					} else if (key == SDLK_d && end) {
+						event_window_press(1);
+					} else if (key == SDLK_ESCAPE) {
+						event_window_press(2);
+					}
+					break;
+				}
 				{
 					// The battles' window: Enter as X, Escape as Circle.
 					const SDL_Keycode key = event.key.keysym.sym;
@@ -27906,10 +28057,6 @@ int main(int argc, char** argv) {
 							: SDL_CONTROLLER_BUTTON_INVALID)) {
 						break;
 					}
-				}
-				if (end_window.open && (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_ESCAPE)) {
-					end_window.open = false;
-					break;
 				}
 				if (messages.open && (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_ESCAPE)) {
 					messages.next();
@@ -28054,6 +28201,15 @@ int main(int argc, char** argv) {
 				stop_repeats = 0;
 				side.route_drag = -1;
 				side.stop_drag = -1;
+				touch_on_event_window = false;
+				if (event_window.shown && !in_menu) {
+					// The event videos' window is modal: nothing under it moves, the touch is its.
+					touch_on_event_window = true;
+					touch_on_side = false;
+					touch_on_panel = true;
+					touch_building = false;
+					break;
+				}
 				if (battle_popup() || messages.open) {
 					// Under the battles' window (or the game's messages) nothing moves: the touch is the window's.
 					touch_on_side = false;
@@ -28153,7 +28309,7 @@ int main(int argc, char** argv) {
 					battle_hold = false;
 					break;
 				}
-				touch_on_side = panel_shown && !in_menu && (!in_mail || mail_in_panel) && !messages.open && !end_window.open &&
+				touch_on_side = panel_shown && !in_menu && (!in_mail || mail_in_panel) && !messages.open && !event_window.shown &&
 					inside(panel_layout.panel, touch_start.x, touch_start.y);
 				touch_on_panel = touch_on_side ||
 					(trading && inside(TradeWindowLayout().panel, touch_start.x, touch_start.y)) ||
@@ -28352,6 +28508,26 @@ int main(int argc, char** argv) {
 				break;
 			case SDL_FINGERUP:
 				finger_down = false;
+				if (touch_on_event_window) {
+					// The event videos' window: its buttons (a little larger for the finger; the close button with its
+					// key before it); a touch elsewhere does nothing, as the game's modal window.
+					touch_on_event_window = false;
+					touch_on_panel = false;
+					if (touch_moved < kTapDistance && event_window.shown) {
+						const SDL_Point p = EventWindowFrame().window(touch_start.x, touch_start.y);
+						auto near = [&](const SDL_Rect& r) { return inside({r.x - 4, r.y - 5, r.w + 8, r.h + 10}, p.x, p.y); };
+						const bool end = EventVideoWindow::in_window(event_window.shown->code);
+						const SDL_Rect c = EventWindowFrame::close();
+						if (near({c.x - 22, c.y, c.w + 22, c.h})) {
+							event_window_press(2);
+						} else if (end && near(EventWindowFrame::button(false))) {
+							event_window_press(0);
+						} else if (end && near(EventWindowFrame::button(true))) {
+							event_window_press(1);
+						}
+					}
+					break;
+				}
 				if (tutorial.touch) {
 					tutorial.touch = false;
 					touch_on_panel = false;
@@ -28661,7 +28837,7 @@ int main(int argc, char** argv) {
 					battle_long = false;
 					break;
 				}
-				if (touch_moved < kTapDistance && !in_menu && !messages.open && !end_window.open && has_save &&
+				if (touch_moved < kTapDistance && !in_menu && !messages.open && !event_window.shown && has_save &&
 					save.player >= 0 && (selection.mode == Mode::Saved || selection.mode == Mode::Sea) &&
 					inside(kHourglassButton, touch_start.x, touch_start.y)) {
 					// The top bar's hourglass: the chronicle (the messages' public news).
@@ -28674,7 +28850,7 @@ int main(int argc, char** argv) {
 					mail_show_chronicle();
 					break;
 				}
-				if (touch_moved < kTapDistance && !in_menu && !messages.open && !end_window.open && has_save &&
+				if (touch_moved < kTapDistance && !in_menu && !messages.open && !event_window.shown && has_save &&
 					save.player >= 0 && (selection.mode == Mode::Saved || selection.mode == Mode::Sea) && panel_shown &&
 					!trading && !in_place && inside(g_money_button, touch_start.x, touch_start.y)) {
 					// The top bar's money: the statistics, as the game's on the company overview with its balance.
@@ -28700,7 +28876,7 @@ int main(int argc, char** argv) {
 					}
 					break;
 				}
-				if (touch_moved < kTapDistance && !in_menu && !messages.open && !end_window.open && has_save &&
+				if (touch_moved < kTapDistance && !in_menu && !messages.open && !event_window.shown && has_save &&
 					save.player >= 0 && selection.mode == Mode::Saved && !trading && !in_place &&
 					(inside(g_people_button, touch_start.x, touch_start.y) ||
 						inside(g_house_button, touch_start.x, touch_start.y))) {
@@ -29057,13 +29233,13 @@ int main(int argc, char** argv) {
 					if (town >= 0) {
 						selection.saved_index = size_t(town);
 					}
-					const bool on_map = !touch_on_panel && !in_menu && !in_mail && !messages.open && !end_window.open &&
+					const bool on_map = !touch_on_panel && !in_menu && !in_mail && !messages.open && !event_window.shown &&
 						!stats_open && touch_start.x < town_width && touch_start.y >= kBarHeight && save.player >= 0;
 					// Tapping a ship the simulation keeps near the chosen one (its [+0x50] or [+0x52]; the game's right
 					// button, 0x44FB40): it becomes its target (0x0E; ship_pair_window.hpp), if the engine agrees.
 					bool targeted = false;
 					if (sea_route.empty() && sailing && fleet_ship() >= 0 && !touch_on_panel && !in_menu && !in_mail &&
-						!messages.open && !end_window.open && !stats_open && touch_start.x < town_width) {
+						!messages.open && !event_window.shown && !stats_open && touch_start.x < town_width) {
 						const int chosen = fleet_ship();
 						for (const SeaTarget& t : sea_targets(save, chosen)) {
 							if (SeaMapView::on_ship(save.ships[size_t(t.drawn)], camera_x + touch_start.x, camera_y + touch_start.y)) {
@@ -29299,7 +29475,7 @@ int main(int argc, char** argv) {
 						}
 					}
 				} else if (!touch_on_panel && touch_moved < kTapDistance && selection.mode == Mode::Saved && has_save &&
-					save.player >= 0 && small_text && !in_menu && !in_mail && !messages.open && !end_window.open &&
+					save.player >= 0 && small_text && !in_menu && !in_mail && !messages.open && !event_window.shown &&
 					!on_town_event(touch_start.x, touch_start.y)) {
 					// A tap in the town: a building to go into, as in the game, or one
 					// of the player's own (demolish it or auction it); not on an event
@@ -29776,7 +29952,7 @@ int main(int argc, char** argv) {
 		}
 		if (text) {
 			std::vector<std::string> right_texts;
-			if (battle_popup() || messages.open || end_window.open ||
+			if (battle_popup() || messages.open || event_window.shown ||
 				((ship_list.open || convoy_window.open || screen_message) && !in_menu)) {
 				// A window over the screen (a battle's, a message, the end, the ship list, the convoy window, the game's
 				// message): its buttons say what the keys do now, so the bar's actions, which the keys don't do while it
@@ -30137,8 +30313,8 @@ int main(int argc, char** argv) {
 		if (messages.open && small_text) {
 			draw_screen_message(renderer, *small_text, battle_message(messages.raw, {}, true, 38, kBattleMessageRatio));
 		}
-		if (end_window.open && text && small_text) {
-			draw_end_window(renderer, *text, *small_text, end_window, hanse_context);
+		if (event_window.shown && small_text) {
+			draw_event_video_window(renderer, *small_text, save, event_window);
 		}
 		if (screen_message && small_text) {
 			draw_screen_message(renderer, *small_text, screen_message->m);

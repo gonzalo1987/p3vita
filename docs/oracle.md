@@ -2980,6 +2980,22 @@ the same code 0xD0 further; texts cache 52).
 - Also equal after it: `world.sh 7` (0 in the 12 saves), the part 2's window scenarios, `wedding_feast_branches`, the
   mission scenarios; ctest; the VPK.
 
+## The game's end, part 3, batch 2: the end's and the missions' window (2026-11-28)
+
+The viewer's event videos' window for the codes it shows with the videos off (0x0F, 0x10, 0x19, 0x1A): its texts
+(`compose_event_window`, `goal_line`: 0x4674E0's jump table 0x4692E4 and 0x49A0F0; 32 new texts paired with the Spanish
+exe by `re/emu/sesion53/fn_texts.py 4674e0 4692e1 49a0f0 49a27c`, texts cache 53; 0x49A0F0's line for a time limit 15 or
+past 18 is the string 0x6D1C84, a wide string's first byte: «d», «e» in Spanish), its layout from the emulator's trace
+(`re/emu/sesion56/evtrace.sh`), its queue, buttons and close (0x469380, 0x469700, 0x469510, 0x46ADC7..0x46AE72, the game
+screen's 0x423CF9). Opened and closed in a game of one player it queues 0xC8 and 0xCA (`event_window_shown`, mail.hpp)
+and sets [0x6DFC04], the real-time loop's [+0x914] the oracle never runs (it isn't in the save: the viewer sets it at a
+game's start, as the game's 0xC8 after a load). Nothing of the world's ticks changed: `world.sh 7` 0 in the 12 saves;
+`scripts/event-news-check.sh` and `letters-check.sh` equal in both languages; ctest; the VPK; the viewer's shots with
+the debug state `end-windows` (both languages; the time stopped while it is open and going on after; the touches).
+Batches 3 and 4 after it: the Alderman's 0x25 through the window's queue as the game without its Bink
+(`alderman_video_skipped`: the window closed at once, 0xC8 {−1, −1, 0, −1}, the news line), and the viewer's own end
+window and election notices removed; ctest, the VPK, the shots (`end-windows` starts with the 0x25).
+
 ## The game's static initializers (2026-11-03)
 
 At start the CRT runs about 550 initializers (`_initterm`, 0x63E292, on the tables 0x692890..0x6928A4 and 0x692000..0x69288C); the oracle runs none of them but the 4 CString allocators (0x64F005...). Checked by running them all in the emulator before the load (scratchpad `init_oracle.py`, with a few more Windows functions; 16 of them, the interface's, stop half done) and comparing the whole world with p3vita (`world_init.sh`). The simulation reads only two values they set differently:

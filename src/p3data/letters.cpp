@@ -2510,6 +2510,68 @@ std::optional<std::string> compose_event_news(const SaveGame& save, const GameTe
 	}
 }
 
+std::string goal_line(const SaveGame& save, const GameTexts& t) {
+	const uint32_t goal = save.settings.u8(0xF);
+	const uint32_t limit = save.settings.u8(0x8);
+	// 0x49A244: past the table, or its entry 15, the line is that string alone.
+	if (limit > 0x12 || limit == 0xF) {
+		return t.raw_at(0x6D1C84);
+	}
+	std::string line = GameTexts::sprintf_raw(t.raw_at(0x6BAA0C), {t.raw_at(goal == 6 ? 0x6B2D3C : 0x69AA10 + 4 * goal)});
+	if (goal == 6 || goal == 7) {
+		line += t.raw_at(0x69AA30);
+		line += t.raw_at(0x6BAA10);
+	}
+	return line + t.raw_at(limit < 0xF ? 0x69ABEC + 4 * limit : 0x6B2D1C + 4 * (limit - 0x10));
+}
+
+EventWindowText compose_event_window(const SaveGame& save, const GameTexts& t, uint32_t code, uint16_t a) {
+	const GameMemory<0x10> none;
+	const Composer c{save, t, none, 0, {}, {}};
+	EventWindowText w;
+	w.title_y = 30;
+	switch (code) {
+	case 0x0F:  // 0x468350
+		w.title = t.raw_at(0x6A3844);
+		break;
+	case 0x10: {  // 0x46838F: the winner's (the merchant he keeps, 0x5303C0) or nobody's.
+		w.title_y = 20;
+		if (a >= save.globals.u16(global::kWorldMerchantCount)) {
+			w.title = t.raw_at(0x6A384C);
+			w.text = GameTexts::sprintf_raw(t.raw_at(0x6A33D8), {goal_line(save, t)});
+			break;
+		}
+		const MerchantMemory* m = c.merchant(a);
+		w.title = t.raw_at(0x6A3848);
+		if (!m) {
+			break;
+		}
+		// «The» by his sex ([+0x1A] & 1), his title's adjective (0x4F9430), his rank in his home town ([+0x39C + home])
+		// by his sex, the names he keeps ([+0xE8] and [+0xE4], as the code 6's line reads them), his home town, the goal.
+		const uint32_t sex = m->u8(0x1A) & 1u;
+		const uint32_t home = m->u8(0x19);
+		w.text = GameTexts::sprintf_raw(t.raw_at(0x6A33D4),
+			{c.table(0x6C0EF8, sex), c.table(0x69EE48, tick::merchants_detail::fn_4f9430(save, int(a))),
+				c.table(0x6A0608, m->u8(0x39C + home) + 8 * sex), c.first(m->u8(0x1C)), c.merchant_family(m), c.town(home),
+				goal_line(save, t)});
+		break;
+	}
+	case 0x19:  // 0x46891F
+		w.title = t.raw_at(0x6A3894);
+		w.text = t.raw_at(0x6A3410);
+		w.gap = 10;
+		break;
+	case 0x1A:  // 0x468990
+		w.title = t.raw_at(0x6A3898);
+		w.text = t.raw_at(0x6A3414);
+		w.gap = 10;
+		break;
+	default:
+		break;
+	}
+	return w;
+}
+
 std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts& t, const SaveGame::TickerLine& line) {
 	if (line.text != 0) {
 		return GameTexts::sprintf_raw(t.raw_at(line.text), {table_town(save, line.e)});

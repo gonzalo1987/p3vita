@@ -787,6 +787,34 @@ bool event_news(SaveGame& save) {
 	return true;
 }
 
+// The event videos' window's codes shown even with the videos off (the roadmap's section 1, part 3, batch 2), one
+// after another in its queue: first the player elected Alderman (0x25: without its video, a news line), then the end
+// achieved by the first other merchant (0x10), by nobody (0x10 with the world's merchants' count), by the player
+// (0x0F), then a mission won (0x19) and lost (0x1A).
+bool end_windows(SaveGame& save) {
+	const uint32_t merchants = save.globals.u16(global::kWorldMerchantCount);
+	if (save.player < 0 || uint32_t(save.player) >= merchants) {
+		return false;
+	}
+	uint16_t rival = 0xFFFF;
+	for (uint32_t m = 0; m < merchants && m < save.merchants.size(); ++m) {
+		if (m != uint32_t(save.player)) {
+			rival = uint16_t(m);
+			break;
+		}
+	}
+	if (rival == 0xFFFF) {
+		return false;
+	}
+	open_event_window(save, 0x25, uint16_t(save.player), 0, std::string(), std::string());
+	open_event_window(save, 0x10, rival, save.settings.u8(0xF), std::string(), std::string());
+	open_event_window(save, 0x10, uint16_t(merchants), save.settings.u8(0xF), std::string(), std::string());
+	open_event_window(save, 0x0F, uint16_t(save.player), 0, std::string(), std::string());
+	open_event_window(save, 0x19, uint16_t(save.player), 0, std::string(), std::string());
+	open_event_window(save, 0x1A, uint16_t(save.player), 0, std::string(), std::string());
+	return true;
+}
+
 bool mission_windows(SaveGame& save) {
 	const MissionProgram history = mission_file(save, 1305);
 	uint16_t event = 0xFFFF;
@@ -1279,6 +1307,9 @@ const char kDebugStatesHelp[] =
 	"  informer-map  the informer in Luebeck and a treasure map's letter of the player's\n"
 	"  event-news  the event videos' windows of a few events (the player's promotion and\n"
 	"              wedding, the plague and a siege at home, a Hanse day): their news lines\n"
+	"  end-windows  the event videos' window of the end and the missions (videos off):\n"
+	"              the Alderman's line, a competitor won, nobody did, the player did, a\n"
+	"              mission won and lost\n"
 	"  mission-windows  the mission interpreter's windows: a history event, two treasures\n"
 	"              found and a message window\n"
 	"  mission-letters  the missions' letters from the game's files: two answers, one,\n"
@@ -1741,6 +1772,11 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 		} else if (state == "event-news") {
 			if (!event_news(save)) {
 				error = "the save has no player";
+				return false;
+			}
+		} else if (state == "end-windows") {
+			if (!end_windows(save)) {
+				error = "the save has no player or no other merchant";
 				return false;
 			}
 		} else if (state == "mission-windows") {

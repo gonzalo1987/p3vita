@@ -537,6 +537,35 @@ void open_event_window(SaveGame& save, uint32_t code, uint16_t a, uint16_t b, co
 	}
 }
 
+void event_window_shown(SaveGame& save, uint32_t code, bool open) {
+	if (save.settings.u8(0xD) < 3 || (!open && code >= 0xA && code <= 0xD)) {
+		return;
+	}
+	auto queue = [&](uint32_t op, uint32_t mode) {
+		std::vector<uint8_t> bytes(0x14, 0);
+		const uint32_t words[5] = {op, 0xFFFFFFFF, 0xFFFFFFFF, mode, 0xFFFFFFFF};
+		std::memcpy(bytes.data(), words, sizeof(words));
+		save.queued_operations.push_back(std::move(bytes));
+	};
+	if (open) {
+		queue(0xC8, 0);
+		queue(0xCA, 0);  // (0x46A900: the same operation's bytes, its code changed.)
+	} else {
+		queue(0xC8, 0xFFFFFFFF);
+	}
+	time_goes_on(save, !open);
+}
+
+void alderman_video_skipped(SaveGame& save) {
+	event_window_shown(save, 0x25, false);
+	if (save.settings.u8(0xD) >= 3) {
+		std::vector<uint8_t> bytes(0x14, 0);
+		const uint32_t words[5] = {0xC8, 0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF};
+		std::memcpy(bytes.data(), words, sizeof(words));
+		save.queued_operations.push_back(std::move(bytes));
+	}
+}
+
 std::vector<SaveGame::EventWindow> take_event_windows(SaveGame& save) {
 	std::vector<SaveGame::EventWindow> windows;
 	windows.swap(save.event_windows);

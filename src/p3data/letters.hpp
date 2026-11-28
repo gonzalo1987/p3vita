@@ -97,6 +97,25 @@ std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts&
 std::optional<std::string> compose_event_news(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a,
 	uint16_t b, const std::string& first);
 
+// 0x49A0F0 (the goal of the game's settings, *0x6CC3E8: its [+0xF] and its time limit [+0x8]): «%s » with the goal's
+// name (0x69AA10 + 4 · goal, the game doesn't check it; 0x6B2D3C for 6), «of» and « » after it for the goals 6 and 7,
+// then the time limit's text (0x69ABEC + 4 · limit for 0..14, 0x6B2D1C + 4 · (limit − 16) for 16..18); for 15 or past
+// 18 the whole line is the string 0x6D1C84 (the first byte of a wide string: «d», «e» in the Spanish exe). Raw.
+std::string goal_line(const SaveGame& save, const GameTexts& texts);
+
+// What the event videos' window's drawing (0x4674E0, its jump table 0x4692E4) writes on its parchment for the codes it
+// shows even with the videos off: the end (0x0F the local player achieved the goal; 0x10 another merchant a did, or
+// nobody: a past the world's merchants) and a mission won or lost (0x19, 0x1A). Its title (raw, «\c\f4_...») from the
+// picture's height down (300: 30 lower, 20 for 0x10) and the text (raw, «\c\f1_...»; none for 0x0F) under the title,
+// 10 lower for the missions'. Each in a text box (0x420A10) 20 in from the window's left, its width less 40.
+struct EventWindowText {
+	std::string title;
+	std::string text;
+	int title_y = 0;  // Below the picture's height.
+	int gap = 0;  // Between the title's last line and the text.
+};
+EventWindowText compose_event_window(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a);
+
 // A letter's text as the game's text box reads it (0x462540): paragraphs
 // (at each '\n'; a 0 byte ends the text) with the alignment set by the codes
 // \l (left), \r (right) and \c (centre), which stays for the next ones, in
