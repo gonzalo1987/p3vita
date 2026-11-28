@@ -354,11 +354,9 @@ def main():
     p.add_argument('--max', type=int, default=1 << 30)
     a = p.parse_args()
     PLAYER_OPS = a.player_ops
-    # The end of the election when a human merchant wins (0x4DBBD0): the
-    # windows (*0x6CC7E8, 0x469380 and 0x469AF0; and 0x5499F0 when it is the
-    # player), which p3vita doesn't reproduce either (events_mayor.cpp). Only
-    # in this script: town_oracle.py isn't changed.
-    to.EVENT_JUMPS.setdefault(0x4DC041, 0x4DC0F2)
+    # The end of the election when a human merchant wins (0x4DBBD0): its
+    # window runs and is recorded (town_oracle.py, region EW); 0x5499F0 is
+    # skipped (QUIET_EVENTS).
     o = to.TownOracle(a.exe, open(a.save, 'rb').read(), 1, a.barcos, rest=list(to.REST), cpr=a.cpr)
     o.load()
     # The vote (0x3F) isn't in town_oracle.OPERATIONS (part B's list): only

@@ -90,6 +90,59 @@ std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts&
 // The same for a line of the queue (take_ticker), also the game's own lines.
 std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts& texts, const SaveGame::TickerLine& line);
 
+// The news line the event videos' window gives with the videos off (0x469AF0's jump table 0x46AB50, then 0x42B4C0)
+// for its code, a, b and its first string (raw), raw; the Alderman's (0x25) after his video (0x46A81E). nullopt for
+// the codes shown in the window anyway (0x0F, 0x10, 0x19, 0x1A); an empty text for the codes without one (0x1B, 0x1C,
+// past 0x25).
+std::optional<std::string> compose_event_news(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a,
+	uint16_t b, const std::string& first);
+
+// 0x49A0F0 (the goal of the game's settings, *0x6CC3E8: its [+0xF] and its time limit [+0x8]): «%s » with the goal's
+// name (0x69AA10 + 4 · goal, the game doesn't check it; 0x6B2D3C for 6), «of» and « » after it for the goals 6 and 7,
+// then the time limit's text (0x69ABEC + 4 · limit for 0..14, 0x6B2D1C + 4 · (limit − 16) for 16..18); for 15 or past
+// 18 the whole line is the string 0x6D1C84 (the first byte of a wide string: «d», «e» in the Spanish exe). Raw.
+std::string goal_line(const SaveGame& save, const GameTexts& texts);
+
+// What the event videos' window's drawing (0x4674E0, its jump table 0x4692E4) writes on its parchment for the code,
+// a, b and the window's two strings (0x469AF0 keeps them in [+0x374] and [+0x378]): with the videos off only the end
+// (0x0F the local player achieved the goal; 0x10 another merchant a did, or nobody: a past the world's merchants) and a
+// mission won or lost (0x19, 0x1A) open it; with them on, every code. Its title (raw, «\c\f4_...») from the picture's
+// height down (300: 40, 30 or 20 lower by the code) and its text (raw; none for some codes) under the title, 10 or 0
+// lower. Each in a text box (0x420A10) 20 in from the window's left, its width less 40. Checked against the game's in
+// the 12 saves and both languages by scripts/event-window-check.sh.
+struct EventWindowText {
+	std::string title;
+	std::string text;
+	int title_y = 0;  // Below the picture's height.
+	int gap = 0;  // Between the title's last line and the text.
+};
+EventWindowText compose_event_window(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a,
+	uint16_t b, const std::string& first, const std::string& second);
+
+// What the end screen (*0x6CBB30) writes, prepared by 0x421F30 (`has_winner` and `winner`: the game screen's [+0x263A]
+// and [+0x2638], kept in its [+0x34C] and [+0x347]; the ranking 0x4220D0 then, fn_4220d0) and drawn by 0x4218F0: its
+// title «Game   ends» (0x69B238); in a campaign (the settings' [+0xD] 5) or with a goal ([+0xF] not 0) the line
+// «%s %s has achieved the game objective.» with the winner's names ([+0xE8], [+0xE4]) or «The game objective was not
+// achieved.», and without a campaign the goal's line in brackets under it; the columns' heads (0x69B21C..0x69B234);
+// and the first 8 rows of the ranking (the game doesn't look at their «shown»): the place, «%s %s %s %s %s from %s.»
+// (0x69D960: «The» by the merchant's sex, his title's adjective 0x6A0C18 by 0x4F9430, his rank in his home town by his
+// sex 0x6A0608, his names, his home town) and the seven numbers, in white, red for another human (not [+0x1C]) and
+// blue (0xFF5555FF) for the local player; the row's words with that colour's alpha 0xC0. All raw.
+struct EndScreenText {
+	std::string title;
+	std::string subtitle;  // Empty when not written.
+	std::string goal;  // «(…)», empty when not written.
+	std::string heads[7];
+	struct Row {
+		std::string place;
+		std::string words;
+		std::string numbers[7];
+		uint32_t colour = 0xFFFFFFFF;  // ARGB.
+	};
+	std::vector<Row> rows;
+};
+EndScreenText compose_end_screen(const SaveGame& save, const GameTexts& texts, bool has_winner, uint8_t winner);
+
 // A letter's text as the game's text box reads it (0x462540): paragraphs
 // (at each '\n'; a 0 byte ends the text) with the alignment set by the codes
 // \l (left), \r (right) and \c (centre), which stays for the next ones, in

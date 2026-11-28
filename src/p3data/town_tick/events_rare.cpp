@@ -8,7 +8,7 @@
 //
 //   0x0E  el final de la partida: el objetivo [+0x8] (1..6) con el plazo
 //         [+0xA] (años o habitantes, 0x4E55FC). Al cumplirse o acabarse,
-//         la ventana del final (interfaz: solo [0x6DFC04] = 0) y se quita.
+//         [0x6DFC04] = 0, the end's event videos' window and it goes.
 //   0x12  un convoy ([+0x8], *0x6DD7A8) a puntos fuera del mapa (una
 //         expedición; [+0xC] el tick en que salió): con [+0xA] = 0xFFFF
 //         calcula cuándo vuelve por su ruta y pasa a [+0xA] = 4. Al llegar,
@@ -80,6 +80,7 @@
 #include <vector>
 
 #include "p3data/battle/pirate_nests.hpp"
+#include "p3data/game_end.hpp"
 #include "p3data/game_fixes.hpp"
 #include "p3data/game_texts.hpp"
 #include "p3data/mail.hpp"
@@ -259,9 +260,9 @@ constexpr uint16_t kMonthDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30,
 
 // 0x4E4A44 (evento 0x0E): el objetivo de la partida [+0x8] con el plazo
 // [+0xA]. Mientras no se cumpla ni se acabe el plazo, vuelve a mirar más
-// tarde (devuelve 1 con el tick nuevo); si se cumple o se acaba, el juego
-// abre la ventana del final (interfaz: no se traduce; solo pone [0x6DFC04]
-// a 0) y devuelve 0.
+// tarde (devuelve 1 con el tick nuevo); si se cumple o se acaba, pone
+// [0x6DFC04] a 0, opens the end's event videos' window with the winner and
+// returns 0.
 uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 	GlobalMemory& g = save.globals;
 	Event& e = save.events[event];
@@ -273,25 +274,34 @@ uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 	const uint32_t limit = no_limit ? 0 : kGoalLimit[index];
 	const uint32_t start = g.u32(kStartTick);
 	// The end: the ticker line «The predetermined playing time has elapsed.»
-	// to the local player (kind 0xC, before each of the 9 ends: 0x4E4C53...)
-	// and [0x6DFC04] = 0 (the end window, the interface's).
-	const auto game_over = [&]() {
+	// to the local player (kind 0xC, before each of the 9 ends: 0x4E4C53...),
+	// [0x6DFC04] = 0 and the event videos' window (0x469380, then 0x469AF0):
+	// 0x0F with the winner when he is the local player, otherwise 0x10 with
+	// him and the goal; when nobody achieved it, the merchants' count as the
+	// winner (0x4E5239). The window leads to the end screen (game_end.hpp).
+	const auto game_over = [&](uint32_t winner) {
 		send_ticker(save, g.u32(0x6DFC14), 0xC, 0);
 		g.u32(kGameOver) = 0;
+		if (winner == g.u32(0x6DFC14)) {
+			open_event_window(save, 0xF, uint16_t(winner), 0, std::string(), std::string());
+		} else {
+			open_event_window(save, 0x10, uint16_t(winner), e.u16(8), std::string(), std::string());
+		}
 		return 0u;
 	};
+	const uint32_t nobody = merchant_count(save);
 	switch (uint32_t(e.u16(8)) - 1) {
 	case 0: {
 		// To be of rank 4 in one's home town. Checked with the oracle: scenario game_end_branches
 		// (saves 1, 3, 5, 7).
 		if (e.u32(0) >= start + limit) {
-			return game_over();
+			return game_over(nobody);
 		}
 		uint32_t i = 0x14;
 		for (; i < merchant_count(save); ++i) {
 			const MerchantMemory& m = save.merchants[i].memory;
 			if (plays_goal(save, m) && m.u8(0x39C + m.u8(0x19)) == 4) {
-				return game_over();
+				return game_over(i);
 			}
 		}
 		// El juego suma el tick del evento de índice i (el contador del bucle).
@@ -306,7 +316,7 @@ uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 		// To be a town's mayor. Checked with the oracle: scenario game_end_branches (saves 1, 3, 5,
 		// 7).
 		if (!(e.u32(0) < start + limit || no_limit)) {
-			return game_over();
+			return game_over(nobody);
 		}
 		bool keep = true;
 		if (merchant_count(save) > 0x14) {
@@ -321,8 +331,7 @@ uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 					++k;
 				}
 				if (k != n) {
-					send_ticker(save, g.u32(0x6DFC14), 0xC, 0);
-					g.u32(kGameOver) = 0;
+					game_over(i);
 					keep = false;
 					break;
 				}
@@ -347,11 +356,11 @@ uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 		// To be the Hanse's head ([0x6DE52D]). Checked with the oracle: scenario game_end_branches
 		// (saves 1, 3, 5, 7).
 		if (!(e.u32(0) < start + limit || no_limit)) {
-			return game_over();
+			return game_over(nobody);
 		}
 		for (uint32_t i = 0x14; i < merchant_count(save); ++i) {
 			if (plays_goal(save, save.merchants[i].memory) && g.u8(0x6DE52D) == i) {
-				return game_over();
+				return game_over(i);
 			}
 		}
 		// A tick after the first event 0x20 of the array. Unreachable without
@@ -376,7 +385,8 @@ uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 			e.u32(0) = start + limit;
 			return 1;
 		}
-		return game_over();  // Checked with the oracle: scenario game_end_branches (saves 1, 3, 5, 7).
+		// The winner, the end screen's ranking's first (0x4E527E), with its byte [+0x34C] at 0 (game_end.hpp).
+		return game_over(fn_4220b0(save, false));  // Checked with the oracle: scenario game_end_branches (saves 1, 3, 5, 7).
 	case 4:
 		// At the limit, the one with the most [+0x46C] wins (the end window's). Checked with the
 		// oracle: scenario game_end_branches (saves 1, 3, 5, 7).
@@ -384,7 +394,20 @@ uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 			e.u32(0) = start + limit;
 			return 1;
 		}
-		return game_over();
+		{
+			// The winner (0x4E5366): the first with the most [+0x46C] of those who play for the goal (in a byte, 0
+			// with none).
+			int32_t most = INT32_MIN;
+			uint8_t winner = 0;
+			for (uint32_t i = 0x14; i < merchant_count(save); ++i) {
+				const MerchantMemory& m = save.merchants[i].memory;
+				if (plays_goal(save, m) && most < m.s32(0x46C)) {
+					most = m.s32(0x46C);
+					winner = uint8_t(i);
+				}
+			}
+			return game_over(winner);
+		}
 	case 5: {
 		// The towns reaching so many people. Checked with the oracle: scenario game_end_branches
 		// (saves 1, 3, 5, 7).
@@ -396,7 +419,7 @@ uint32_t fn_4e4a44(SaveGame& save, uint16_t event) {
 			e.u32(0) = (g.u32(kTick) + 0x100) & ~0xFFu;
 			return 1;
 		}
-		return game_over();
+		return game_over(fn_4220b0(save, false));  // The ranking's first (0x4E5502).
 	}
 	default:
 		return 0;  // Checked with the oracle: scenario game_end_branches (saves 1, 3, 5, 7).
@@ -513,13 +536,18 @@ uint32_t fn_4e9094(SaveGame& save) {
 	if ((t.u32(0x2C8) & 8) == 0) {
 		// The news 0x58 to the chronicle (0x4E9355..0x4E9389): [+0x5] and
 		// u16 [+0x8] the town ([+0x2C0]). Then, if it is the local player's
-		// home town, the notices to each human merchant (0x548CA0 with kind
-		// 0x13, and the window 0x469380/0x469AF0 to the local player): the
-		// interface's.
+		// home town, to each human merchant the ticker line (kind 0x13,
+		// silent) and, when the loop reaches the local player, the event
+		// videos' window (0x4E93E9: 0x12 with the town).
 		Letter letter(0x58);
 		letter.entry.u8(5) = t.u8(0x2C0);
 		letter.entry.u16(8) = t.u8(0x2C0);
 		send_letter(save, kLetterToChronicle, letter);
+		const uint32_t player = g.u32(0x6DFC14);
+		if (player < merchant_count(save) && save.merchants[player].memory.u16(8) == 0 &&
+			save.merchants[player].memory.u8(0x19) == e.u8(0x16)) {
+			open_event_window(save, 0x12, e.u8(0x16), 0, std::string(), std::string());
+		}
 		t.u32(0x2C8) |= 8;
 	}
 	return 1;
@@ -2599,13 +2627,17 @@ void fn_4f8bd0(SaveGame& save, int merchant) {
 // 0x5319D0 (sobre el mundo, con el convoy): la primera expedición que llega
 // a uno de los 100 primeros puntos de Expeditionen.dat ([+0x89] del mundo a
 // 0): su dueño gana reputación (0x4F8B50) y [+0x89] pasa a 1. El mensaje al
-// jugador y su ventana (*0x6CC7E8) no se traducen; the news 0x56 goes to the chronicle.
+// jugador (kind 0xF, silent) and the event videos' window (0x531A48: 7 with the owner, to the local player whoever
+// found it); the news 0x56 goes to the chronicle.
 void fn_5319d0(SaveGame& save, int convoy) {
 	GlobalMemory& g = save.globals;
 	if (g.u8(kNewWorld) != 0) {
 		return;
 	}
 	const uint8_t owner = save.convoys[size_t(convoy)].u8(0);
+	if (owner < merchant_count(save)) {
+		open_event_window(save, 7, owner, 0, std::string(), std::string());
+	}
 	// El juego no mira que sea un comerciante (lo es: el llamador lo ha visto).
 	if (owner < save.merchants.size()) {
 		fn_4f8b50(save, owner);
@@ -2670,8 +2702,9 @@ bool fn_52be90(const SaveGame& save, uint32_t object, MapPoint p, uint8_t near) 
 // 0x52D0B0 (sobre el objeto del mundo, con el convoy): si nadie lo ha
 // encontrado aún ([+0x6] no es un comerciante) y el convoy tiene un guía con
 // capitán, el dueño del convoy lo encuentra: [+0x6] = dueño, [+0x8] = tick, y
-// gana reputación (0x4F8BD0); the news 0x1C to each merchant and the chronicle. Los
-// avisos (0x548CA0 y la ventana *0x6CC7E8 de un jugador humano) no se traducen. Devuelve si lo ha encontrado.
+// gana reputación (0x4F8BD0); the news 0x1C to each merchant and the chronicle; to a human owner the ticker line
+// (kind 0x27, silent) and, to the local player (to anybody in a network game), the event videos' window. Devuelve si
+// lo ha encontrado.
 bool fn_52d0b0(SaveGame& save, uint32_t object, uint16_t convoy) {
 	GlobalMemory& g = save.globals;
 	const uint32_t base = object_base(object);
@@ -2707,6 +2740,11 @@ bool fn_52d0b0(SaveGame& save, uint32_t object, uint16_t convoy) {
 	}
 	send_letter(save, kLetterToEach, letter);
 	send_letter(save, kLetterToChronicle, letter);
+	// The window (0x52D271): 0x18 for an object whose [+0x5] is 2, otherwise 8; with the owner.
+	if (owner < merchant_count(save) && save.merchants[owner].memory.u16(8) == 0 &&
+		(owner == g.u32(0x6DFC14) || g.u32(0x6DFC18) != 0)) {
+		open_event_window(save, g.u8(base + 5) == 2 ? 0x18 : 8, owner, 0, std::string(), std::string());
+	}
 	return true;
 }
 

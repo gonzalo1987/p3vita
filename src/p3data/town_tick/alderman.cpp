@@ -36,9 +36,10 @@
 // dos ciudades (construction.cpp, 0x521900).
 // La guarida pirata (tipo 3) espera a que un barco del comerciante se
 // acerque (los piratas se refuerzan con barcos nuevos, 0x5144A0) y llegue a
-// ella. Not rewritten yet: the attack on the nest (a battle: the battles'
-// piece 6). The letters (0x4D6530) are sent; los avisos (0x548CA0) y las
-// ventanas del jugador no cambian la simulación.
+// ella, and then attacks it (Sailing::nest_attack, battle/town_battle.cpp).
+// The letters (0x4D6530) are sent, and the event videos' windows of a task
+// done or failed (open_event_window, mail.hpp); the ticker lines of the tasks
+// (kinds 0x1E, 0x1F) are silent.
 
 #include <cstring>
 
@@ -141,6 +142,14 @@ uint32_t month_tick_once(const SaveGame& save, uint32_t month) {
 		month -= 12;
 	}
 	return t + (uint32_t(kMonthStart[month]) << 8);
+}
+
+// A Hanse task of type 2 or 3 failed (0x4EB7B6.., 0x4EB872..): to a human merchant the ticker line (kind 0x1E,
+// silent) and, to the local player, the event videos' window 0x24 with the player and 1.
+void failed_task_window(SaveGame& save, uint32_t merchant) {
+	if (save.merchants[merchant].memory.u16(8) == 0 && merchant == save.globals.u32(global::kPlayer)) {
+		open_event_window(save, 0x24, uint16_t(merchant), 1, std::string(), std::string());
+	}
 }
 
 }  // namespace
@@ -792,6 +801,13 @@ void fn_4ec354(SaveGame& save) {
 	send_letter(save, kLetterToChronicle, letter);
 	if (m.u16(8) == 0) {
 		send_letter(save, int32_t(merchant), letter);
+		// The ticker line (0x4EC53C: kind 0x1F, silent) and, to the local player, the event videos' window (0x4EC5A7:
+		// 0x1F + the type, a video of each; the type and the letter's [+0xE] << 8 | [+0xF]).
+		if (merchant == save.globals.u32(global::kPlayer)) {
+			const uint32_t type = e.u8(0xC);
+			open_event_window(save, type < 5 ? 0x1F + type : 0, type,
+				uint16_t((uint32_t(letter.entry.u8(0xE)) << 8) + letter.entry.u8(0xF)), std::string(), std::string());
+		}
 	}
 }
 
@@ -1158,8 +1174,9 @@ uint32_t nest_progress(SaveGame& save, GameMemory<0x18>& e, uint32_t tick) {
 		fn_4ec354(save);
 		return 0;
 	default:
-		// Fallido: al jugador humano, los avisos y la ventana (no se reescriben).
+		// Failed: as the pirate ship's (0x4EB8C6, 0x4EB8DE: the window 0x24 with the player and 1).
 		save.merchants[merchant].memory.u8(0xE1) = 0xFF;
+		failed_task_window(save, merchant);
 		return 0;
 	}
 }
@@ -1229,8 +1246,11 @@ uint32_t fn_4eb0eb(SaveGame& save) {
 				break;
 			}
 			send_letter(save, save.events[g.u16(kEventHead)].u8(0xD), letter);
-			// The ticker line (0x548CA0) and, for the player, the window
-			// (0x469380, 0x469AF0): the interface's.
+			// The ticker line (0x4EB34B: kind 0x1E, silent) and, to the local player, the event videos' window
+			// (0x4EB35E: 0x24, the task failed, with the player and 0).
+			if (merchant == g.u32(global::kPlayer)) {
+				open_event_window(save, 0x24, uint16_t(merchant), 0, std::string(), std::string());
+			}
 		}
 		e->u8(0xC) = 5;
 		e->u32(0) = g.u32(kTick) + 0x1C00;
@@ -1276,7 +1296,9 @@ uint32_t fn_4eb0eb(SaveGame& save) {
 			fn_4ec354(save);  // Checked with the oracle: scenario task_branches (saves 3 and 5).
 			return 0;
 		}
-		// Fallido: al jugador humano, los avisos y la ventana (no se reescriben).
+		// Failed: to a human merchant the ticker line (0x4EB7EC: kind 0x1E, silent) and, to the local player, the
+		// event videos' window (0x4EB803: 0x24 with the player and 1).
+		failed_task_window(save, e->u8(0xD));
 		return 0;
 	case 3:
 		return nest_progress(save, *e, tick);

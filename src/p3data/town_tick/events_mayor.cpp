@@ -48,8 +48,9 @@
 //   (empieza con el número de la ciudad)
 //
 // The letters (0x4D6530) are sent, with the texts of the elections' (the
-// mayor's, 0x528E60, and the Alderman's, 0x5299F0). No se traducen los avisos (0x548CA0), las ventanas
-// (0x469380, 0x469AF0, 0x42B4C0, 0x5499F0) ni la interfaz (0x5C6xxx).
+// mayor's, 0x528E60, and the Alderman's, 0x5299F0), the ticker lines (0x548CA0) and the event videos' windows
+// (0x469380, 0x469AF0: the mayor's, the Alderman's, the Hanse day's; open_event_window, mail.hpp). Not rewritten:
+// the news lines the game writes itself (0x42B4C0), LastWon.eld (0x5499F0) and the rest of the interface (0x5C6xxx).
 //
 // Comprobado con el oráculo (town_oracle.py --barcos --cpr --resto 4d85c0) en
 // las 12 partidas durante 60 días (la 2, además, en su primera elección, el
@@ -451,8 +452,11 @@ void fn_528e60(SaveGame& save, int town) {
 		// (candidatura a Gobernador, alderman.cpp: encola las operaciones
 		// 0x86 y 0x85).
 		merchants_detail::fn_4f75f0(save, mayor, t.u8(0x2C0));
-		// Al jugador humano, la carta (0x548CA0) y, si es el jugador, la
-		// ventana (0x469380 y 0x469AF0): no se traducen.
+		// To a human mayor the ticker line (0x5291C4: kind 0x18, silent) and, to the local player, the event videos'
+		// window (0x5291DA: 5 with the mayor and the town).
+		if (save.merchants[mayor].memory.u16(0x8) == 0 && mayor == save.globals.u32(kPlayer)) {
+			open_event_window(save, 5, mayor, t.u8(0x2C0), std::string(), std::string());
+		}
 	}
 	if (g.u8(kWorldFlag8A) != 0) {
 		return;
@@ -850,8 +854,12 @@ void fn_4dbbd0(SaveGame& save) {
 		winner = mayor < count ? g.u8(kAlderman) : mayor;
 	}
 	if (int32_t(winner) < int32_t(count) && save.merchants[winner].memory.u16(0x8) == 0) {
-		// Al jugador humano, la carta (0x548CA0) y, si es el jugador, las
-		// ventanas (0x469380, 0x469AF0) y 0x5499F0: no se traducen.
+		// To a human winner the ticker line (0x4DC03C: kind 0x11, silent) and the event videos' window: 0x25 (the
+		// video `eldermann`) to the local player, 6 for another human; with the winner and his town.
+		// @skip 0x5499F0 after the 0x25: writes the file LastWon.eld (the time played and the winner's record),
+		// which the game never reads; no file the user didn't ask for in the Vita's data folder.
+		const bool local = winner == save.globals.u32(kPlayer);
+		open_event_window(save, local ? 0x25 : 6, uint16_t(winner), g.u8(kAldermanTown), std::string(), std::string());
 	}
 	const uint8_t outgoing = g.u8(kAlderman);
 	g.u8(kAlderman) = uint8_t(winner);
@@ -916,8 +924,11 @@ uint32_t fn_4dc1f0(SaveGame& save, uint16_t event) {
 			// The 6: checked with the oracle, scenario alderman_hanse_votes (saves 1, 3, 5, 7).
 			weight += rank < 6 ? 1 : rank == 6 ? 2 : 3;
 		}
-		// Con algún jugador que vota, la ventana de la votación (0x469380 y
-		// 0x469AF0, que el oráculo salta): no se traduce.
+		// With some human voting, the event videos' window of the Hanse day (0x4DC326: 0x1E with the Hanse's town),
+		// whether the local player votes or not.
+		if (voters != 0) {
+			open_event_window(save, 0x1E, save.globals.u8(0x6DE52E), 0, std::string(), std::string());
+		}
 		e.u8(0xF) = 0;
 		for (uint32_t i = 0; i < town_count(save); ++i) {
 			for (uint32_t j = 0; j < 4; ++j) {

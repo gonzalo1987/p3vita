@@ -336,6 +336,15 @@ OperationBytes upgrade_operation(uint32_t ship, uint32_t level);
 // pieces of 12 characters, the first with 0x2D and the others with 0x2E:
 // {code, the piece (its 0 after it, if shorter), ship ([+0xC84])}.
 std::vector<OperationBytes> rename_operations(uint32_t ship, const std::string& name);
+// The new ship's name dialog (*0x6CC93C, its open 0x46C420, opened by the event videos' window's close for a ship
+// launched with the videos on): the name it proposes (0x46C576..0x46C64E: the ship's own, [+0x160]; while another ship
+// not in the states 0xE, 0x11 or 0x15 has it, «%s %d» of the ship's name and 2, 3...: the search starting again from
+// the first ship each time). Latin-1.
+std::string new_ship_proposed_name(const SaveGame& save, uint32_t ship);
+// Its close (0x46C730), by its close button (the proposed name) or by «Name» (the name written, 0x46CA3C): the name's
+// operations (rename_operations, while the local player is one of the world's merchants) and, in a game of one player,
+// 0xC8 {−1, −1, −1, −1}: the time goes on (it was stopped since the event window opened).
+void new_ship_named(SaveGame& save, uint32_t ship, const std::string& name);
 
 // --- Convoys (the ship's panel: the convoy window 0x40C170, 0x494B80,
 // 0x494AF0, 0x494DC0) ---

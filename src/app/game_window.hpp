@@ -123,6 +123,15 @@ public:
 	int pill_end() const;  // A rounded end's width (bttn_standard.tga's first frame, 8).
 	// The close button (32 × 18), centred in `r`.
 	void draw_close(const SDL_Rect& r, bool pressed) const;
+	// The event videos' window's frame as its drawing puts it (0x4674E0, 0x468E5F..0x4692CF; traced with
+	// re/emu/sesion56/evtrace.sh) on a window `w` × `h`: TEX31002's corners at its corners (the right and bottom ones 3
+	// past its size), the top and the bottom 16 times from x 12 and a last piece 6 wide (the bottom's from x 4 of the
+	// picture: the code's constant, 0x46910E, not its frame's), the sides 27 times from y 12 and a last piece 6 high. In
+	// the window's coordinates.
+	void draw_video_frame(int w, int h);
+	// The event videos' window's picture after the video of the code (animation.ini [Video] Schluss<code>: a TEX of
+	// textures.ini, 400 × 300), 0 without one.
+	uint32_t video_picture(uint32_t code);
 	// A page's title as 0x420C70 draws it on a window of width `w` at (x, y): the banner (TEX31006, 292 × 50) centred
 	// at its top (y + 4), and the title over it in the game's font 3 (ttffonts.ini: Elgreco, 22 × 20) centred 9 px
 	// right of the middle at y + 12, black over its light shadow (0xEFD7C0) a pixel lower and to the right. Without

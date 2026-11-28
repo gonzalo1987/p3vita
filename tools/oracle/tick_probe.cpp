@@ -583,6 +583,25 @@ void build_save(const State& state, SaveGame& save) {
 			save.player_ticker.push_back({tk->bytes[o], get<uint16_t>(tk->bytes.data(), o + 1)});
 		}
 	}
+	if (const Region* ew = find(state, "EW")) {
+		// The event videos' windows opened (0x469AF0), the last 32: u32 code, u16 a, u16 b, and each string as its
+		// u16 length and its bytes.
+		save.event_windows.clear();
+		const std::vector<uint8_t>& b = ew->bytes;
+		for (size_t o = 0; o + 10 <= b.size();) {
+			SaveGame::EventWindow w;
+			w.code = get<uint32_t>(b.data(), o);
+			w.a = get<uint16_t>(b.data(), o + 4);
+			w.b = get<uint16_t>(b.data(), o + 6);
+			o += 8;
+			for (std::string* text : {&w.first, &w.second}) {
+				const size_t n = get<uint16_t>(b.data(), o);
+				text->assign(reinterpret_cast<const char*>(b.data()) + o + 2, n);
+				o += 2 + n;
+			}
+			save.event_windows.push_back(w);
+		}
+	}
 	if (const Region* lb = find(state, "LB")) {
 		// The letters' buffers: u16 letter, u32 size and the bytes, for each.
 		save.mail_buffers.assign(save.mail.size(), {});
@@ -823,13 +842,30 @@ State dump_save(const SaveGame& save, const State& game) {
 		std::vector<uint8_t>& b = s["TK"].bytes;
 		b.clear();
 		for (const SaveGame::TickerLine& line : save.player_ticker) {
-			if (line.text != 0 || line.interface) {
-				continue;  // The game's own lines, and those of its interface: not in the oracle.
+			if (line.text != 0) {
+				continue;  // The game's own lines (0x42B4C0): not in the oracle.
 			}
 			const size_t o = b.size();
 			b.resize(o + 3);
 			b[o] = line.kind;
 			put<uint16_t>(b.data(), o + 1, line.e);
+		}
+	}
+	if (s.count("EW")) {
+		std::vector<uint8_t>& b = s["EW"].bytes;
+		b.clear();
+		for (const SaveGame::EventWindow& w : save.event_windows) {
+			size_t o = b.size();
+			b.resize(o + 8);
+			put<uint32_t>(b.data(), o, w.code);
+			put<uint16_t>(b.data(), o + 4, w.a);
+			put<uint16_t>(b.data(), o + 6, w.b);
+			for (const std::string* text : {&w.first, &w.second}) {
+				o = b.size();
+				b.resize(o + 2 + text->size());
+				put<uint16_t>(b.data(), o, uint16_t(text->size()));
+				std::copy(text->begin(), text->end(), b.begin() + std::ptrdiff_t(o + 2));
+			}
 		}
 	}
 	if (s.count("LB")) {

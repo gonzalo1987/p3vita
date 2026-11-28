@@ -2901,6 +2901,124 @@ read and written with the events (savegame.cpp, savegame_write.cpp); the scripts
   scenarios through those places (`diet_branches`, `battle_branches`, `convoy_ship_branches`, `trade_route_release`):
   as before; `world.sh 7`: 0; the 12 saves' events and operations 60 days: 0; the letters' check in both languages.
 
+## The game's end, part 1: the end screen's ranking (2026-11-28)
+
+`game_end.cpp` (`fn_4220d0`, `fn_4220b0`): the ranking the end screen (*0x6CBB30) draws and whose first merchant the
+event 0x0E takes as the winner; only reads the save. Checked by `scripts/ranking-check.sh` (with
+`tools/oracle/ranking_oracle.py` and `p3save ... ranking`; this session's runner `re/emu/sesion56/rank.sh`): the
+game's 0x4220D0 and 0x4220B0 run on an end screen object of 0x350 bytes made by the script, on each save's loaded world,
+for each case of `tools/oracle/ranking_cases.txt` (writes to the merchants), with the byte [+0x34C] at 0 and 1 and
+0x4220D0's argument at 0 and 1 (the 1 has no caller in the game), and every record of [+0x348] compared field by field
+(its pointer [+0x20] checked to be the merchant's; the padding bytes [+0x13], [+0x1E], [+0x1F] left out).
+
+- The cases: the loaded world; debts and small fortunes (the root taken away, the quotients 0 of both signs, the
+  extremes of the s32); the titles past 7 (the fame [+0x1B]); nine humans (one with only the bit 15 of [+0x8]: not an
+  AI's); the same with four of them in debt (equal points, the first of equals). The saves give rows with offices,
+  buildings and employees (2100 of them), and with reputation.
+- The 12 saves: equal (290 lines in save 2, 350 in the others). Broken on purpose (the first of equal points as the
+  last): caught in saves 1 and 4.
+- Not reachable: with fewer than 8 merchants past 0x14 the game writes and reads before its array (0x4223FD with no AI
+  left, 0x422461 with no shown row left); no save has so few, and p3vita leaves those swaps out.
+
+## The game's end, part 2: the event videos' windows the world opens (2026-11-28)
+
+The world's 25 calls of the event videos' window (0x469AF0 on *0x6CC7E8; the table in
+[formats/mail.md](formats/mail.md), «The event videos' window») now reach the viewer: `open_event_window` (mail.hpp)
+where the game calls it, with its code, its two u16 and its two strings (`merchants.cpp` the promotion,
+`events_mayor.cpp` the mayor, the Alderman and the Hanse day, `alderman.cpp` the tasks, `events_rare.cpp` the end,
+the plague, the world objects and the new world, `events_towns.cpp` the feast, the wedding and the fire, `core.cpp`
+the famine, `facilities.cpp` a ship launched, `diet.cpp` the blockade, `battle_end.cpp` a pirate's victory,
+`sieges.cpp` a new army). The promotion's ticker line 0x10 is sent always (`send_ticker_interface` gone).
+
+- The oracle: `town_oracle.py` makes the window (0x480 bytes) and the end screen (*0x6CBB30, 0x350 bytes) as zeroed
+  blocks, as a game always has them, lets 0x469AF0 run (it queues, WINDOW_JUMPS) and records each call of the world
+  (not the window's own, 0x469793) in a new region **EW** (u32 code, u16 a, u16 b, the two strings; the last 32),
+  which tick_probe loads into `SaveGame::event_windows` and compares. The jumps that skipped windows are gone
+  (EVENT_JUMPS 0x4DC326, 0x4E0DB9, 0x629CEA; PIRATE_JUMPS 0x60EB55; retouch_player.py's 0x4DC041); 0x5499F0
+  (LastWon.eld) is skipped (QUIET_EVENTS), as p3vita does (`@skip`, events_mayor.cpp).
+- Scenarios, each window reached (checked by breaking the codes on purpose: caught in each): `game_end_branches`
+  (saves 1, 3, 5, 7: every end, 0x0F/0x10), `alderman_hanse_votes` (1, 3, 5, 7: 0x1E), `road_expired` (3, 5: 0x24
+  with 0), the new `task_windows` (3, 5, 7: 0x21, 0x22, 0x23 and 0x24 with 1 twice; save 1's candidacy gives 4 tasks),
+  retouch_mail's `promotion` (1, 3, 5: the window in saves 1 and 5, where the player goes up below rank 6; its local
+  [esp+0x18] is the merchant, written at 0x4F7D77 with the company's value), the new `mayor_player` (1, 3, 5: 5),
+  retouch_player's `election_level4` (1, 3: 0x25), `wedding_feast_branches` (1, 3, 5, 7: 9), `fire_branches` (3, 5,
+  7: 0x13), `mission_campaign_b` (5, 7: the fires 0x13), the new `event_windows_player` (3, 5, 7: the player's
+  wedding 0xE, the plague in his home town 0x12, the famine 0x11, a snaikka launched 0xA, a world object found 8),
+  the new `siege_army_window` (3, 5: 0x15, the player the town's mayor), the new `battle_news_window` (3, 5: 0x14, a
+  pirate beating an AI merchant's side), retouch_mail's `ticker_lines` (1, 3, 5: the blockade 0x17) and
+  `expedition_new_world` (tut0..tut4: 7). All equal.
+- Also equal: `task_branches`, `nest_branches`, `nest_attack`, `hanse_ops`, `mayor_election`, `siege_fire_branches`,
+  `siege_branches`, `siege_window`, `siege_gates`, `siege_ops`, `battle_end_window`, `battle_question`,
+  `council_task_branches`, `pirate_event_branches`, every `mission_*` (3, 5, 7; the targets missing in
+  `battle_end_window` save 5 and `mission_unused` save 3 are missing on `main` too); `world.sh 7`: 0 in the 12
+  saves; ctest; the VPK.
+
+## The game's end, part 3, batch 1: the event videos' window's news lines (2026-11-28)
+
+With the videos off the window's codes but the end's (0x0F, 0x10, 0x19, 0x1A) and the Alderman's video (0x25) are a
+news line of the game screen (0x469AF0's jump table 0x46AB50, then 0x42B4C0). `compose_event_news` (letters.cpp) makes
+it from the window's code, a, b and its first string; the viewer shows it as the game screen's events' lines. Its 43
+new texts paired with the Spanish exe by `re/emu/sesion53/fn_texts.py 469af0 46ab26` (the Spanish function 0x469BC0,
+the same code 0xD0 further; texts cache 52).
+
+- `scripts/event-news-check.sh` (`tools/oracle/event_news_oracle.py`, `p3save ... event-news`; this session's runner
+  `re/emu/sesion56/evcheck.sh`): the game's 0x469AF0 on a window object of its own with the videos off, for every code
+  with arguments from each save's world (merchants, the player, towns, names by b, a history title; the merchant a
+  made a woman for some, [+0x1A] 0), the line taken where it goes to 0x42B4C0 (0x46A211, or 0x46A863 the Alderman's
+  after his video, its Bink's files reported missing). The 12 saves, English and Spanish (the Spanish exe's code):
+  122 lines each, equal. Broken on purpose (a woman councillor's text): caught in both languages.
+- What it showed: the Alderman elected (6) reads the names the merchant keeps ([+0xE8], [+0xE4]: the first one by the
+  mark [+0x1C], not again by the sex), the wedding (0xE) and the treasure (0x1D) of another merchant take them again
+  with 0x4F6420 and 0x4F6450.
+- The engine (`open_event_window`): with the videos off (the settings' [+0x26] not 1; 1 in every save) the news line
+  is written at once during the event, so 0x4F6420's mark on another merchant of a wedding or a treasure (bit 0x80 of
+  [+0x1C]) and, in a game of one player ([+0xD] >= 3), the operation 0xC8 {−1, −1, 0, −1} (0x46A23B) are the world's:
+  the new scenario `videos_off_wedding` (saves 1, 3, 5, 7: an AI merchant made a woman without the mark, her wedding in
+  the player's home town with the videos off): equal; the mark and the operation, each left out on purpose, caught.
+  The oracle: `town_oracle.py` skips the window's 0x42B4C0 (EVENT_WINDOW_NEWS) and gives its window object a table
+  of methods that answer 0.
+- Also equal after it: `world.sh 7` (0 in the 12 saves), the part 2's window scenarios, `wedding_feast_branches`, the
+  mission scenarios; ctest; the VPK.
+
+## The game's end, part 3, batch 2: the end's and the missions' window (2026-11-28)
+
+The viewer's event videos' window for the codes it shows with the videos off (0x0F, 0x10, 0x19, 0x1A): its texts
+(`compose_event_window`, `goal_line`: 0x4674E0's jump table 0x4692E4 and 0x49A0F0; 32 new texts paired with the Spanish
+exe by `re/emu/sesion53/fn_texts.py 4674e0 4692e1 49a0f0 49a27c`, texts cache 53; 0x49A0F0's line for a time limit 15 or
+past 18 is the string 0x6D1C84, a wide string's first byte: «d», «e» in Spanish), its layout from the emulator's trace
+(`re/emu/sesion56/evtrace.sh`), its queue, buttons and close (0x469380, 0x469700, 0x469510, 0x46ADC7..0x46AE72, the game
+screen's 0x423CF9). Opened and closed in a game of one player it queues 0xC8 and 0xCA (`event_window_shown`, mail.hpp)
+and sets [0x6DFC04], the real-time loop's [+0x914] the oracle never runs (it isn't in the save: the viewer sets it at a
+game's start, as the game's 0xC8 after a load). Nothing of the world's ticks changed: `world.sh 7` 0 in the 12 saves;
+`scripts/event-news-check.sh` and `letters-check.sh` equal in both languages; ctest; the VPK; the viewer's shots with
+the debug state `end-windows` (both languages; the time stopped while it is open and going on after; the touches).
+Batches 3 and 4 after it: the Alderman's 0x25 through the window's queue as the game without its Bink
+(`alderman_video_skipped`: the window closed at once, 0xC8 {−1, −1, 0, −1}, the news line), and the viewer's own end
+window and election notices removed; ctest, the VPK, the shots (`end-windows` starts with the 0x25).
+
+## The game's end, part 4: the end screen (2026-11-28)
+
+The end screen (*0x6CBB30): its load 0x421770 (from scripts/screengame.ini, the game screen's own, index 0: its
+picture ANIM48 and button BUTTON3 there, which are the top bar's: a game bug noted in the roadmap), its preparation
+0x421F30 and its drawing 0x4218F0, traced in the emulator with `re/emu/sesion56/endtrace.sh` (drawtrace with the CRT's
+floating point table 0x6C8748..0x6C875C filled as its initializer 0x639BBE does: the load stopped at the R6002 trap
+without it). Its texts (`compose_end_screen`, letters.cpp; 14 new, paired with the Spanish exe by
+`re/emu/sesion53/fn_texts.py 4218f0 421f27` and «OK» by hand: Spanish 0x69AA90) over the ranking of part 1
+(`fn_4220d0`, its rows unchanged). Nothing of the world changed; ctest, letters-check and event-news-check equal in
+both languages, the VPK, the viewer's shots (`end-windows`, `goal-alderman`).
+
+## The event videos' window's texts of every code (2026-11-28)
+
+With the videos on every code opens the window (the game's end session hooked the sound's .sks videos into it). Its
+texts (`compose_event_window`, letters.cpp; 70 new texts, its drawing paired with the Spanish exe by
+`re/emu/sesion53/fn_texts.py 4674e0 4692e1`): `scripts/event-window-check.sh` (`tools/oracle/event_window_oracle.py`,
+`p3save ... event-window`) runs the drawing 0x4674E0 in the emulator for event_news_oracle.py's cases with the
+graphics' calls answered without drawing (the picture's size 400 × 300) and takes each text box (0x420A10: its text,
+x, y, width; it answers y + 1000 so that the next box tells the gap), stopping at the texts' end 0x468E5F: the 12
+saves × 2 languages, 117 cases each, equal; a gap broken on purpose (the pirate's 0x14): caught in both. The wedding's
+and the treasure's texts of another merchant mark his first name with 0x4F6420 when drawn (`event_window_drawn`, as
+open_event_window with the videos off); `videos_off_wedding` (1, 3, 5, 7) still equal after that refactor.
+
 ## The ships in sight of the players' ships (2026-11-28)
 
 0x50DC50 → 0x50D2B0 (`ships_in_sight.cpp`): the two ships each human ship at sea keeps ([+0x50], [+0x52]: the sea

@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "p3data/game_end.hpp"
 #include "p3data/game_fixes.hpp"
 #include "p3data/game_memory.hpp"
 #include "p3data/mail.hpp"
+#include "p3data/town_gate_window.hpp"
 #include "p3data/town_tick/internal.hpp"
 
 namespace p3::data {
@@ -2414,6 +2416,347 @@ std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts&
 	default:  // The kind's text as it is (0x548798).
 		return by_kind;
 	}
+}
+
+std::optional<std::string> compose_event_news(const SaveGame& save, const GameTexts& t, uint32_t code, uint16_t a,
+	uint16_t b, const std::string& first) {
+	const GameMemory<0x10> none;
+	const Composer c{save, t, none, 0, {}, {}};
+	auto raw = [&](uint32_t english) -> const std::string& { return t.raw_at(english); };
+	auto print = [](const std::string& format, const std::vector<std::string>& args) {
+		return GameTexts::sprintf_raw(format, args);
+	};
+	// The merchant a (0x5303C0; the game doesn't check it) and his sex ([+0x1A]: the first text, a man's).
+	const MerchantMemory* m = a < save.globals.u16(global::kWorldMerchantCount) ? c.merchant(a) : nullptr;
+	const bool man = m && m->u8(0x1A) != 0;
+	const bool player = a == save.globals.u32(global::kPlayer);
+	// The promotions (codes 0..5, 0x469C16..0x469D59): a man's and a woman's.
+	static constexpr uint32_t kRank[6][2] = {{0x6A3BD0, 0x6A3C34}, {0x6A3BD4, 0x6A3C38}, {0x6A3BD8, 0x6A3C3C},
+		{0x6A3BE0, 0x6A3C44}, {0x6A3BDC, 0x6A3C40}, {0x6A3BE4, 0x6A3C48}};
+	switch (code) {
+	case 0:
+	case 1:
+	case 2:
+	case 3:
+	case 4:
+	case 5:
+		return raw(kRank[code][man ? 0 : 1]);
+	case 6:  // Another human elected Alderman: his title's adjective (0x4F9430), the names he keeps ([+0xE8] and
+			 // [+0xE4], read as they are: the first one by the mark [+0x1C]), his home town.
+		if (!m) {
+			return std::string();
+		}
+		return print(raw(man ? 0x6AAB84 : 0x6AAB88),
+			{c.table(0x69EE48, tick::merchants_detail::fn_4f9430(save, int(a))), c.first(m->u8(0x1C)),
+				c.merchant_family(m), c.town(m->u8(0x19))});
+	case 7:
+		return raw(0x6A3BEC);
+	case 8:
+		return raw(0x6A3C08);
+	case 9:
+		return print(raw(0x6A3C04), {c.town(a)});
+	case 0xA:
+	case 0xB:
+	case 0xC:
+	case 0xD:  // A ship launched, by its type.
+		return raw(0x6A3BF0 + 4 * (code - 0xA));
+	case 0xE:  // A wedding: the bride's first name b >> 8 and family name b & 0xFF; the groom's names if not the player.
+		if (player) {
+			return print(raw(0x6A3C00), {c.first(b >> 8), c.family(b & 0xFFu)});
+		}
+		return print(raw(0x6AAB8C), {c.merchant_first(m), c.merchant_family(m), c.first(b >> 8), c.family(b & 0xFFu)});
+	case 0x0F:
+	case 0x10:
+	case 0x19:
+	case 0x1A:
+		return std::nullopt;
+	case 0x11:
+		return print(raw(0x6A3C18), {c.town(a)});
+	case 0x12:
+		return print(raw(0x6A3C1C), {c.town(a)});
+	case 0x13:
+		return print(raw(0x6A3C20), {c.town(a)});
+	case 0x14:  // A pirate (a family name, 0x512AE0).
+		return print(raw(0x6A3C24), {c.family(a)});
+	case 0x15:
+		return print(raw(0x6A3C28), {c.town(a)});
+	case 0x16:  // A history event: its title.
+		return first;
+	case 0x17:
+		return print(raw(0x6A3C54), {c.town(a)});
+	case 0x18:
+		return raw(0x6A3C58);
+	case 0x1D:  // A treasure found.
+		if (player) {
+			return raw(0x6AAB94);
+		}
+		return print(raw(0x6AAB90), {c.merchant_first(m), c.merchant_family(m)});
+	case 0x1E:
+		return print(raw(0x6AAB98), {c.town(a)});
+	case 0x1F:  // The Hanse's tasks done (their texts take no argument here).
+		return print(raw(0x6AAB70), {c.town(b >> 8)});
+	case 0x20:
+		return print(raw(0x6AAB74), {c.town(b >> 8), c.town(b & 0xFFu)});
+	case 0x21:
+		return print(raw(0x6AAB78), {c.first(b >> 8), c.family(b & 0xFFu)});
+	case 0x22:
+		return raw(0x6AAB7C);
+	case 0x23:
+		return print(raw(0x6AAB80), {c.town(b >> 8)});
+	case 0x24:  // A task failed: b 0 or 1 (past them the game reads past its table).
+		return b < 2 ? raw(0x6AAB68 + 4u * b) : std::string();
+	case 0x25:  // The Alderman, after his video.
+		return raw(man ? 0x6A3BE8 : 0x6A3C4C);
+	default:  // 0x1B, 0x1C and past 0x25: the empty text.
+		return std::string();
+	}
+}
+
+std::string goal_line(const SaveGame& save, const GameTexts& t) {
+	const uint32_t goal = save.settings.u8(0xF);
+	const uint32_t limit = save.settings.u8(0x8);
+	// 0x49A244: past the table, or its entry 15, the line is that string alone.
+	if (limit > 0x12 || limit == 0xF) {
+		return t.raw_at(0x6D1C84);
+	}
+	std::string line = GameTexts::sprintf_raw(t.raw_at(0x6BAA0C), {t.raw_at(goal == 6 ? 0x6B2D3C : 0x69AA10 + 4 * goal)});
+	if (goal == 6 || goal == 7) {
+		line += t.raw_at(0x69AA30);
+		line += t.raw_at(0x6BAA10);
+	}
+	return line + t.raw_at(limit < 0xF ? 0x69ABEC + 4 * limit : 0x6B2D1C + 4 * (limit - 0x10));
+}
+
+EventWindowText compose_event_window(const SaveGame& save, const GameTexts& t, uint32_t code, uint16_t a, uint16_t b,
+	const std::string& first, const std::string& second) {
+	const GameMemory<0x10> none;
+	const Composer c{save, t, none, 0, {}, {}};
+	auto raw = [&](uint32_t english) -> const std::string& { return t.raw_at(english); };
+	auto print = [](const std::string& format, const std::vector<std::string>& args) {
+		return GameTexts::sprintf_raw(format, args);
+	};
+	// The merchant a (0x5303C0; the game doesn't check it) and his sex ([+0x1A]: a man's texts first).
+	const MerchantMemory* m = c.merchant(a);
+	const bool man = m && m->u8(0x1A) != 0;
+	const bool player = a == save.globals.u32(global::kPlayer);
+	// «The», his title's adjective, his rank's title by his sex, the names he keeps ([+0xE8] and [+0xE4]) and his home
+	// town: the discoveries' (0x467EA3..0x467F14) and the end's sentence.
+	auto merchant_words = [&]() -> std::vector<std::string> {
+		if (!m) {
+			return {};
+		}
+		const uint32_t sex = m->u8(0x1A) & 1u;
+		const uint32_t home = m->u8(0x19);
+		return {c.table(0x6C0EF8, sex), c.table(0x69EE48, tick::merchants_detail::fn_4f9430(save, int(a))),
+			c.table(0x6A0608, m->u8(0x39C + home) + 8 * sex), c.first(m->u8(0x1C)), c.merchant_family(m), c.town(home)};
+	};
+	EventWindowText w;
+	w.title_y = 30;
+	w.gap = 10;
+	// The promotions (0x467781..0x467C7D): a man's title and text, then a woman's; their town b.
+	static constexpr uint32_t kRank[3][4] = {{0x6A3808, 0x6A3398, 0x6A386C, 0x6A33E4},
+		{0x6A380C, 0x6A339C, 0x6A3870, 0x6A33E8}, {0x6A3810, 0x6A33A0, 0x6A3874, 0x6A33EC}};
+	switch (code) {
+	case 0:
+	case 1:
+	case 2:
+		w.title_y = 40;
+		w.title = raw(kRank[code][man ? 0 : 2]);
+		w.text = raw(kRank[code][man ? 1 : 3]);
+		break;
+	case 3:
+		w.title_y = 40;
+		w.title = raw(man ? 0x6A3818 : 0x6A387C);
+		w.text = print(raw(0x6A33A8), {c.town(b)});
+		break;
+	case 4:
+		w.title_y = 40;
+		w.title = raw(man ? 0x6A3814 : 0x6A3878);
+		w.text = print(raw(0x6A33A4), {c.town(b)});
+		break;
+	case 5:
+		w.title_y = 40;
+		w.title = raw(man ? 0x6A381C : 0x6A3880);
+		w.text = print(raw(man ? 0x6A33AC : 0x6A33F0), {c.town(b)});
+		break;
+	case 6: {  // Another merchant elected Alderman (0x467C7D): by his sex; a woman's sentence leaves the town out.
+		w.title_y = 40;
+		if (!m) {
+			break;
+		}
+		const std::string given = c.first(m->u8(0x1C));
+		const std::string family = c.merchant_family(m);
+		const uint32_t home = m->u8(0x19);
+		const uint32_t rank = m->u8(0x39C + home);
+		w.title = print(raw(man ? 0x6AA4B4 : 0x6AA4B8), {given, family});
+		if (man) {
+			w.text = print(raw(0x6AAB84), {c.table(0x6A0628, rank), given, family, c.town(home)});
+		} else {
+			w.text = print(raw(0x6AAB88), {c.table(0x69EE48, tick::merchants_detail::fn_4f9430(save, int(a))),
+												 c.table(0x6A0608, rank), given, family, c.town(home)});
+		}
+		break;
+	}
+	case 7:  // The new world, the Mediterranean's transhipment area, an Indian village (0x467E4F, 0x467F3B, 0x468869).
+	case 8:
+	case 0x18:
+		w.gap = 0;
+		w.title = raw(code == 7 ? 0x6A3824 : code == 8 ? 0x6A3840 : 0x6A3890);
+		w.text = print(raw(code == 7 ? 0x6A33B4 : code == 8 ? 0x6A33CC : 0x6A340C), merchant_words());
+		break;
+	case 9:  // The feast, the famine, the plague, the fire: a title alone with the town a.
+	case 0x11:
+	case 0x12:
+	case 0x13:
+		w.title_y = 40;
+		w.title = print(raw(code == 9 ? 0x6A383C : code == 0x11 ? 0x6A3850 : code == 0x12 ? 0x6A3854 : 0x6A3858),
+			{c.town(a)});
+		break;
+	case 0xA:  // A ship launched, by its type, at the shipyard of a.
+	case 0xB:
+	case 0xC:
+	case 0xD:
+		w.title_y = 40;
+		w.title = raw(0x6A3828 + 4 * (code - 0xA));
+		w.text = print(raw(0x6A33B8 + 4 * (code - 0xA)), {c.town(a)});
+		break;
+	case 0xE:  // A wedding (0x468180): the bride's first name b >> 8 and family name b & 0xFF.
+		w.gap = 0;
+		w.title = raw(0x6A3838);
+		if (player) {
+			w.text = print(raw(man ? 0x6A33C8 : 0x6A33F8), {c.first(b >> 8), c.family(b & 0xFFu)});
+		} else {
+			w.text = print(raw(man ? 0x6AA674 : 0x6AA678),
+				{c.merchant_first(m), c.merchant_family(m), c.first(b >> 8), c.family(b & 0xFFu)});
+		}
+		break;
+	case 0x0F:
+		w.title = raw(0x6A3844);
+		break;
+	case 0x10:  // 0x46838F: the winner's (the merchant he keeps) or nobody's.
+		w.title_y = 20;
+		w.gap = 0;
+		if (a >= save.globals.u16(global::kWorldMerchantCount)) {
+			w.title = raw(0x6A384C);
+			w.text = print(raw(0x6A33D8), {goal_line(save, t)});
+			break;
+		}
+		w.title = raw(0x6A3848);
+		if (m) {
+			std::vector<std::string> words = merchant_words();
+			words.push_back(goal_line(save, t));
+			w.text = print(raw(0x6A33D4), words);
+		}
+		break;
+	case 0x14:  // A pirate (a family name, 0x512AE0).
+		w.title = print(raw(0x6A385C), {c.family(a)});
+		w.text = print(raw(0x6A33DC), {c.family(a)});
+		break;
+	case 0x15:  // A siege of a: its army a prince's ([+0x61C] of the town's siege's army) or not.
+		w.title = print(raw(0x6A3860), {c.town(a)});
+		w.text = raw(gate_prince_army(save, a) ? 0x6A33E0 : 0x6B2BAC);
+		break;
+	case 0x16:  // A history event: its title, its text.
+		w.title = raw(0x698CC0) + first;
+		w.text = print(raw(0x6A33FC), {second});
+		break;
+	case 0x17:
+		w.title_y = 40;
+		w.title = raw(0x6A388C);
+		w.text = print(raw(0x6A3408), {c.town(a)});
+		break;
+	case 0x19:
+		w.title = raw(0x6A3894);
+		w.text = raw(0x6A3410);
+		break;
+	case 0x1A:
+		w.title = raw(0x6A3898);
+		w.text = raw(0x6A3414);
+		break;
+	case 0x1D:  // A treasure found (0x468CF1).
+		w.title = raw(0x6AA4BC);
+		w.text = player ? raw(0x6AA67C) : print(raw(0x6AA684), {c.merchant_first(m), c.merchant_family(m)});
+		break;
+	case 0x1E:  // A Hanse day: in the town of [0x6DE52E].
+		w.title = raw(0x6AA4C0);
+		w.text = print(raw(0x6AA680), {c.town(save.globals.u8(0x6DE52E))});
+		break;
+	case 0x1F:  // The Hanse's tasks done: a town founded, a road, a pirate, a lair, a town grown.
+		w.title = raw(0x6B2B48);
+		w.text = print(raw(0x6AA9AC), {c.town(b >> 8)});
+		break;
+	case 0x20:
+		w.title = raw(0x6B2B48);
+		w.text = print(raw(0x6AA9B0), {c.town(b >> 8), c.town(b & 0xFFu)});
+		break;
+	case 0x21:
+		w.title = raw(0x6B2B48);
+		w.text = print(raw(0x6AA9B4), {c.first(b >> 8), c.family(b & 0xFFu)});
+		break;
+	case 0x22:
+		w.title = raw(0x6B2B48);
+		w.text = raw(0x6AA9B8);
+		break;
+	case 0x23:
+		w.title = raw(0x6B2B48);
+		w.text = print(raw(0x6AA9BC), {c.town(b >> 8)});
+		break;
+	case 0x24:  // A task failed: b 0 or 1 (past them the game reads past its table).
+		w.title = raw(0x6B2B7C);
+		w.text = raw(0x6AA9A4 + 4u * b);
+		break;
+	default:  // 0x1B, 0x1C and past 0x24: nothing.
+		break;
+	}
+	return w;
+}
+
+EndScreenText compose_end_screen(const SaveGame& save, const GameTexts& t, bool has_winner, uint8_t winner) {
+	const GameMemory<0x10> none;
+	const Composer c{save, t, none, 0, {}, {}};
+	EndScreenText s;
+	s.title = t.raw_at(0x69B238);
+	// 0x421A07..0x421B93: the line under the title (font 4 at (400, 85)) and the goal's (font 2 at (400, 107)).
+	const bool campaign = save.settings.u8(0xD) == 5;
+	if (campaign || save.settings.u8(0xF) > 0) {
+		if (has_winner) {
+			const MerchantMemory* m = c.merchant(winner);
+			s.subtitle = GameTexts::sprintf_raw(t.raw_at(0x69B214),
+				{m ? c.first(m->u8(0x1C)) : std::string(), c.merchant_family(m)});
+		} else {
+			s.subtitle = t.raw_at(0x69B218);
+		}
+		if (!campaign) {
+			s.goal = t.raw_at(0x696264) + goal_line(save, t) + t.raw_at(0x696266);
+		}
+	}
+	for (int k = 0; k < 7; ++k) {
+		s.heads[k] = t.raw_at(0x69B21C + 4 * uint32_t(k));
+	}
+	// 0x421C4E..0x421ECA: the rows from y 182 while under 550, 46 apart: the first 8.
+	const std::vector<RankingEntry> ranking = fn_4220d0(save, false, has_winner);
+	const uint32_t player = save.globals.u32(global::kPlayer);
+	for (size_t k = 0; k < ranking.size() && k < 8; ++k) {
+		const RankingEntry& e = ranking[k];
+		EndScreenText::Row r;
+		r.colour = e.merchant == player ? 0xFF5555FF : e.ai ? 0xFFFFFFFF : 0xFFFF0000;
+		r.place = std::to_string(k + 1);
+		if (const MerchantMemory* m = c.merchant(e.merchant)) {
+			const uint32_t sex = m->u8(0x1A) & 1u;
+			const uint32_t home = m->u8(0x19);
+			r.words = GameTexts::sprintf_raw(t.raw_at(0x69D960),
+				{c.table(0x6C0EF8, sex), c.table(0x6A0C18, tick::merchants_detail::fn_4f9430(save, int(e.merchant))),
+					c.table(0x6A0608, m->u8(0x39C + home) + 8 * sex), c.first(m->u8(0x1C)), c.merchant_family(m),
+					c.town(home)});
+		}
+		const int32_t numbers[7] = {e.points, e.reputation, e.wealth, int32_t(e.ships), int32_t(e.offices), e.buildings,
+			e.employees};
+		for (int n = 0; n < 7; ++n) {
+			r.numbers[n] = std::to_string(numbers[n]);
+		}
+		s.rows.push_back(std::move(r));
+	}
+	return s;
 }
 
 std::optional<std::string> compose_ticker(const SaveGame& save, const GameTexts& t, const SaveGame::TickerLine& line) {

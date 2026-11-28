@@ -168,14 +168,25 @@ void ticker_queue() {
 	send_ticker(save, 2, 0x13, 4);  // The plague: no line.
 	send_ticker(save, 0x10002, 0x0C, 9);  // The merchant's low 16 bits; a fixed text.
 	send_ticker_text(save, 2, 0x6C34CC, 3);
-	send_ticker_interface(save, 2, 0x10, 5);
 	const std::vector<SaveGame::TickerLine> lines = take_ticker(save);
-	check(lines.size() == 4, "four lines for the player");
-	check(lines[0].kind == 0x16 && lines[0].e == 7 && !lines[0].text && !lines[0].interface, "a line");
+	check(lines.size() == 3, "three lines for the player");
+	check(lines[0].kind == 0x16 && lines[0].e == 7 && !lines[0].text, "a line");
 	check(lines[1].kind == 0x0C && lines[1].e == 0, "a fixed text's argument as 0");
 	check(lines[2].text == 0x6C34CC && lines[2].e == 3, "the game's own line");
-	check(lines[3].interface && lines[3].e == 0, "an interface's line");
 	check(take_ticker(save).empty(), "taken once");
+}
+
+// The event videos' windows (0x469AF0): in order, the oldest dropped past 32, taken once.
+void event_windows() {
+	SaveGame save = world();
+	for (uint32_t k = 0; k < 34; ++k) {
+		open_event_window(save, 0x10, uint16_t(k), 6, "a", std::string());
+	}
+	const std::vector<SaveGame::EventWindow> windows = take_event_windows(save);
+	check(windows.size() == 32 && windows.front().a == 2 && windows.back().a == 33, "the last 32");
+	check(windows[0].code == 0x10 && windows[0].b == 6 && windows[0].first == "a" && windows[0].second.empty(),
+		"a window's fields");
+	check(take_event_windows(save).empty(), "taken once");
 }
 
 // A letter's text as the game's text box reads it (0x462540).
@@ -294,6 +305,7 @@ int main() {
 	sending();
 	reading_and_deleting();
 	ticker_queue();
+	event_windows();
 	text_codes();
 	map_picture();
 	if (failures) {

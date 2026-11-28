@@ -497,7 +497,9 @@ void Sailing::fn_60d299(size_t b, bool sailors) {
 			// The news for everybody (0x60EAC1..0x60EB42): a pirate beat the
 			// loser's merchant: his home town, [+0x1A], title (0x4F9430), rank
 			// at home, [+0x1C], [+0x1D], the battle's [+0x1E90], [+0x1E91] and
-			// the ships lost. The window (0x469380, 0x469AF0) is the interface.
+			// the ships lost. Then, when the loser isn't the local player, the
+			// event videos' window (0x60EB55: 0x14 with the battle's [+0x1E91])
+			// and the battles' [+0x408] the tick.
 			const uint16_t m = u16(0x35C - 2 * winner);
 			// Past the merchants the game reads past them. Unreachable: the
 			// side a pirate beats is a merchant's (pirates don't fight each
@@ -517,6 +519,7 @@ void Sailing::fn_60d299(size_t b, bool sailors) {
 				send_letter(save_, kLetterToChronicle, letter);
 			}
 			if (save_.globals.u32(kPlayer) != m) {
+				open_event_window(save_, 0x14, u8(0x1E91), 0, std::string(), std::string());
 				g.set<uint32_t>(0, 0x408, tick);
 			}
 		}

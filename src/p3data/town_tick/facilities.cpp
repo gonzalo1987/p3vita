@@ -542,11 +542,15 @@ void fn_5083b0(SaveGame& save, int town, int32_t work) {
 		MerchantMemory& m = save.merchants[ship.owner()].memory;
 		m.u16(0x478) = uint16_t(m.u16(0x478) + 1);  // Barcos construidos.
 		// Si el dueño es un jugador humano: the ticker line «Launch in X»
-		// (0x508514: kind 6, the ship) y, si es el jugador, la ventana del
-		// barco nuevo (0x469380 y 0x469AF0, que puede encolar una operación;
-		// the interface's, not reproduced).
+		// (0x508514: kind 6, the ship) and, to the local player, the event
+		// videos' window (0x50852A: 0xA + the ship's type, 0 to 3, with the
+		// town and the ship).
 		if (m.u16(8) == 0) {
 			send_ticker(save, ship.owner(), 6, index);
+			const uint32_t type = ship.memory.u8(0xE);
+			if (ship.owner() == save.globals.u32(global::kPlayer) && type <= 3) {
+				open_event_window(save, 0xA + type, uint16_t(town), index, std::string(), std::string());
+			}
 		}
 	}
 	// 0x613920: escena del puerto (no se traduce).

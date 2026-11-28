@@ -43,8 +43,8 @@
 //   [+0x62C]  u8 fracción de brea gastada (en 1/256)
 //
 // The letters (0x4D6530) are sent as in the game (src/p3data/mail.cpp): the
-// news 0x38 and 0x53 to the chronicle and the prince's payment 0x85. Not
-// reproduced: the windows to the player (0x469380, 0x469AF0) and the
+// news 0x38 and 0x53 to the chronicle and the prince's payment 0x85, and the
+// event videos' window of a new army (0x469380, 0x469AF0). Not reproduced: the
 // graphics (0x6E51AC, [+0x77], the objects [+0x1F8], [+0x574], [+0x5DC]...),
 // which don't change the simulation.
 
@@ -1400,16 +1400,24 @@ void fn_635740(SaveGame& save, int siege) {
 //   Al final, la fuerza de cada bando ([+0x57C], [+0x580] con los objetivos),
 //   el objetivo (0x62E810), [+0x5D4] y el bit 0x10 de la situación de la
 //   ciudad.
-// Not reproduced: the window to the player (his home town or he is its
-// mayor: 0x469380 and 0x469AF0) and the graphics (the objects [+0x5DC..]
-// and, for the town in view, 0x62C730). The news 0x53 to the chronicle is
-// sent.
+// The event videos' window to the local player when it is his home town or
+// he is its mayor (0x629CEA: 0x15 with the town); not reproduced: the
+// graphics (the objects [+0x5DC..] and, for the town in view, 0x62C730). The
+// news 0x53 to the chronicle is sent.
 void fn_629c60(SaveGame& save, int siege, uint8_t kind, uint8_t r, uint8_t flag) {
 	SiegeExtras& ex = save.siege_extras[size_t(siege)];
 	SiegeArmyMemory& a = *ex.army;
 	const GlobalMemory& g = save.globals;
 	if (a.u16(0x3A) != 0 || a.u16(0x21E) != 0) {
 		return;  // The army is not new. Checked with the oracle: scenario siege_branches (saves 3 and 5, direct calls).
+	}
+	{
+		const uint32_t player = g.u32(global::kPlayer);
+		const uint32_t place = a.u8(0x5D3);
+		if ((player < save.merchants.size() && save.merchants[player].memory.u8(0x19) == place) ||
+			save.towns[place].memory.u8(0x6F1) == player) {
+			open_event_window(save, 0x15, uint16_t(place), 0, std::string(), std::string());
+		}
 	}
 	// Lo que tuviera de antes (en un ejército nuevo no hay nada).
 	a.u16(0x590) = 0;

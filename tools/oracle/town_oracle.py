@@ -30,6 +30,9 @@ El estado son copias de la memoria del juego, por regiones:
   TK     the ticker lines sent to the local player since the start (0x548CA0,
          silenced, with the merchant = *0x6DFC14 and a kind that has a line):
          u8 kind and u16 argument each (0 for a kind of a fixed text)
+  EW     the event videos' windows the world opened (0x469AF0), the last 32:
+         u32 code, u16 a, u16 b, and each of its two strings as a u16 length
+         and its bytes
   Y      tiempos de viaje entre ciudades ([+0x6C] del mundo, n × n bytes)
   V      convoyes (*0x6DD7A8, tantos registros de 0x3C como [0x6DD896])
   Q      rutas de los barcos: por cada barco con [+0x24], u16 barco, u32 nº de
@@ -238,7 +241,7 @@ STORM_UI_JUMPS = {0x50596F: 0x505983, 0x5059CA: 0x5059E0}
 # At a sea battle's end (0x60D299) the news ticker's window (*0x6CC7E8,
 # 0x469380 and 0x469AF0) is jumped over (0x60EB55 → 0x60EBAC); the tick in
 # the battles object's [+0x408] is kept.
-PIRATE_JUMPS = {0x60EB55: 0x60EBAC}
+PIRATE_JUMPS = {}  # (Until 2026-11-28 the window was jumped over: 0x60EB55 → 0x60EBAC; now recorded, region EW.)
 # 0x506720's local [esp+0x18] is never initialized: a raider's attack on a
 # town (0x506F41) passes it to 0x5062F0 as the head of a list, so the new
 # convoy's next [+0x8] is whatever the stack held (then the local keeps the
@@ -262,6 +265,22 @@ NEST_ATTACK_HEAD_AT = 0x40
 # expired road task (retouch_unchecked.py road_expired) jumped to 0 in
 # 0x4B4E30. Always on, as the window can open from any part.
 WINDOW_JUMPS = {0x46938F: 0x4693A1}
+# The event videos' window (*0x6CC7E8, the class 0x66E7F0 of 0x480 bytes, which the interface makes at the start,
+# 0x426AA8) and the end screen (*0x6CBB30, the class 0x4215D0 of 0x350 bytes, 0x42F128): the oracle makes both,
+# zeroed, as a game always has them. A promotion sends its ticker line and opens its window only when the window
+# exists (0x4F82FE); the end of the game takes its winner from the end screen's ranking (0x4220B0) with the screen's
+# byte [+0x34C] at 0 (game_end.hpp). The window's 0x469AF0 runs (it queues the window, as when it can't open:
+# WINDOW_JUMPS) and each call of the world is recorded for tick_probe (region EW, SaveGame::event_windows): the code,
+# the two u16 and the two strings (CStrings at [esp+0x10] and [esp+0x14]), the last 32 kept.
+EVENT_WINDOW_POINTER, EVENT_WINDOW_SIZE = 0x6CC7E8, 0x480
+END_SCREEN_POINTER, END_SCREEN_SIZE = 0x6CBB30, 0x350
+EVENT_WINDOW_OPEN = 0x469AF0
+EVENT_WINDOW_CLASS = (0x466D70, 0x46AB50)  # the window's own code (its queue calls 0x469AF0 again at 0x469793)
+EVENT_WINDOWS_KEPT = 32
+# With the videos off (the settings' [+0x26] not 1; never in the saves) the window gives the game screen (*0x6CBB40)
+# a news line at once: its call 0x42B4C0 (thiscall, a CString by value) skipped (the viewer composes the line,
+# compose_event_news, checked by scripts/event-news-check.sh). event_news_oracle.py takes the line there instead.
+EVENT_WINDOW_NEWS = (0x46A211, 0x46A863)
 # Two of the CRT's static initializers fill tables of text pointers at start
 # (0x6A0BC8.., among them the monument letter's adjectives 0x6A0C18, and
 # 0x6A1778.., the battles' «Your snaikka»...): only constant stores, so the
@@ -612,18 +631,18 @@ QUIET_EVENTS = {
     0x5C6BA0: 0, 0x5C6BF0: 0,  # vuelve a dibujar una zona (*0x6E5558)
     0x494990: 8, 0x4778A0: 8,  # avisos de un barco que cambia de dueño (*0x6CE6D0, *0x6CC950)
     0x5C6740: 0x14,  # interfaz (objeto en ecx, que aquí es 0)
+    # The Alderman elected is the local player (0x4DBBD0): LastWon.eld written (CFile, GetFullPathNameA...), which
+    # nothing reads; p3vita skips it (@skip, events_mayor.cpp).
+    0x5499F0: 0,
 }
 # Saltos sobre trozos de interfaz: dirección → adónde se salta.
 EVENT_JUMPS = {
-    0x4DC326: 0x4DC377,  # 0x4DC1F0: ventana de la interfaz (*0x6CC7E8, 0x469380 y 0x469AF0)
     0x52590C: 0x5259B8,  # 0x5256F0: la ciudad que se ve (*0x6E51AC, [+0xC324]) no es nunca la del edificio
-    # 0x629C60 (el ejército sitiador nuevo, operación 0x8E): la ventana al
-    # jugador si es su ciudad (*0x6CC7E8, 0x469380 y 0x469AF0) y los gráficos
-    # si es la ciudad que se ve (*0x6E51AC, [+0xC324]; 0x4B2200, 0x62C730).
-    0x629CEA: 0x629D3B,
+    # 0x629C60 (el ejército sitiador nuevo, operación 0x8E): los gráficos si es
+    # la ciudad que se ve (*0x6E51AC, [+0xC324]; 0x4B2200, 0x62C730). (Its window
+    # to the player, 0x629CEA, is recorded: region EW.)
     0x62B239: 0x62B261,
     0x4ECD3E: 0x4ECD71,  # 0x4ECB14 (evento 0x38): el monumento, si es la ciudad que se ve (0x590680)
-    0x4E0DB9: 0x4E0E13,  # 0x4E09D4 (evento 0x24, fase 1): la ventana (*0x6CC7E8, 0x469380 y 0x469AF0)
     # The mission interpreter's 0xF7 (0x4ED4A0) with its ticker line to the player: the messages window told
     # (0x47D1F0 on 0x6CC960, the interface's) when no battle window is open (0x4F3940).
     0x4EDF27: 0x4EDF31,
@@ -792,6 +811,20 @@ class TownOracle(SaveOracle):
             operations = tuple(operations) + PIRATE_OPERATIONS
         super().__init__(exe, save, navdata)
         self.fast_read = fast_reader(self.uc)
+        for pointer, size in ((EVENT_WINDOW_POINTER, EVENT_WINDOW_SIZE), (END_SCREEN_POINTER, END_SCREEN_SIZE)):
+            block = self.alloc(size)
+            self.uc.mem_write(block, bytes(size))
+            self.write_u32(pointer, block)
+        # The window's table of methods: each answers 0 (xor eax, eax; ret), as a window not open (its methods
+        # 0xC8 and 0x118, without arguments, after a news line: 0x46A216).
+        methods, stub = self.alloc(0x400), self.alloc(0x10)
+        self.uc.mem_write(stub, bytes([0x31, 0xC0, 0xC3]))
+        self.uc.mem_write(methods, struct.pack('<256I', *([stub] * 256)))
+        self.write_u32(self.u32(EVENT_WINDOW_POINTER), methods)
+        self.event_windows = []
+        self.uc.hook_add(UC_HOOK_CODE, self._event_window, begin=EVENT_WINDOW_OPEN, end=EVENT_WINDOW_OPEN)
+        self.event_news_hooks = [self.uc.hook_add(UC_HOOK_CODE, self._event_news, begin=at, end=at)
+                                 for at in EVENT_WINDOW_NEWS]
         self.navdata = navdata
         self.operations = set(operations)
         self.cpr = read_cpr(cpr) if cpr else None
@@ -880,6 +913,28 @@ class TownOracle(SaveOracle):
         # push dword [esp+4]; call 0x51BA10; ret 4
         call = struct.pack('<i', TOWN_TICK - (TRAMPOLINE + 4 + 5))
         self.uc.mem_write(TRAMPOLINE, bytes([0xFF, 0x74, 0x24, 0x04, 0xE8]) + call + bytes([0xC2, 0x04, 0x00]))
+
+    def _event_window(self, uc, address, size, user_data):
+        # 0x469AF0 (thiscall, ret 0x14): the code, a and b (u16 each), and two CStrings by value.
+        esp = uc.reg_read(UC_X86_REG_ESP)
+        if EVENT_WINDOW_CLASS[0] <= self.u32(esp) < EVENT_WINDOW_CLASS[1]:
+            return
+        record = struct.pack('<IHH', self.u32(esp + 4), self.u32(esp + 8) & 0xFFFF, self.u32(esp + 12) & 0xFFFF)
+        for k in (16, 20):
+            p = self.u32(esp + k)
+            text = bytearray()
+            while p and len(text) < 0x4000:
+                c = self.u8(p + len(text))
+                if c == 0:
+                    break
+                text.append(c)
+            record += struct.pack('<H', len(text)) + bytes(text)
+        self.event_windows.append(record)
+        del self.event_windows[:-EVENT_WINDOWS_KEPT]
+
+    def _event_news(self, uc, address, size, user_data):
+        uc.reg_write(UC_X86_REG_ESP, uc.reg_read(UC_X86_REG_ESP) + 4)
+        uc.reg_write(UC_X86_REG_EIP, address + 5)
 
     def _quiet(self, uc, address, size, user_data):
         if address == MAIL_SEND and self.letters != 'none':
@@ -1734,6 +1789,7 @@ class TownOracle(SaveOracle):
             letter_buffers.append(data)
         out['LB'] = (0, b''.join(letter_buffers))
         out['TK'] = (0, b''.join(self.__dict__.get('ticker', [])))
+        out['EW'] = (0, b''.join(self.event_windows))
         if self.__dict__.get('battle_window'):
             out['WN'] = (BATTLE_WINDOW, struct.pack('<BII', self.u8(BATTLE_WINDOW + 0x48), self.u32(BATTLE_WINDOW + 0x5A4),
                                                     self.sound_variants))

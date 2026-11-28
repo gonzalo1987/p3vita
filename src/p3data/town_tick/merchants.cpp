@@ -650,10 +650,9 @@ void fn_4f7bb0(SaveGame& save, int merchant) {
 		fn_4f75f0(save, merchant, m.u8(0x19));
 		// If a human merchant goes up (to a rank below 6), the chronicle gets
 		// the letter 0x06 (0x4D6530 to −2): the home town, the ranks before
-		// and after, the merchant and his title (0x4F9430). The message to
-		// the player (0x548CA0), the window (0x6CC7E8: 0x469380, 0x469AF0) and
-		// the town's drawing (0x6E51AC: 0x5308A0, 0x590680, 0x5891C0) are the
-		// interface.
+		// and after, the merchant and his title (0x4F9430); then the ticker
+		// line and the event videos' window; the town's drawing (0x6E51AC:
+		// 0x5308A0, 0x590680, 0x5891C0) is the interface's.
 		const uint8_t home = m.u8(0x19);
 		const uint8_t after = m.u8(0x39C + home);
 		if (m.u16(8) == 0 && before < after && after < 6) {
@@ -664,10 +663,16 @@ void fn_4f7bb0(SaveGame& save, int merchant) {
 			letter.entry.u16(0xC) = uint16_t(id);
 			letter.entry.u16(0xE) = merchants_detail::fn_4f9430(save, merchant);
 			send_letter(save, kLetterToChronicle, letter);
-			// «Increase in social standing» (0x4F831A: kind 0x10), only while
-			// the interface's window object exists (*0x6CC7E8): a line of the
-			// interface, which the oracle never sees.
-			send_ticker_interface(save, merchant, 0x10, 0);
+			// «Increase in social standing» (0x4F831A: kind 0x10), while the
+			// event videos' window exists (*0x6CC7E8: in a game, always).
+			send_ticker(save, merchant, 0x10, 0);
+			// Its window (0x4F8342: the code the new rank − 1, the merchant
+			// and his home town) when he is the local player (the local
+			// [esp+0x18], written with the company's value, 0x4F7D77) or with
+			// the settings' [+0xD] at 0 (not in a game of one player).
+			if ((id & 0xFFFF) == save.globals.u32(global::kPlayer) || save.settings.u8(0xD) == 0) {
+				open_event_window(save, uint32_t(after) - 1, uint16_t(id), home, std::string(), std::string());
+			}
 		}
 	}
 	// Cada día, el rango en otras dos ciudades (enfrentadas en el orden).

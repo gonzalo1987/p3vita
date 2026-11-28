@@ -505,18 +505,28 @@ void send_ticker_text(SaveGame& save, uint32_t merchant, uint32_t english, uint1
 	}
 }
 
-void send_ticker_interface(SaveGame& save, uint32_t merchant, uint8_t kind, uint16_t e) {
-	const size_t before = save.player_ticker.size();
-	send_ticker(save, merchant, kind, e);
-	if (save.player_ticker.size() > before) {
-		save.player_ticker.back().interface = true;
-	}
-}
-
 std::vector<SaveGame::TickerLine> take_ticker(SaveGame& save) {
 	std::vector<SaveGame::TickerLine> lines;
 	lines.swap(save.player_ticker);
 	return lines;
+}
+
+namespace {
+
+// 0x4F6420 on another merchant a for the wedding (0xE) and the treasure (0x1D): his first name taken from the women's
+// list or the men's, which marks him (the women's list's bit 0x80 of [+0x1C], set for a woman, cleared for a man).
+void first_name_mark(SaveGame& save, uint32_t code, uint16_t a) {
+	if ((code == 0xE || code == 0x1D) && a != save.globals.u32(global::kPlayer) &&
+		a < save.globals.u16(global::kWorldMerchantCount) && a < save.merchants.size()) {
+		MerchantMemory& m = save.merchants[a].memory;
+		m.u8(0x1C) = m.u8(0x1A) ? uint8_t(m.u8(0x1C) & 0x7F) : uint8_t(m.u8(0x1C) | 0x80);
+	}
+}
+
+}  // namespace
+
+void event_window_drawn(SaveGame& save, uint32_t code, uint16_t a) {
+	first_name_mark(save, code, a);
 }
 
 void open_event_window(SaveGame& save, uint32_t code, uint16_t a, uint16_t b, const std::string& first,
@@ -525,6 +535,51 @@ void open_event_window(SaveGame& save, uint32_t code, uint16_t a, uint16_t b, co
 		save.event_windows.erase(save.event_windows.begin());
 	}
 	save.event_windows.push_back({code, a, b, first, second});
+	// With the videos off (the settings' [+0x26] not 1) 0x469AF0 writes the news line at once (0x46A1FA): for the
+	// wedding and the treasure of another merchant it takes his first name with 0x4F6420, which marks him (the women's
+	// list's bit 0x80 of [+0x1C], set for a woman, cleared for a man).
+	const bool news = save.settings.u8(0x26) != 1 && code != 0xF && code != 0x10 && code != 0x19 && code != 0x1A &&
+		code != 0x25;
+	if (news) {
+		first_name_mark(save, code, a);
+	}
+	// Then, in a game of one player (the settings' [+0xD] at least 3), the operation 0xC8 {−1, −1, 0, −1} (0x46A23B: the
+	// real-time loop's, the game running; p3vita's run_operation leaves it).
+	if (news && save.settings.u8(0xD) >= 3) {
+		std::vector<uint8_t> op(0x14, 0);
+		const uint32_t words[5] = {0xC8, 0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF};
+		std::memcpy(op.data(), words, sizeof(words));
+		save.queued_operations.push_back(std::move(op));
+	}
+}
+
+void event_window_shown(SaveGame& save, uint32_t code, bool open) {
+	if (save.settings.u8(0xD) < 3 || (!open && code >= 0xA && code <= 0xD)) {
+		return;
+	}
+	auto queue = [&](uint32_t op, uint32_t mode) {
+		std::vector<uint8_t> bytes(0x14, 0);
+		const uint32_t words[5] = {op, 0xFFFFFFFF, 0xFFFFFFFF, mode, 0xFFFFFFFF};
+		std::memcpy(bytes.data(), words, sizeof(words));
+		save.queued_operations.push_back(std::move(bytes));
+	};
+	if (open) {
+		queue(0xC8, 0);
+		queue(0xCA, 0);  // (0x46A900: the same operation's bytes, its code changed.)
+	} else {
+		queue(0xC8, 0xFFFFFFFF);
+	}
+	time_goes_on(save, !open);
+}
+
+void alderman_video_skipped(SaveGame& save) {
+	event_window_shown(save, 0x25, false);
+	if (save.settings.u8(0xD) >= 3) {
+		std::vector<uint8_t> bytes(0x14, 0);
+		const uint32_t words[5] = {0xC8, 0xFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF};
+		std::memcpy(bytes.data(), words, sizeof(words));
+		save.queued_operations.push_back(std::move(bytes));
+	}
 }
 
 std::vector<SaveGame::EventWindow> take_event_windows(SaveGame& save) {

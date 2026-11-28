@@ -850,6 +850,64 @@ bool mission_letters(SaveGame& save) {
 // (an event 0x1B) runs at once a program of its own: 0x37 with the history mission 1305's title and text (from the
 // game's file, in the archive's language), 0xE8 for the player and for the first AI merchant (the treasure found),
 // 0xF5 to the player with the same text, then a wait. False without the file or a script.
+// The event videos' windows of a few of the player's events, for their news lines (the roadmap's section 1, part 3,
+// batch 1): his promotion, his wedding, the plague and a siege in his home town, a Hanse day.
+bool event_news(SaveGame& save) {
+	if (save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+		return false;
+	}
+	const uint16_t player = uint16_t(save.player);
+	const uint8_t home = save.merchants[player].memory.u8(0x19);
+	open_event_window(save, 1, player, home, std::string(), std::string());
+	open_event_window(save, 0xE, player, 0x0503, std::string(), std::string());
+	open_event_window(save, 0x12, home, 0, std::string(), std::string());
+	open_event_window(save, 0x15, home, 0, std::string(), std::string());
+	open_event_window(save, 0x1E, save.globals.u8(0x6DE52E), 0, std::string(), std::string());
+	return true;
+}
+
+// The event videos' window's codes shown even with the videos off (the roadmap's section 1, part 3, batch 2), one
+// after another in its queue: first the player elected Alderman (0x25: without its video, a news line), then the end
+// achieved by the first other merchant (0x10), by nobody (0x10 with the world's merchants' count), by the player
+// (0x0F), then a mission won (0x19) and lost (0x1A).
+bool end_windows(SaveGame& save) {
+	const uint32_t merchants = save.globals.u16(global::kWorldMerchantCount);
+	if (save.player < 0 || uint32_t(save.player) >= merchants) {
+		return false;
+	}
+	uint16_t rival = 0xFFFF;
+	for (uint32_t m = 0; m < merchants && m < save.merchants.size(); ++m) {
+		if (m != uint32_t(save.player)) {
+			rival = uint16_t(m);
+			break;
+		}
+	}
+	if (rival == 0xFFFF) {
+		return false;
+	}
+	open_event_window(save, 0x25, uint16_t(save.player), 0, std::string(), std::string());
+	open_event_window(save, 0x10, rival, save.settings.u8(0xF), std::string(), std::string());
+	open_event_window(save, 0x10, uint16_t(merchants), save.settings.u8(0xF), std::string(), std::string());
+	open_event_window(save, 0x0F, uint16_t(save.player), 0, std::string(), std::string());
+	open_event_window(save, 0x19, uint16_t(save.player), 0, std::string(), std::string());
+	open_event_window(save, 0x1A, uint16_t(save.player), 0, std::string(), std::string());
+	return true;
+}
+
+// A ship of the player's launched (the event videos' window 0xA + its type at its town, b the ship, as facilities.cpp
+// opens it): with the videos on, its window and, when it closes, the new ship's name dialog.
+bool ship_launched(SaveGame& save) {
+	for (size_t k = 0; k < save.ships.size(); ++k) {
+		const ShipMemory& m = save.ships[k].memory;
+		if (int(save.ships[k].owner()) == save.player && m.u8(0xE) < 4) {
+			open_event_window(save, 0xA + m.u8(0xE), uint16_t(save.merchants[size_t(save.player)].hometown()),
+				uint16_t(k), std::string(), std::string());
+			return true;
+		}
+	}
+	return false;
+}
+
 bool mission_windows(SaveGame& save) {
 	const MissionProgram history = mission_file(save, 1305);
 	uint16_t event = 0xFFFF;
@@ -1389,6 +1447,15 @@ const char kDebugStatesHelp[] =
 	"  letters     letters with buttons: a suitor, a proposal, the prince's request\n"
 	"              and a townsman who can't pay back the player's loan\n"
 	"  informer-map  the informer in Luebeck and a treasure map's letter of the player's\n"
+	"  event-news  the event videos' windows of a few events (the player's promotion and\n"
+	"              wedding, the plague and a siege at home, a Hanse day): their news lines\n"
+	"  end-windows  the event videos' window of the end and the missions (videos off):\n"
+	"              the Alderman's line, a competitor won, nobody did, the player did, a\n"
+	"              mission won and lost\n"
+	"  ship-launched  a ship of the player's launched: its event window (videos on) and its\n"
+	"              name's dialog\n"
+	"  goal-alderman  the game's goal to become Alderman in 10 years (the settings' [+0xF] 3,\n"
+	"              [+0x8] 9: the end window's and the end screen's goal lines)\n"
 	"  mission-windows  the mission interpreter's windows: a history event, two treasures\n"
 	"              found and a message window\n"
 	"  mission-letters  the missions' letters from the game's files: two answers, one,\n"
@@ -1917,6 +1984,24 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 			}
 		} else if (state == "letters") {
 			letters_with_buttons(save);
+		} else if (state == "event-news") {
+			if (!event_news(save)) {
+				error = "the save has no player";
+				return false;
+			}
+		} else if (state == "ship-launched") {
+			if (!ship_launched(save)) {
+				error = "the player has no ship";
+				return false;
+			}
+		} else if (state == "goal-alderman") {
+			save.settings.u8(0xF) = 3;
+			save.settings.u8(0x8) = 9;
+		} else if (state == "end-windows") {
+			if (!end_windows(save)) {
+				error = "the save has no player or no other merchant";
+				return false;
+			}
 		} else if (state == "mission-windows") {
 			if (!mission_windows(save)) {
 				error = "the save has no mission script or the game's mission 1305 isn't there";
