@@ -152,6 +152,10 @@ void event_window_shown(SaveGame& save, uint32_t code, bool open);
 // method 0x118, 0x469510: event_window_shown closed) and, in a game of one player, 0xC8 {−1, −1, 0, −1} queued
 // (0x46A7DC); the news line «You are Alderman» follows (compose_event_news).
 void alderman_video_skipped(SaveGame& save);
+// The event videos' window drawn for `code` and a (0x4674E0, each frame it is shown; the viewer when it opens): the
+// wedding's and the treasure's texts of another merchant take his first name with 0x4F6420, which marks him (as
+// open_event_window does with the videos off, when the news line is written).
+void event_window_drawn(SaveGame& save, uint32_t code, uint16_t a);
 void open_player_message(SaveGame& save, const std::string& text);
 std::vector<std::string> take_player_messages(SaveGame& save);
 

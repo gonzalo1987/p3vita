@@ -3007,6 +3007,18 @@ without it). Its texts (`compose_end_screen`, letters.cpp; 14 new, paired with t
 (`fn_4220d0`, its rows unchanged). Nothing of the world changed; ctest, letters-check and event-news-check equal in
 both languages, the VPK, the viewer's shots (`end-windows`, `goal-alderman`).
 
+## The event videos' window's texts of every code (2026-11-28)
+
+With the videos on every code opens the window (the game's end session hooked the sound's .sks videos into it). Its
+texts (`compose_event_window`, letters.cpp; 70 new texts, its drawing paired with the Spanish exe by
+`re/emu/sesion53/fn_texts.py 4674e0 4692e1`): `scripts/event-window-check.sh` (`tools/oracle/event_window_oracle.py`,
+`p3save ... event-window`) runs the drawing 0x4674E0 in the emulator for event_news_oracle.py's cases with the
+graphics' calls answered without drawing (the picture's size 400 × 300) and takes each text box (0x420A10: its text,
+x, y, width; it answers y + 1000 so that the next box tells the gap), stopping at the texts' end 0x468E5F: the 12
+saves × 2 languages, 117 cases each, equal; a gap broken on purpose (the pirate's 0x14): caught in both. The wedding's
+and the treasure's texts of another merchant mark his first name with 0x4F6420 when drawn (`event_window_drawn`, as
+open_event_window with the videos off); `videos_off_wedding` (1, 3, 5, 7) still equal after that refactor.
+
 ## The ships in sight of the players' ships (2026-11-28)
 
 0x50DC50 → 0x50D2B0 (`ships_in_sight.cpp`): the two ships each human ship at sea keeps ([+0x50], [+0x52]: the sea

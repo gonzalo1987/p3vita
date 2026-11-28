@@ -894,6 +894,20 @@ bool end_windows(SaveGame& save) {
 	return true;
 }
 
+// A ship of the player's launched (the event videos' window 0xA + its type at its town, b the ship, as facilities.cpp
+// opens it): with the videos on, its window and, when it closes, the new ship's name dialog.
+bool ship_launched(SaveGame& save) {
+	for (size_t k = 0; k < save.ships.size(); ++k) {
+		const ShipMemory& m = save.ships[k].memory;
+		if (int(save.ships[k].owner()) == save.player && m.u8(0xE) < 4) {
+			open_event_window(save, 0xA + m.u8(0xE), uint16_t(save.merchants[size_t(save.player)].hometown()),
+				uint16_t(k), std::string(), std::string());
+			return true;
+		}
+	}
+	return false;
+}
+
 bool mission_windows(SaveGame& save) {
 	const MissionProgram history = mission_file(save, 1305);
 	uint16_t event = 0xFFFF;
@@ -1438,6 +1452,8 @@ const char kDebugStatesHelp[] =
 	"  end-windows  the event videos' window of the end and the missions (videos off):\n"
 	"              the Alderman's line, a competitor won, nobody did, the player did, a\n"
 	"              mission won and lost\n"
+	"  ship-launched  a ship of the player's launched: its event window (videos on) and its\n"
+	"              name's dialog\n"
 	"  goal-alderman  the game's goal to become Alderman in 10 years (the settings' [+0xF] 3,\n"
 	"              [+0x8] 9: the end window's and the end screen's goal lines)\n"
 	"  mission-windows  the mission interpreter's windows: a history event, two treasures\n"
@@ -1971,6 +1987,11 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 		} else if (state == "event-news") {
 			if (!event_news(save)) {
 				error = "the save has no player";
+				return false;
+			}
+		} else if (state == "ship-launched") {
+			if (!ship_launched(save)) {
+				error = "the player has no ship";
 				return false;
 			}
 		} else if (state == "goal-alderman") {

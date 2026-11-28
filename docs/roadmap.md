@@ -464,8 +464,18 @@ abajo, en «Hecho»). Falta:
   del jugador), que decide además la alarma del mapa del mar (0x50DC50 → 0x50D2B0, arriba).
 - [ ] La ventana de los vídeos de sucesos (*0x6CC7E8) es del apartado 1 (partes 2 a 4, hechas el 28-11-2026: el motor
   manda sus 25 llamadas, el visor la enseña como el juego con los vídeos apagados, sus líneas de noticias, la ventana del
-  final y la pantalla del final). Engancharle los vídeos de la parte 6 (`start_event_video`, la opción «Vídeos»): en
-  curso, en la sesión del final, a petición del usuario (28-11-2026). Ojo: el motor sigue el byte de los vídeos de los
+  final y la pantalla del final). Los vídeos de la parte 6 enganchados en ella (28-11-2026, sesión del final, a
+  petición del usuario): con los vídeos encendidos ([+0x26] 1; la opción «Vídeos» lo escribe al aceptar o cancelar las
+  opciones, como el juego, 0x45DFD3 y 0x4604B4) todos los códigos abren la ventana con su vídeo y su música, y su
+  pergamino lleva el título y el texto de cada código (`compose_event_window`, iguales al juego en las 12 partidas y en
+  los dos idiomas: `scripts/event-window-check.sh`); al cerrarla se cortan el vídeo y su música (0x469542 → 0x4425D0).
+  Y el diálogo del nombre del barco nuevo (0x46C420 en *0x6CC93C), que el juego abre al cerrar la ventana de un barco
+  botado (0xA..0xD) con los vídeos encendidos: el papel de 8 × 5 baldosas, la pregunta por el tipo del barco, el campo
+  con el nombre propuesto (el del barco, con «%s %d» si otro ya lo tiene: `new_ship_proposed_name`), «Nombre» (lo
+  escrito) y la × (el propuesto); al cerrarse encola 0x2D y 0x2E y el tiempo sigue (`new_ship_named`). □ escribe (el
+  teclado de la Vita), X «Nombre», ○ la ×; «Nombre» más estrecho que el del juego (128) para que quepa el ○ delante de
+  la ×, a petición del usuario. Estado de prueba `ship-launched`. Falta enganchar el Bink del Gobernador (0x25), que
+  ya está en `main` (5197485, la sesión del sonido). Ojo: el motor sigue el byte de los vídeos de los
   ajustes de la partida ([+0x26], 1 en todas las partidas), y con él apagado el suceso toca la partida (la marca del
   nombre, la operación 0xC8); decidido por el usuario (28-11-2026): no se apaga.
 - [ ] **La voz del tutorial**: el MP3 de cada paso (`Musik/Tutorial/*fr.mp3`, solo en la versión española, 45 MB;

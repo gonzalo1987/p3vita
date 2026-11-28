@@ -7,6 +7,7 @@
 
 #include "p3data/game_fixes.hpp"
 #include "p3data/game_memory.hpp"
+#include "p3data/mail.hpp"
 #include "p3data/town_tick/internal.hpp"
 #include "p3data/trade.hpp"
 
@@ -844,6 +845,48 @@ bool upgrade_cost(const SaveGame& save, int town, int ship, int level, ShipUpgra
 
 OperationBytes upgrade_operation(uint32_t ship, uint32_t level) {
 	return words_operation({0x0C, ship, level});
+}
+
+std::string new_ship_proposed_name(const SaveGame& save, uint32_t ship) {
+	auto name_of = [&](uint32_t k) {
+		std::string name;
+		if (k < save.ships.size()) {
+			const ShipMemory& m = save.ships[k].memory;
+			for (size_t at = 0x160; at < 0x180 && m.u8(at) != 0; ++at) {
+				name += char(m.u8(at));
+			}
+		}
+		return name;
+	};
+	const std::string own = name_of(ship);
+	std::string name = own;
+	const uint32_t count = std::min<uint32_t>(save.globals.u16(0x6DD894), uint32_t(save.ships.size()));
+	int n = 1;
+	for (uint32_t k = 0; k < count;) {
+		const uint16_t state = save.ships[k].memory.u16(0x134);
+		if (k != ship && state != 0xE && state != 0x11 && state != 0x15 && name_of(k) == name) {
+			name = own + " " + std::to_string(++n);
+			k = 0;
+			continue;
+		}
+		++k;
+	}
+	return name;
+}
+
+void new_ship_named(SaveGame& save, uint32_t ship, const std::string& name) {
+	if (save.globals.u32(global::kPlayer) < save.globals.u16(global::kWorldMerchantCount)) {
+		for (const OperationBytes& op : rename_operations(ship, name)) {
+			queue_operation(save, op);
+		}
+	}
+	if (save.settings.u8(0xD) >= 3) {
+		OperationBytes op{};
+		const uint32_t words[5] = {0xC8, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF};
+		std::memcpy(op.data(), words, sizeof(words));
+		queue_operation(save, op);
+		time_goes_on(save, true);
+	}
 }
 
 std::vector<OperationBytes> rename_operations(uint32_t ship, const std::string& name) {

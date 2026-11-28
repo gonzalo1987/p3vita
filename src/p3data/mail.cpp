@@ -511,6 +511,24 @@ std::vector<SaveGame::TickerLine> take_ticker(SaveGame& save) {
 	return lines;
 }
 
+namespace {
+
+// 0x4F6420 on another merchant a for the wedding (0xE) and the treasure (0x1D): his first name taken from the women's
+// list or the men's, which marks him (the women's list's bit 0x80 of [+0x1C], set for a woman, cleared for a man).
+void first_name_mark(SaveGame& save, uint32_t code, uint16_t a) {
+	if ((code == 0xE || code == 0x1D) && a != save.globals.u32(global::kPlayer) &&
+		a < save.globals.u16(global::kWorldMerchantCount) && a < save.merchants.size()) {
+		MerchantMemory& m = save.merchants[a].memory;
+		m.u8(0x1C) = m.u8(0x1A) ? uint8_t(m.u8(0x1C) & 0x7F) : uint8_t(m.u8(0x1C) | 0x80);
+	}
+}
+
+}  // namespace
+
+void event_window_drawn(SaveGame& save, uint32_t code, uint16_t a) {
+	first_name_mark(save, code, a);
+}
+
 void open_event_window(SaveGame& save, uint32_t code, uint16_t a, uint16_t b, const std::string& first,
 	const std::string& second) {
 	if (save.event_windows.size() >= 32) {
@@ -522,10 +540,8 @@ void open_event_window(SaveGame& save, uint32_t code, uint16_t a, uint16_t b, co
 	// list's bit 0x80 of [+0x1C], set for a woman, cleared for a man).
 	const bool news = save.settings.u8(0x26) != 1 && code != 0xF && code != 0x10 && code != 0x19 && code != 0x1A &&
 		code != 0x25;
-	if (news && (code == 0xE || code == 0x1D) && a != save.globals.u32(global::kPlayer) &&
-		a < save.globals.u16(global::kWorldMerchantCount) && a < save.merchants.size()) {
-		MerchantMemory& m = save.merchants[a].memory;
-		m.u8(0x1C) = m.u8(0x1A) ? uint8_t(m.u8(0x1C) & 0x7F) : uint8_t(m.u8(0x1C) | 0x80);
+	if (news) {
+		first_name_mark(save, code, a);
 	}
 	// Then, in a game of one player (the settings' [+0xD] at least 3), the operation 0xC8 {−1, −1, 0, −1} (0x46A23B: the
 	// real-time loop's, the game running; p3vita's run_operation leaves it).

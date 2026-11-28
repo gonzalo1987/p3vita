@@ -19698,7 +19698,7 @@ struct EventWindowFrame {
 };
 
 void draw_event_video_window(SDL_Renderer* renderer, TextRenderer& fallback, const p3::data::SaveGame& save,
-	const EventVideoWindow& ew) {
+	const EventVideoWindow& ew, SDL_Texture* video, int video_w, int video_h) {
 	if (!g_game_art || !g_texts || !ew.shown) {
 		return;
 	}
@@ -19708,7 +19708,11 @@ void draw_event_video_window(SDL_Renderer* renderer, TextRenderer& fallback, con
 	const uint32_t code = ew.shown->code;
 	const uint32_t schluss = art.video_picture(code);
 	const int px = (kEventWindowW - kEventPictureW + 3) / 2 - 1;
-	if (schluss > 0) {
+	if (video) {
+		// The video's frame while it plays (0x46759A..0x467602: its own size, centred the same way).
+		const SDL_Rect dst = {(kEventWindowW - video_w + 3) / 2 - 1, kEventPictureTop, video_w, video_h};
+		SDL_RenderCopy(renderer, video, nullptr, &dst);
+	} else if (schluss > 0) {
 		art.draw_tex(schluss, 0, px, kEventPictureTop);
 	}
 	// Its black line (as 0x4BB430 gets them: the across ones the window's width less 14 long, under the frame's right).
@@ -19721,7 +19725,8 @@ void draw_event_video_window(SDL_Renderer* renderer, TextRenderer& fallback, con
 		SDL_RenderFillRect(renderer, &r);
 	}
 	art.draw_tex(31061, 0, 12, 316);
-	const p3::data::EventWindowText t = p3::data::compose_event_window(save, *g_texts, code, ew.shown->a);
+	const p3::data::EventWindowText t = p3::data::compose_event_window(save, *g_texts, code, ew.shown->a, ew.shown->b,
+		ew.shown->first, ew.shown->second);
 	PlaceView::Page page;
 	const int title_y = kEventPictureH + t.title_y;
 	const int box_w = kEventWindowW - 40;
@@ -21907,6 +21912,74 @@ constexpr int kEndColumns[7] = {163, 263, 363, 448, 533, 618, 703};
 void draw_screen_button(GameWindowArt& gart, TextRenderer& font, const SDL_Rect& r, const std::string& label,
 	const std::string& key, bool on);
 
+// The new ship's name dialog (*0x6CC93C, the class 0x66CA08; opened by 0x46C420 when the event videos' window of a ship
+// launched closes, with the videos on): the dialogs' paper without rolls, 8 × 5 tiles (256 × 160, 0x41C5A0), centred
+// (in the town view here); its question (0x6B0374 + 4 · the ship's type: «By what name do you want your new snaikka to
+// be known as?») in a text box 16 in from its top left, its width less 32 (0x46C920); the name's box [+0x280]
+// (BuildingParchment.ini [TextBox0]: 160 × 18, black at 0x28, the font 1) in its middle with the proposed name
+// (new_ship_proposed_name); «Name» [+0x198] (0x6B0384, Button4, 128 × 18; narrower here) centred and its close button
+// [+0xB0] (Button5, 32 × 18) at its right, both 20 over its bottom. Modal (0x462390): the time stays stopped. The Vita's keys:
+// Square writes the name (the keyboard; X or Circle end it, an empty name back to what it was), X «Name», Circle the
+// close button (the proposed name).
+struct NewShipName {
+	uint16_t ship = 0;
+	std::string proposed;  // Latin-1, [+0xAC]
+	std::string name;  // The box's, Latin-1
+	bool typing = false;
+	std::string before;  // The box's name when the writing began.
+};
+constexpr int kNewShipNameW = 8 * 32;
+constexpr int kNewShipNameH = 5 * 32;
+constexpr int kNewShipNameDialog = 31;  // GameWindowArt::draw_dialog's key.
+
+struct NewShipNameFrame {
+	SDL_Rect on_screen{};
+	NewShipNameFrame() {
+		const int view_h = kScreenHeight - kBarHeight;
+		on_screen = {(g_town_right - kNewShipNameW) / 2, kBarHeight + (view_h - kNewShipNameH) / 2, kNewShipNameW,
+			kNewShipNameH};
+	}
+	// In the dialog's coordinates.
+	static SDL_Rect box() { return {(kNewShipNameW - 160) / 2, (kNewShipNameH - 18) / 2, 160, 18}; }
+	// «Name»: the game's Button4 is 128 wide; here as wide as its key and label need, centred the same, so that the close
+	// button's key fits before it (the user, 28-11-2026).
+	static std::string name_label() { return exe_text(0x6B0384, "Nombre", "Name"); }
+	static SDL_Rect name_button() {
+		const TextRenderer* text = g_game_art ? g_game_art->page_text() : nullptr;
+		const int w = text ? std::min(128, text->measure(BTN_CROSS " " + name_label()) + 24) : 96;
+		return {(kNewShipNameW - w) / 2, kNewShipNameH - 18 - 20, w, 18};
+	}
+	static SDL_Rect close() { return {kNewShipNameW - 32 - 20, kNewShipNameH - 18 - 20, 32, 18}; }
+	SDL_Point dialog(int x, int y) const { return {x - on_screen.x, y - on_screen.y}; }
+};
+
+void draw_new_ship_name(SDL_Renderer* renderer, TextRenderer& text, const p3::data::SaveGame& save,
+	const NewShipName& d) {
+	if (!g_game_art) {
+		return;
+	}
+	GameWindowArt& art = *g_game_art;
+	const NewShipNameFrame f;
+	art.draw_dialog(f.on_screen.x, f.on_screen.y, kNewShipNameW / 32, kNewShipNameH / 32, false, kNewShipNameDialog);
+	PlaceView::Page page;
+	const uint32_t type = d.ship < save.ships.size() ? save.ships[d.ship].memory.u8(0xE) : 0;
+	const std::string question = g_texts ? g_texts->raw_at(0x6B0374 + 4 * type) : std::string();
+	game_box(&page, question, 16, 16, kNewShipNameW - 32);
+	const SDL_Rect b = NewShipNameFrame::box();
+	page.boxes.push_back({b, latin1_to_utf8(d.name) + (d.typing ? "_" : "")});
+	page.buttons.push_back({NewShipNameFrame::name_button(), NewShipNameFrame::name_label(), PlaceView::PageAction::Act});
+	TextRenderer& font = art.page_text() ? *art.page_text() : text;
+	draw_page_items(renderer, font, art, page, f.on_screen, nullptr);
+	// The box's key (Square writes) and the close button's (Circle) before them.
+	const int lh = font.line_height();
+	font.draw(BTN_SQUARE, f.on_screen.x + b.x - font.measure(BTN_SQUARE) - 4, f.on_screen.y + b.y + (b.h - lh) / 2,
+		kButtonInk);
+	const SDL_Rect c = NewShipNameFrame::close();
+	const SDL_Rect cs = {f.on_screen.x + c.x, f.on_screen.y + c.y, c.w, c.h};
+	font.draw(BTN_CIRCLE, cs.x - font.measure(BTN_CIRCLE) - 2, cs.y + (cs.h - lh) / 2, kButtonInk);
+	art.draw_close(cs, false);
+}
+
 void draw_end_screen(SDL_Renderer* renderer, TextRenderer& fallback, const EndScreen& es) {
 	if (!g_game_art) {
 		return;
@@ -23202,6 +23275,8 @@ int main(int argc, char** argv) {
 	std::optional<EndScreenRequest> end_screen;  // What its buttons and close ask of the game screen.
 	bool touch_on_event_window = false;  // The touch began with that window open: it is the window's.
 	std::optional<EndScreen> end_screen_shown;  // The end screen over everything (its own loop in the game).
+	std::optional<NewShipName> new_ship_name;  // The new ship's name dialog (after a ship launched's window).
+	bool touch_on_new_ship_name = false;  // The touch began with that dialog open: it is the dialog's.
 	MessageWindow messages;  // The game's messages to the player (a battle...).
 	// The game's message window over the screen (game_message_layout): the ship menu's convoy question and note;
 	// `ship` the ship whose «Yes» it asks (−1: a note).
@@ -23751,6 +23826,7 @@ int main(int argc, char** argv) {
 		event_window = EventVideoWindow();
 		end_screen.reset();
 		end_screen_shown.reset();
+		new_ship_name.reset();
 		time_goes_on(save, true);  // (The real-time loop's 0xC8 after a load or a start, 0x546DEC.)
 		fleet_index = 0;
 		sea_route.clear();
@@ -24217,6 +24293,11 @@ int main(int argc, char** argv) {
 			}
 		}
 		game_speed = menu.speed;
+		// «Videos» goes into the game's settings ([+0x26], 0x45DFD3), which the event videos' window (0x469AF0) and the
+		// engine (open_event_window) read.
+		if (has_save) {
+			save.settings.u8(0x26) = settings.event_videos ? 1 : 0;
+		}
 		if (menu.spanish != settings.spanish) {
 			language_change = menu.spanish ? 1 : 0;
 		}
@@ -24298,6 +24379,9 @@ int main(int argc, char** argv) {
 			break;
 		case OptionButton::Cancel:
 			menu.screen = MenuScreen::Closed;
+			if (has_save) {
+				save.settings.u8(0x26) = settings.event_videos ? 1 : 0;  // (0x460250: the options kept, written again.)
+			}
 			break;
 		case OptionButton::Ok:
 			options_apply();
@@ -27605,10 +27689,39 @@ int main(int argc, char** argv) {
 			sound.stop_music();
 			if (to_menu) {
 				event_window = EventVideoWindow();
+				event_video.close();
+				sound.stop_video_music();
 				start_open = true;
 				start_lit = int(p3::app::StartEntry::Single);
 				menu_notice.first.clear();  // (The game's news lines stay with the game.)
 			}
+		};
+		// The new ship's name dialog: 0 «Name» (the box's name, 0x46CA3C), 1 its close button (the proposed name), 2
+		// the box (the writing begun or ended).
+		auto new_ship_name_press = [&](int which) {
+			if (!new_ship_name) {
+				return;
+			}
+			NewShipName& d = *new_ship_name;
+			if (which == 2 || d.typing) {
+				if (d.typing) {
+					d.typing = false;
+					if (d.name.empty()) {
+						d.name = d.before;
+					}
+					SDL_StopTextInput();
+				} else {
+					d.typing = true;
+					d.before = d.name;
+					d.name.clear();
+					SDL_StartTextInput();
+				}
+				return;
+			}
+			const std::string chosen = which == 0 ? d.name : d.proposed;
+			const uint16_t ship = d.ship;
+			new_ship_name.reset();
+			new_ship_named(save, ship, chosen);
 		};
 		auto event_window_press = [&](int which) {
 			if (!event_window.shown) {
@@ -27619,7 +27732,17 @@ int main(int argc, char** argv) {
 				w.a < save.globals.u16(p3::data::global::kWorldMerchantCount) || w.code == 0x0F || w.code == 0x19;
 			if (which == 2) {
 				event_window.shown.reset();
+				event_video.close();  // (0x469537 → 0x46AC50)
+				sound.stop_video_music();  // (0x469542 → 0x4425D0: the video's music stopped at once)
 				event_window_shown(save, w.code, false);
+				if (w.code >= 0xA && w.code <= 0xD) {
+					// A ship launched: its name's dialog (0x4695A2 → 0x46C420 with b, the new ship).
+					NewShipName d;
+					d.ship = w.b;
+					d.proposed = new_ship_proposed_name(save, w.b);
+					d.name = d.proposed;
+					new_ship_name = d;
+				}
 				if (EventVideoWindow::in_window(w.code)) {
 					end_screen = EndScreenRequest{event_window.quit, winner, uint8_t(w.a)};
 				}
@@ -28087,8 +28210,11 @@ int main(int argc, char** argv) {
 			// game's text (compose_event_news, letters.hpp); the codes the game always shows in its window (0x0F, 0x10,
 			// 0x19, 0x1A: the end, a mission won or lost) and the Alderman's video (0x25) to the window's queue
 			// (0x46A2BF; EventVideoWindow).
+			// With the videos on (the settings' [+0x26] 1: the window's [+0x380], 0x469B3A; the options' «Videos») every
+			// code opens the window.
+			const bool event_videos_on = save.settings.u8(0x26) == 1;
 			for (const SaveGame::EventWindow& w : take_event_windows(save)) {
-				if (EventVideoWindow::in_window(w.code) || w.code == 0x25) {
+				if (event_videos_on || EventVideoWindow::in_window(w.code) || w.code == 0x25) {
 					event_window.queue.push_back(w);
 					continue;
 				}
@@ -28110,7 +28236,7 @@ int main(int argc, char** argv) {
 			// 0x469380): no modal window over the screen (the game's messages) and no sea battle on it.
 			// The Alderman's (0x25) opens no window: without its video (a Bink: the sound's, roadmap section 5) the game
 			// closes the window at once and writes the news line «You are Alderman» (0x46A7DC..0x46A863).
-			while (!event_window.shown && !event_window.queue.empty() && !screen_message && !messages.open &&
+			while (!event_window.shown && !new_ship_name && !event_window.queue.empty() && !screen_message && !messages.open &&
 				save.battles.get<uint8_t>(0, 0x3FC) == 0xFF && save.battles.get<uint8_t>(0, 0x3FD) == 0) {
 				const SaveGame::EventWindow w = event_window.queue.front();
 				event_window.queue.pop_front();
@@ -28127,6 +28253,14 @@ int main(int argc, char** argv) {
 				event_window.shown = w;
 				event_window.quit = false;
 				event_window_shown(save, w.code, true);
+				event_window_drawn(save, w.code, w.a);
+				// Its video with the videos on (0x46AA2F..0x46AAA6: animation.ini [Video] Name<code>) and its music
+				// whatever came of it (0x46AAAC..0x46AAD3: sound.ini [Videos] Video<code>).
+				if (save.settings.u8(0x26) == 1) {
+					start_event_video(int(w.code));
+				} else if (w.code < sound_ini.videos.size()) {
+					sound.play_video_music(sound_ini.videos[w.code], sound_ini.video_volume);
+				}
 			}
 			// The game screen after them (0x423CF9): the end screen (0x42CE50; its preparation 0x421F30: the ranking and
 			// the music sound.ini [Hauptmenu] Titel1, the music playing stopped first), then, after «quit», back to the
@@ -28484,7 +28618,7 @@ int main(int argc, char** argv) {
 		const bool tutorial_on = tutorial_now && has_save && save.player >= 0 && g_game_art && small_text &&
 			(selection.mode == Mode::Saved || selection.mode == Mode::Sea) && !trading && !in_place && !in_mail &&
 			!in_menu && !stats_open && !ship_list.open && !convoy_window.open && !screen_message && !battle_popup() &&
-			!messages.open && !event_window.shown;
+			!messages.open && !event_window.shown && !new_ship_name;
 		const bool tutorial_before_on = tutorial.window > 0;
 		const bool tutorial_next_on = tutorial_now &&
 			(tutorial.window < int(tutorial.chapters[size_t(tutorial.chapter)].windows.size()) - 1 ||
@@ -28939,6 +29073,22 @@ int main(int argc, char** argv) {
 					menu_button(event.cbutton.button);
 					break;
 				}
+				if (new_ship_name && event.cbutton.button != SDL_CONTROLLER_BUTTON_START) {
+					// The new ship's name dialog: Square writes (X or Circle end the writing), X «Name», Circle closes.
+					const SDL_GameControllerButton button = SDL_GameControllerButton(event.cbutton.button);
+					if (new_ship_name->typing) {
+						if (button == SDL_CONTROLLER_BUTTON_A || button == SDL_CONTROLLER_BUTTON_B) {
+							new_ship_name_press(2);
+						}
+					} else if (button == SDL_CONTROLLER_BUTTON_X) {
+						new_ship_name_press(2);
+					} else if (button == SDL_CONTROLLER_BUTTON_A) {
+						new_ship_name_press(0);
+					} else if (button == SDL_CONTROLLER_BUTTON_B) {
+						new_ship_name_press(1);
+					}
+					break;
+				}
 				if (event_window.shown && event.cbutton.button != SDL_CONTROLLER_BUTTON_START) {
 					// The event videos' window, modal: X «continue playing», Square «quit», Circle its close button; the
 					// other keys nothing (Start still opens the options).
@@ -29194,6 +29344,14 @@ int main(int argc, char** argv) {
 					}
 					break;
 				}
+				if (new_ship_name && new_ship_name->typing) {
+					// The new ship's name: in Latin-1, 20 characters at most (as the shipyard's).
+					new_ship_name->name += utf8_to_latin1(event.text.text);
+					if (new_ship_name->name.size() > 20) {
+						new_ship_name->name.resize(20);
+					}
+					break;
+				}
 				// A ship's name being written (the shipyard's rename page), in Latin-1
 				// as the game's names; 20 characters at most.
 				if (place.typing) {
@@ -29280,6 +29438,25 @@ int main(int argc, char** argv) {
 					const SDL_Keycode key = event.key.keysym.sym;
 					if (key == SDLK_ESCAPE || key == SDLK_RETURN || key == SDLK_SPACE) {
 						end_screen_close();
+					}
+					break;
+				}
+				if (new_ship_name) {
+					// The new ship's name dialog: while writing, Backspace, and Enter or Escape end it; else Enter «Name»,
+					// D writes, Escape closes.
+					const SDL_Keycode key = event.key.keysym.sym;
+					if (new_ship_name->typing) {
+						if (key == SDLK_BACKSPACE && !new_ship_name->name.empty()) {
+							new_ship_name->name.pop_back();
+						} else if (key == SDLK_RETURN || key == SDLK_ESCAPE) {
+							new_ship_name_press(2);
+						}
+					} else if (key == SDLK_RETURN) {
+						new_ship_name_press(0);
+					} else if (key == SDLK_d) {
+						new_ship_name_press(2);
+					} else if (key == SDLK_ESCAPE) {
+						new_ship_name_press(1);
 					}
 					break;
 				}
@@ -29449,6 +29626,15 @@ int main(int argc, char** argv) {
 				side.route_drag = -1;
 				side.stop_drag = -1;
 				touch_on_event_window = false;
+				touch_on_new_ship_name = false;
+				if (new_ship_name && !in_menu) {
+					// The new ship's name dialog is modal: the touch is its.
+					touch_on_new_ship_name = true;
+					touch_on_side = false;
+					touch_on_panel = true;
+					touch_building = false;
+					break;
+				}
 				if (end_screen_shown) {
 					// The end screen fills the screen: every touch is its (OK pressed in while the finger is on it).
 					end_screen_shown->pressed = GameScreenLayout().on(end_screen_ok(), touch_start.x, touch_start.y);
@@ -29770,6 +29956,28 @@ int main(int argc, char** argv) {
 				break;
 			case SDL_FINGERUP:
 				finger_down = false;
+				if (touch_on_new_ship_name) {
+					// The new ship's name dialog: its box, «Name», its close button (with its key before it).
+					touch_on_new_ship_name = false;
+					touch_on_panel = false;
+					if (touch_moved < kTapDistance && new_ship_name) {
+						const SDL_Point p = NewShipNameFrame().dialog(touch_start.x, touch_start.y);
+						auto near = [&](const SDL_Rect& r) { return inside({r.x - 4, r.y - 5, r.w + 8, r.h + 10}, p.x, p.y); };
+						const SDL_Rect c = NewShipNameFrame::close();
+						const SDL_Rect b = NewShipNameFrame::box();
+						if (near({c.x - 18, c.y, c.w + 18, c.h})) {
+							new_ship_name_press(new_ship_name->typing ? 2 : 1);
+						} else if (near({b.x - 20, b.y, b.w + 20, b.h})) {
+							new_ship_name_press(2);
+						} else if (near(NewShipNameFrame::name_button())) {
+							if (new_ship_name->typing) {
+								new_ship_name_press(2);
+							}
+							new_ship_name_press(0);
+						}
+					}
+					break;
+				}
 				if (touch_on_event_window && end_screen_shown) {
 					touch_on_event_window = false;
 					touch_on_panel = false;
@@ -31274,7 +31482,7 @@ int main(int argc, char** argv) {
 		}
 		if (text) {
 			std::vector<std::string> right_texts;
-			if (battle_popup() || messages.open || event_window.shown ||
+			if (battle_popup() || messages.open || event_window.shown || new_ship_name ||
 				((ship_list.open || convoy_window.open || screen_message) && !in_menu)) {
 				// A window over the screen (a battle's, a message, the end, the ship list, the convoy window, the game's
 				// message): its buttons say what the keys do now, so the bar's actions, which the keys don't do while it
@@ -31636,7 +31844,11 @@ int main(int argc, char** argv) {
 			draw_screen_message(renderer, *small_text, battle_message(messages.raw, {}, true, 38, kBattleMessageRatio));
 		}
 		if (event_window.shown && small_text) {
-			draw_event_video_window(renderer, *small_text, save, event_window);
+			if (event_video.playing()) {
+				event_video.step(app_ticks());
+			}
+			draw_event_video_window(renderer, *small_text, save, event_window,
+				event_video.playing() ? event_video.texture() : nullptr, event_video.width(), event_video.height());
 		}
 		if (screen_message && small_text) {
 			draw_screen_message(renderer, *small_text, screen_message->m);
@@ -31655,6 +31867,9 @@ int main(int argc, char** argv) {
 				draw_town_list(renderer, *g_game_art, *small_text, debug_pick_list(save, debug_ui, debug_town(), town_width),
 					debug_ui.pick_row);
 			}
+		}
+		if (new_ship_name && small_text) {
+			draw_new_ship_name(renderer, *small_text, save, *new_ship_name);
 		}
 		// The end screen over all of the game's.
 		if (end_screen_shown && small_text) {

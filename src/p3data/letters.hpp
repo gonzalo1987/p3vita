@@ -103,18 +103,21 @@ std::optional<std::string> compose_event_news(const SaveGame& save, const GameTe
 // 18 the whole line is the string 0x6D1C84 (the first byte of a wide string: «d», «e» in the Spanish exe). Raw.
 std::string goal_line(const SaveGame& save, const GameTexts& texts);
 
-// What the event videos' window's drawing (0x4674E0, its jump table 0x4692E4) writes on its parchment for the codes it
-// shows even with the videos off: the end (0x0F the local player achieved the goal; 0x10 another merchant a did, or
-// nobody: a past the world's merchants) and a mission won or lost (0x19, 0x1A). Its title (raw, «\c\f4_...») from the
-// picture's height down (300: 30 lower, 20 for 0x10) and the text (raw, «\c\f1_...»; none for 0x0F) under the title,
-// 10 lower for the missions'. Each in a text box (0x420A10) 20 in from the window's left, its width less 40.
+// What the event videos' window's drawing (0x4674E0, its jump table 0x4692E4) writes on its parchment for the code,
+// a, b and the window's two strings (0x469AF0 keeps them in [+0x374] and [+0x378]): with the videos off only the end
+// (0x0F the local player achieved the goal; 0x10 another merchant a did, or nobody: a past the world's merchants) and a
+// mission won or lost (0x19, 0x1A) open it; with them on, every code. Its title (raw, «\c\f4_...») from the picture's
+// height down (300: 40, 30 or 20 lower by the code) and its text (raw; none for some codes) under the title, 10 or 0
+// lower. Each in a text box (0x420A10) 20 in from the window's left, its width less 40. Checked against the game's in
+// the 12 saves and both languages by scripts/event-window-check.sh.
 struct EventWindowText {
 	std::string title;
 	std::string text;
 	int title_y = 0;  // Below the picture's height.
 	int gap = 0;  // Between the title's last line and the text.
 };
-EventWindowText compose_event_window(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a);
+EventWindowText compose_event_window(const SaveGame& save, const GameTexts& texts, uint32_t code, uint16_t a,
+	uint16_t b, const std::string& first, const std::string& second);
 
 // What the end screen (*0x6CBB30) writes, prepared by 0x421F30 (`has_winner` and `winner`: the game screen's [+0x263A]
 // and [+0x2638], kept in its [+0x34C] and [+0x347]; the ranking 0x4220D0 then, fn_4220d0) and drawn by 0x4218F0: its
