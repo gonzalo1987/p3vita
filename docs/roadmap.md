@@ -35,8 +35,9 @@ Cómo leerla:
   intérprete entero), las campañas y el tutorial; y todas las acciones del jugador. Comprobado: el mundo entero 60 días
   en las 12 partidas de prueba sin un byte distinto (con las misiones, 30 días llamada a llamada y 60 la cola de
   eventos y las operaciones), y más de cien escenarios con estados retocados para las ramas a las que las partidas no
-  llegan. El apartado 2 está hecho (28-11-2026): lo que queda del motor es de la partida en red (apartado 8), lo que
-  el juego no usa nunca y comprobar el mundo más de 60 días (apartados 2 y 9; `ENCARGO_MOTOR.md`).
+  llegan. El apartado 2 está hecho (28-11-2026), también lo que el juego no usa nunca, el mundo comprobado hasta los 120
+  días y cada función del juego marcada en p3vita (el inventario, `docs/functions.md`): lo único que queda del motor es
+  de la partida en red (apartado 8).
 - **El visor** (lo que se juega en la Vita): la pantalla de inicio, la partida nueva, las campañas y el tutorial,
   guardar y cargar, las opciones; la ciudad con el panel lateral del juego entero; el mapa del mar; los 13 edificios con
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, partes 1
@@ -64,7 +65,7 @@ la tabla de abajo.
 
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
-| El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); queda lo de la red (apartado 8), lo que el juego no usa y comprobar más de 60 días |
+| El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026), con lo que el juego no usa, los 120 días y el inventario de funciones; queda lo de la red (apartado 8) |
 | Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan del mapa del mar sus barcos y la ruta, y detalles (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
@@ -84,7 +85,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 
 | Parte | Avance | Hecho | Lo que falta |
 |-|-|-|-|
-| La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | 3 manejadores de eventos (el 0x14 de la red; el 0x28 y el 0x29, que nadie crea) y operaciones que el juego no usa (apartado 2) |
+| La simulación sola (sin el jugador) | 99 % de su código | todas sus partes, idénticas al juego (abajo, «La simulación por partes») | el evento 0x14, de la red (apartado 8) |
 | Las acciones del jugador | las 106 operaciones del jugador | todas: los edificios, el buzón, el barco, las ofertas, la taberna, el ayuntamiento y el asedio, en el motor y en el visor; los barcos a la vista y el objetivo en el mar, la ventana de depuración de los desarrolladores (28-11-2026) | nada |
 | El final de la partida (llegar a Gobernador) | entero | el camino a Gobernador en el motor (la candidatura, los encargos, las elecciones, la reunión de la Hansa) y el objetivo de la partida; en el visor, la oficina del Gobernador, la elección y la dieta; la clasificación, las ventanas de los vídeos de sucesos con sus vídeos, sus líneas de noticias, el vídeo del Gobernador y la pantalla del final (28-11-2026) | probar los vídeos en la Vita |
 | Las misiones | enteras | la base, las 138 instrucciones del intérprete, lo que encola y lo que crea, las operaciones del jugador sobre sus cartas, el visor, las campañas y el tutorial (19..21-11-2026), con la voz del tutorial y las ventanas con vídeo (28-11-2026) | nada |
@@ -103,42 +104,38 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 ### La simulación por partes
 
 Solo la simulación (lo que hace una partida por sí sola, sin el jugador ni lo que se ve o se oye): cada parte, con
-sus funciones de entrada en el juego y todo lo que cuelga de ellas sin la interfaz.
-Las 13 están hechas y comprobadas contra el juego (el mundo entero idéntico en las 12 partidas y los escenarios
-retocados); lo que queda son tres manejadores de eventos que no se dan en una partida de un jugador (apartado 2) y
-comprobar el mundo más de 60 días (apartado 9).
+sus funciones de entrada en el juego y todo lo que cuelga de ellas sin la interfaz, también por sus tablas de métodos.
+Las 13 están hechas y comprobadas contra el juego (el mundo entero idéntico en las 12 partidas, 120 días en 9 de ellas,
+y los escenarios retocados); lo único que queda es el evento 0x14 (0x4E7BB4), de la partida en red (apartado 8).
 
-| Parte | Funciones | KB | Hecho | Lo que falta |
-|-|-|-|-|-|
-| Tick de ciudad (0x51BA10) | 155 | 67 | **100 %** | nada |
-| Tick de cada comerciante (0x4F7BB0) | 25 | 10 | **100 %** | nada |
-| Barcos: navegación, IA y convoyes (0x506720) | 152 | 62 | **100 %** de las funciones (la navegación, reescrita por estructuras sin los nombres del juego) | nada (los estados raros del barco y el convoy asaltante, hechos el 27/28-11-2026) |
-| Lo diario, tareas programadas y objetos del mundo | 12 | 2 | **100 %** | nada |
-| Asedios (0x6349F0, 0x633A90) | 28 | 15 | **100 %** | nada (la vista del asedio, que cambia la partida en tres sitios, hecha el 28-11-2026: apartado 2) |
-| Cola de eventos (0x4D85C0) | 415 | 193 | **99 %** | 3 manejadores: 0x4E7BB4 (el 0x14, la red), 0x4DDF40 y 0x4DDE70 (el 0x28 y el 0x29, que nadie crea) (la venta de un barco, entera el 28-11-2026) |
-| Operaciones que encola la simulación | 172 | 72 | **100 %** | nada conocido |
-| Camino a Gobernador | 223 | 93 | **100 %** | nada conocido |
-| Cargar partida (0x549F40) | 103 | 42 | **100 %** (idéntica en las 12 partidas; reescrita por estructuras, `savegame.cpp`) | nada (el objeto opcional del mundo, las ofertas entre comerciantes, leído desde el 28-11-2026) |
-| Guardar partida (0x549CC0) | 38 | 11 | **100 %** (la partida escrita, igual byte a byte; por estructuras, `savegame_write.cpp`) | nada |
-| Tormentas (0x5053C0) | 4 | 5 | **100 %** | nada |
-| Batallas y encuentros | 58 | 32 | **100 %** (por sus tablas de métodos son 249 funciones, 148 KB, en el mar y 41, 50 KB, en las ciudades, sin la interfaz: [cloud/battles.md](cloud/battles.md)) | nada |
-| Guiones de misiones (0x4ECF64, 0x511270) | 73 | 23 | **100 %** | nada |
-| **Toda la simulación** (advance_time y sus operaciones; no el proyecto) | 597 | 287 | **99 %** | los 3 manejadores de eventos (apartado 2) |
+| Parte | Funciones | KB | Hecho | Saltado a propósito | Lo que falta |
+|-|-|-|-|-|-|
+| Tick de ciudad (0x51BA10) | 155 | 67 | **100 %** (150) | 5 | nada |
+| Tick de cada comerciante (0x4F7BB0) | 25 | 10 | **100 %** (24) | 1 | nada |
+| Barcos: navegación, IA y convoyes (0x506720) | 152 | 62 | **100 %** (151) | 1 | nada |
+| Lo diario, tareas programadas y objetos del mundo | 12 | 2 | **100 %** (12) | 0 | nada |
+| Asedios (0x6349F0, 0x633A90) | 28 | 15 | **100 %** (27) | 1 | nada |
+| Cola de eventos (0x4D85C0) | 399 | 191 | **99 %** (384) | 14 | el evento 0x14 (0x4E7BB4, la red) |
+| Operaciones que encola la simulación | 172 | 72 | **100 %** (167) | 5 | nada |
+| Camino a Gobernador | 207 | 91 | **98 %** (193) | 14 | nada |
+| Cargar partida (0x549F40; con las batallas que construye) | 602 | 350 | **99 %** (571) | 30 | el 0x14 (por la cola de eventos) |
+| Guardar partida (0x549CC0) | 38 | 11 | **100 %** (38) | 0 | nada |
+| Tormentas (0x5053C0) | 4 | 5 | **100 %** (4) | 0 | nada |
+| Batallas y encuentros (por sus tablas de métodos) | 557 | 344 | **99 %** (531) | 25 | el 0x14 (por la cola de eventos) |
+| Guiones de misiones (0x4ECF64, 0x511270) | 46 | 16 | **92 %** (41) | 5 (el lector de ini del juego) | nada |
+| **Toda la simulación** (advance_time y sus operaciones; no el proyecto) | 581 | 285 | **99 %** (566) | 14 | el evento 0x14 |
 
-Cómo se mide: «Hecho» sale de repasar, función a función, lo que da `re/emu/sesion5/coverage_parts.py` (Python de
-Windows: `python coverage_parts.py RUTA/p3vita/src`; con un número de parte detrás, lista lo que no encuentra), que
-recorre el grafo de llamadas directas del juego desde las entradas de cada parte, sin la interfaz (los porcentajes son
-de los bytes). El script solo no sabe aún qué está hecho: cuenta como reescrito lo que en p3vita se llama
-`fn_XXXXXX`, y lo hecho con otro nombre o por estructuras (cargar y guardar, la navegación) le sale como «nombrado» (la
-dirección en un comentario) o «sin nada»; por eso sus cifras no se copian aquí. Cuando cada función lleve su marca
-(apartado 9), dará «Hecho» por sí mismo. Lo que no encuentra en p3vita y está hecho: en las misiones, el lector de ini
-del juego (0x4BE060 → 0x4BE1E0, 8 KB), que p3vita hace a su manera; y en todas, funciones pequeñas (de menos de 300
-bytes: accesos, cadenas) metidas en las que las llaman, que solo se podrán dar por seguras cuando estén marcadas. El
-grafo es estático (no sigue las tablas de métodos de las batallas) y las partes se solapan. Medido el 24-11-2026
-(igual que el 20-11-2026: desde entonces solo ha cambiado la vista). Para todo el ejecutable (`coverage.py`) no hay
-medida de avance que valga: fuera de la simulación casi todo es código de ventanas y de dibujo, que p3vita no reescribe
-instrucción a instrucción sino que dibuja a su manera; lo que cuenta de la interfaz son las órdenes que encola (las
-operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_window.cpp`).
+Cómo se mide: `re/emu/sesion5/coverage_parts.py` (Python de Windows: `python coverage_parts.py RUTA/p3vita/src`; con
+un número de parte detrás, o `all`, lista cada función sin marca y dónde la nombra p3vita) recorre el grafo de llamadas
+del juego desde las entradas de cada parte, sin la interfaz, siguiendo también las tablas de métodos que guarda un
+constructor o un destructor y sin bajar por lo saltado; cuenta como hecho lo marcado `fn_XXXXXX` o `@fn`, como saltado
+lo marcado `@skip` (el lector de ini del juego, liberar memoria, el dibujo y las ventanas que el visor hace a su manera,
+lo que solo usa `LastWon.eld`) y separa lo solo nombrado en un comentario y lo que no tiene nada (los porcentajes, de
+los bytes; las partes se solapan). Medido el 28-11-2026, con todo marcado (apartado 9). El inventario de cada función,
+dónde está y qué hace: `docs/functions.md`. Para todo el ejecutable (`coverage.py`) no hay medida de avance que valga:
+fuera de la simulación casi todo es código de ventanas y de dibujo, que p3vita no reescribe instrucción a instrucción
+sino que dibuja a su manera; lo que cuenta de la interfaz son las órdenes que encola (las operaciones) y las reglas de
+lo que enseña (`player_actions.cpp` y los `*_window.cpp`).
 
 ## Lo que falta
 
@@ -240,16 +237,24 @@ Del camino queda también, en el apartado 2, el encargo de fundar una ciudad (si
 
 ### 2. Lo que queda del motor
 
-Hecho el 27..28-11-2026 todo lo que se puede dar en una partida de un jugador (abajo, los puntos `[x]`). Lo que queda
-del motor: lo de la partida en red (el evento 0x14, las operaciones de la sala, el arranque 0xC1 del bucle de tiempo
-real: apartado 8), lo que el juego no usa nunca (el primer punto de abajo) y dos comprobaciones del apartado 9 (el mundo
-más de 60 días, el inventario de funciones). El encargo para seguir, `ENCARGO_MOTOR.md` (en la carpeta del proyecto).
+Hecho el 27..28-11-2026 todo lo que se puede dar en una partida de un jugador (abajo, los puntos `[x]`) y, el
+28-11-2026 (`re/emu/sesion57/README.md`), lo que el juego no usa nunca, el mundo más allá de los 60 días y el inventario
+de funciones (apartado 9). Lo único que queda del motor es lo de la partida en red (el evento 0x14, las operaciones de la
+sala, el arranque 0xC1 del bucle de tiempo real: apartado 8), que va con ella.
 
-- [ ] **Lo que el juego no usa nunca** (solo por completar; ninguna partida normal llega): los eventos que ningún código
-  crea, 0x0B, 0x28 (0x4DDF40, con las 3 cartas que faltan de `MAIL_CALLS`) y 0x29 (0x4DDE70); las operaciones sin quien
-  las encole, 0x3C (un edificio en venta, 0x4DAB00), 0x5C (algo de una oficina, 0x53D6D0) y las de la partida nueva que
-  no se usan, 0xAE (los nodos de una ciudad), 0xB2 (0x542980) y 0xB6 (el nombre de un comerciante); las seis que no hacen
-  nada (0x14, 0x73, 0x9C..0x9E, 0xA1) ya van como en el juego. Se probarían con estados retocados que los creen.
+- [x] **Lo que el juego no usa nunca** (28-11-2026; ninguna partida normal llega). Los eventos que ningún código crea
+  (`re/emu/sesion57/event_creators.py`: cada llamada a 0x4D8CF0 y el tipo que escribe, también desde un registro):
+  0x0B (0x4E37F4, un comerciante rico encarga un barco en un astillero de las ciudades de una máscara), 0x29 (0x4DDE70,
+  un capitán sale de la taberna: vuelve a ella sin dueño cada 14 días o queda libre) y 0x28 (0x4DDF40, un comerciante
+  le quita el capitán a un barco: lo rechaza, 0x4E; no puede pagar, 0x4F; o lo paga según el estado del barco, como el
+  0x27, con las cartas 0x51 y 0x50, y pasa a ser un 0x29; solo lo crea 0x538DA0, que nadie llama; un fallo del juego,
+  abajo, «El capitán que el evento 0x28 busca al revés y sin fin»), en `events_towns.cpp`; escenarios
+  `unused_events` y `hired_captain` (partidas 1, 3, 5 y 7: iguales). Las
+  operaciones que nadie encola: 0x3C (0x4DAB00, un edificio en subasta), 0x5C (0x53D6D0, las armas de una oficina con
+  su ciudad), 0xAE (0x5424D0, un nodo de una ciudad), 0xB2 (0x542980, el comerciante de una ciudad sin oficinas, con las
+  semillas en los propios bytes de la operación) y 0xB6 (0x536EBE, el nombre de un comerciante); escenario
+  `unused_operations` (partidas 3, 5 y 7: iguales). Las seis que no hacen nada (0x14, 0x73, 0x9C..0x9E, 0xA1) ya iban
+  como en el juego.
 - [x] **Los estados del barco** (27-11-2026, `sailing.cpp`; [oracle.md](oracle.md), «The ships' states without a
   handler»): en puerto (tabla 0x507CB0), el 8 (el barco de guardia de una ciudad, la operación 0x44: el jugador lo
   pone desde el ayuntamiento) y el 9 (0x506B8E: [+0x138] hasta 0x20, la velocidad a la mitad y luego a 0), el 0xA
@@ -554,8 +559,9 @@ La razón de fondo para reescribir el motor idéntico: si p3vita se comporta byt
 jugar en red con el juego original en un PC. Las acciones del jugador no cambian la partida directamente: son órdenes
 que van a una cola y ejecuta la simulación, y en red solo viajan esas órdenes.
 
-- [ ] La simulación entera idéntica, no solo lo que sale en las partidas de prueba (el apartado 2, hecho; falta
-  comprobar el mundo más de 60 días, apartado 9). Un solo byte distinto y las dos partidas se separan.
+- [x] La simulación entera idéntica, no solo lo que sale en las partidas de prueba (el apartado 2, hecho, con lo que
+  el juego no usa y el mundo comprobado hasta los 120 días, apartado 9; cada función del juego marcada en p3vita,
+  `docs/functions.md`). Un solo byte distinto y las dos partidas se separan.
 - [ ] Ojo: el juego tira los gestos al azar de los interiores (el ayuntamiento, 0x5A94FA, y los demás edificios) con el
   mismo `rand()` de la CRT que usa la simulación: en el PC, tener un edificio abierto cambia los números al azar de la
   partida. El visor usa un azar aparte para esos gestos. Para jugar en red habrá que ver cómo lo resuelve el juego.
@@ -615,15 +621,24 @@ Lo que ya se sabe que puede separar las partidas:
 - [ ] Más velocidad para el oráculo ([cloud/oracle-speed.md](cloud/oracle-speed.md)): `regions()` en C (un 25–30 %),
   tick_probe a la vez que el oráculo por una tubería (un 15 %), saltarse la foto de después en las llamadas que no
   escriben, comparar solo las regiones que cambian.
-- [ ] **El mundo más de 60 días contra el juego**: hoy consta idéntico 60 días en las 12 partidas (y 30 llamada a
-  llamada con las misiones); el encargo de fundar una ciudad se midió dos años solo con p3vita. Comprobar 120 días o
-  más por tramos (`re/emu/sesion48/worldmd.sh` con `--desde`, como `re/emu/sesion54/worldmd.sh`), pocas partidas a la
-  vez (la máquina la comparten varias sesiones: 4 procesos a la vez, 290 s por 20 días).
+- [x] **El mundo más de 60 días contra el juego** (28-11-2026, `re/emu/sesion57/worldmd.sh`: llamada a llamada con las
+  misiones, tramos de 5 días, 6 a la vez, unos 300 s por 30 días de una partida): del día 60 al 120, igual en las
+  partidas 1 a 7, tut0 y tut1. Lo único que salió: el invierno de la partida 5 hiela un puerto el día 72 y lo deshiela
+  el 79, y los dos escriben ellos mismos la línea de noticias del juego (0x4E492C, 0x4E9538), que paraba el oráculo
+  (0x42B4C0, ahora en `QUIET`) y que p3vita ya da al visor (`send_ticker_text`). Sin hacer, a palabra del usuario (por
+  el coste): tut2, tut3 y tut4 más allá de los 60 días.
 - [ ] Contar con `re/emu/sesion18/connect_count.sh` cuántos días tarda alguna partida en empezar sola una batalla en
   una ciudad (en 7 días, ninguna de las 12).
-- [ ] **Cada función del juego, identificable en p3vita, y el inventario de funciones** (lo pidió el usuario el
+- [x] **Cada función del juego, identificable en p3vita, y el inventario de funciones** (lo pidió el usuario el
   24-11-2026: sin eso no se puede garantizar que no falte ninguna función, y un inventario de las funciones y de lo que
-  hace cada una vendrá bien). Hoy hay de todo: unas van con su nombre `fn_XXXXXX`, otras con un nombre descriptivo y la
+  hace cada una vendrá bien). Hecho el 28-11-2026 (`re/emu/sesion57/README.md`, «Part 2»): `coverage_parts.py` lee las
+  marcas y separa lo hecho, lo saltado, lo solo nombrado y lo que falta (con un número de parte o `all`, lo que no
+  tiene marca y dónde lo nombra p3vita), sigue las tablas de métodos (una tabla que guarda un constructor o destructor
+  hace alcanzables sus métodos) y no baja por lo saltado; toda la simulación marcada, también las batallas por sus
+  tablas (una función que faltaba de verdad, 0x5348B0, los hallazgos de los miembros de los gremios al cargar,
+  reescrita); el inventario `docs/functions.md`, que escribe `tools/inventory/functions.py` desde las marcas (cada
+  función del juego, su marca, dónde está y qué hace; volver a lanzarlo tras marcar). Lo que sigue es la historia de
+  cómo estaba. Hoy hay de todo: unas van con su nombre `fn_XXXXXX`, otras con un nombre descriptivo y la
   dirección en algún comentario, y otras sin rastro (lo metido dentro de otra función, lo hecho por estructuras); así
   `coverage_parts.py` no distingue lo hecho sin ese nombre de lo que falta (arriba, «La simulación por partes»). La
   marca, desde el 24-11-2026 (abajo, «Decisiones del usuario»): el nombre `fn_XXXXXX` o, si no, `@fn 0xDIRECCIÓN` en el
@@ -637,7 +652,7 @@ Lo que ya se sabe que puede separar las partidas:
   hace); y que el script siga también las tablas de métodos, como el grafo de las batallas (`re/battles/graph.py` de
   p3vita-datos).
 - [ ] Los documentos al día: `docs/formats/mail.md` y `docs/formats/operations.md` llevan algún dato atrasado cada vez
-  que se conecta algo; las listas buenas son `MAIL_CALLS` (`tools/oracle/town_oracle.py`) y `run_operation`
+  que se conecta algo (las cartas del evento 0x28 y las operaciones que nadie encola, al día el 28-11-2026); las listas buenas son `MAIL_CALLS` (`tools/oracle/town_oracle.py`) y `run_operation`
   (`src/p3data/simulation.cpp`).
 - [ ] Pasar al inglés lo que queda en español en el repositorio (menos este documento): poco a poco, al tocar cada
   fichero por otra razón.
@@ -1038,6 +1053,15 @@ Nóvgorod), pero mira el bit de la helada (0x4000000) en la palabra de 16 bits `
 de StadtDaten.ini ([+0x2C]), donde no cabe, en vez de en la situación de la ciudad ([+0x2C8], el mismo desplazamiento
 con un 0 más): los témpanos no salen nunca. Solo es la vista. Reproducido; corregido detrás de `fix_game_bugs()` (la
 situación de la ciudad; `sea_map_life.cpp`, estado `frozen`).
+
+**El capitán que el evento 0x28 busca al revés y sin fin** (0x4DDF40; 28-11-2026, seguro, leído y comprobado con el
+oráculo): cuando un comerciante quiere quitarle el capitán a un barco, el juego busca al capitán en el primer barco de
+cada comerciante, del último al primero, si el barco no existe o si el capitán SÍ va en él (`sete`; el evento 0x27,
+0x4DDC00, que es igual, lo busca cuando no va, `setne`), y en el primer comerciante con barcos cuyo primer barco no lo
+lleve se queda en un bucle sin fin (0x4DE060 salta a sí mismo), como el 0x27. Reproducido (p3vita quita el evento
+donde el juego se colgaría); corregido detrás de `fix_game_bugs()` como el del 0x27: busca cuando el capitán no va en
+el barco, por todos los barcos de cada comerciante. Ningún código del juego crea el 0x28 (solo 0x538DA0, que nadie
+llama): no se da nunca. Escenario `hired_captain` (sin el ajuste).
 
 **La pantalla del final con piezas de la barra de arriba** (0x421770; 28-11-2026, seguro, leído y trazado): la pantalla
 carga su imagen y su botón por número (la animación 0x30 y el botón 3) del ini que le da la pantalla de juego,
