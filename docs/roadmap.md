@@ -177,25 +177,27 @@ operaciones) y las reglas de lo que enseña (`player_actions.cpp` y los `*_windo
   ciudad, y entonces no encuentra ninguna batalla; si tiene ciudad y su dueño una batalla allí, el asaltante se une a
   ella aunque sea de otra ciudad y de otro dueño (un fallo del juego, corregido detrás del ajuste: abajo). Escenario
   `convoy_raid_join` (partida 5: igual; buscando con el guía, se nota).
-- [ ] **Las llamadas a los barcos a la vista (0x50DC50) fuera del tick** (pedido el 28-11-2026 por la sesión de las
-  acciones del jugador, que reescribió 0x50DC50 → 0x50D2B0 en `ships_in_sight.{hpp,cpp}`; en `main` desde 07e68cd).
-  `advance_game_tick` ya las hace dos veces tras el tick (0xC4: 0x546A43 y 0x546A87); faltan: (1) el 0xC4 con [+0x928] del objeto de tiempo real 0x6DF2F0 (esperando una carga): la segunda llamada va por 0x549040
-  (0x546A60), que reenvía antes los avisos guardados ([+0x948], 8 de 10 bytes) con 0x548860 (cada uno vuelve a llamar
-  a 0x50DC50, 0x5488DA) y acaba con un salto a 0x50DC50 (0x5490DE), con [+0x92C] y [+0x914] a 1; (2) 0x548860 desde
-  0x548CA0 (un aviso con a ≠ 0xFF mientras [+0x92C] es 1, que lo vuelve a 0): una llamada más en el primer aviso con
-  barco o ciudad tras la carga; (3) 0xC1 (0x546953, el arranque de la partida): el jugador local, el último humano, y
-  0x50DC50 (0x5469B9) antes de 0x611E50. Una llamada de más rehace la búsqueda y repone la cuenta de las tormentas:
-  para jugar en red tiene que ser como en el juego.
-- [ ] **El asedio con la vista de la ciudad abierta**: con la vista abierta ([+0x77] del ejército, que pone 0x62B860),
-  su tick llama además a 0x62BE90, 0x62DD70, 0x62E970, 0x58CFB0 y 0x62B860 (y 0x632780 a 0x62DD70). Leído con la parte
-  9 de la ciudad viva (22..23-11-2026, `re/emu/sesion50/README.md`, «Part 9, the reading so far» y «batch 5»): esas
-  ramas son de la vista y, al menos en la llegada, siguen por la misma simulación que sin ella; pero **la vista del
-  juego cambia la partida en tres sitios**, que el visor deja como sin vista: un soldado que sale del mapa al principio
-  de la carretera en una retirada quita uno de las tropas del ejército ([+0x21E + 4 · tipo], 0x55F5C4); la escena
-  construida mientras llega el ejército pone a 0 su [+0x3C] (0x62C927, la cuenta del rescate, que entonces ya es 0); y
-  un espadachín de la ciudad que destroza el ariete pone a 0 la munición [+0x4] del ejército (0x577E77). Y la vista
-  gasta el `rand()` del mundo, como todas las criaturas. Para jugar en red cuenta que el jugador del PC tenga abierta la
-  ciudad sitiada (apartado 8).
+- [x] **Las llamadas a los barcos a la vista (0x50DC50) fuera del tick** (pedido el 28-11-2026 por la sesión de las
+  acciones del jugador; leído el 28-11-2026, `re/emu/sesion54/README.md`, «Part 9»): en una partida de un jugador el
+  juego hace las mismas que p3vita, dos tras cada avance del tiempo (0xC4: 0x546A43 y 0x546A87). Las demás (0x5469B9
+  en el 0xC1, 0x5488DA en 0x548860 y 0x5490DE en 0x549040) solo van con [+0x928] del objeto de tiempo real 0x6DF2F0,
+  que solo pone a 1 el 0xC1, y el 0xC1 solo lo encola la sala de la partida en red al empezar (0x43D030 → 0x43E040;
+  la partida nueva de un jugador encola 0xC0, 0xC6 y 0xC8, y cargar lo vuelve a 0, 0x54772C). Pasan a la partida en
+  red (apartado 8).
+- [x] **El asedio con la vista de la ciudad abierta** (28-11-2026, a elección del usuario: como el juego): los tres
+  sitios donde la vista del juego cambia el ejército que sitia, que la ciudad viva ya dibujaba, se los pasa ahora al
+  motor tras cada fotograma con la ciudad sitiada en pantalla (`TownLife::take_siege_writes`, `apply_siege_writes`):
+  un soldado que sale del mapa al principio de la carretera quita uno de las tropas de su tipo, mientras quede alguno
+  (0x55F5C4; también el que llega a la casilla del principio, que el juego mira contra la x del principio tres veces:
+  un despiste que se reproduce); el espadachín de la ciudad que destroza el ariete pone a 0 la munición (0x577E77: el
+  ejército deja de atacar); y la escena montada mientras llega el ejército pone a 0 la cuenta del rescate (0x62C927).
+  Los momentos son los de la ciudad viva, con su azar propio, no el del juego (para la red, apartado 8). Probado: la
+  aplicación con una prueba (`town_life_test`); en el visor, con el estado de prueba nuevo `siege-retreat` (el
+  ejército se rinde con sus tropas, sin defensores, a 0x40 ticks de la mitad de su retirada), los arqueros y
+  ballesteros que salen del mapa por la carretera bajan uno a uno las tropas del motor (de 5 a 2 y de 4 a 1), y con
+  `siege` (llegando, partida 5) la cuenta del rescate pasa a 0; el asedio se dibuja como antes. El ariete destrozado
+  no se ha podido forzar: los espadachines de la ciudad solo van a por él cuando no queda en pantalla ningún soldado
+  del ejército mientras ataca, y el ejército se retira en cuanto se queda sin espadachines.
 - [x] **Lo que hacen las dos llamadas de la simulación a la interfaz** (28-11-2026, leído en el código;
   `re/emu/sesion54/README.md`, «Part 4»): ninguna encola operaciones ni toca el mundo. Las operaciones que se
   apuntaron aquí (0x08, 0x09, 0x0A, 0x2F, 0x39, 0x52, 0x56–0x59, 0x61, 0x93; 0x33, 0x34, 0x36, 0x37, 0x98) salían del
@@ -425,6 +427,13 @@ que van a una cola y ejecuta la simulación, y en red solo viajan esas órdenes.
   IP, mandar y recibir; sus funciones `Network_*`). Estudiar su protocolo y los mensajes de la partida en red, y
   reescribirlos con los sockets de la Vita. La sala de la partida en red: las operaciones 0xA2..0xA6, 0xA8 y 0xA9, el
   evento 0x14 y las del bucle de tiempo real por encima de 0xC0 ([formats/operations.md](formats/operations.md)).
+  Entre ellas, el 0xC1 (0x546953, al empezar la partida en red desde la sala, 0x43D030 → 0x43E040): las marcas
+  [+0x914], [+0x928] y [+0x92C] del objeto de tiempo real 0x6DF2F0 a 1, el jugador local el último humano y 0x50DC50
+  (los barcos a la vista) antes de 0x611E50. Con [+0x928] a 1, las líneas de noticias (0x548CA0) se guardan en 8 huecos
+  ([+0x948], una por comerciante) hasta el siguiente 0xC4, cuya segunda llamada a 0x50DC50 va por 0x549040: con un
+  hueco de un humano, 0x548860 (que vuelve a contar sus barcos, 0x50DDE0, y llama a 0x50DC50) y 0x5483D0; sin él, [+0x92C]
+  y [+0x914] a 1 y 0x50DC50. Siguen siendo dos llamadas por avance, pero en otro orden con lo de la interfaz
+  (28-11-2026, `re/emu/sesion54/README.md`, «Part 9»).
 - [ ] El ajuste de corregir los fallos del juego, apagado siempre en red.
 - [ ] Los números con decimales iguales en la Vita (ARM) que en el PC (x86): hoy lo están en todo lo comprobado
   (`-ffp-contract=off`).
@@ -441,7 +450,8 @@ Lo que ya se sabe que puede separar las partidas:
   vez que se piden, con sonido o sin él: la alarma de un barco a la vista la pide el motor (0x50D2B0, con la casilla
   [+0x3B] del jugador local; reproducido, 28-11-2026), los demás el dibujo del mapa (el visor, con su azar).
 - **La vista del asedio**: con la ciudad sitiada a la vista, el juego cambia la partida en tres sitios (las tropas, la
-  cuenta del rescate y la munición del ejército) que el visor no toca (apartado 2). (El convoy asaltante que busca su
+  cuenta del rescate y la munición del ejército); p3vita lo hace también (apartado 2), pero en los momentos de su ciudad
+  viva, con su azar propio: en red no coincidirán. (El convoy asaltante que busca su
   batalla con otro barco, que estaba aquí, ya se reproduce: 28-11-2026.)
 - **El barco nuevo de una guarida sin barcos** toma su fuerza de lo que haya en la memoria (abajo, en los fallos de la
   batalla en una ciudad).

@@ -9,9 +9,11 @@ namespace p3::data {
 // The ships in sight of the players' ships at sea: the two ships each one keeps ([+0x50] and [+0x52]), which the sea
 // map lets it take as its target (the operation 0x0E: ship_pair_window.hpp sea_targets), and the storms it sees. The
 // game runs it from its real-time loop, not from advance_time: twice after each advance of the time (the code 0xC4,
-// 0x546A1C: 0x50DC50 after 0x530E80 and again, or through 0x549040 while a load waits), at a game's start (0xC1,
-// 0x5469B9) and when the view goes to a ship for a ticker line (0x548860); always with its sea map (*0x6CBDD8) and
-// *0x6CC940, which it has in a game (without them 0x50DC50 does nothing). advance_game_tick runs it as the 0xC4 does.
+// 0x546A1C: 0x50DC50 after 0x530E80 and again); in a network game also at its start (0xC1, 0x5469B9, queued only by
+// the lobby, 0x43D030) and, with the real-time object's [+0x928] that the 0xC1 sets, the second call goes through
+// 0x549040 (0x5490DE, or 0x548860's 0x5488DA with a ticker line kept for a human merchant): roadmap section 8. Always
+// with its sea map (*0x6CBDD8) and *0x6CC940, which it has in a game (without them 0x50DC50 does nothing).
+// advance_game_tick runs it as the 0xC4 does in a game of one player.
 
 // 0x50DC50 (thiscall on the ships object 0x6DD7A0): for the local player (*0x6DFC14; every human merchant in a
 // network game, [0x6DF2F0] & 2), each of his ships: alone and sailing (0xF), or the guide of its convoy sailing,

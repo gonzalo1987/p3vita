@@ -1302,6 +1302,9 @@ const char kDebugStatesHelp[] =
 	"  siege-ransom  siege-camp collecting the ransom, 40 ticks before the town pays\n"
 	"  siege-engines  siege-camp with 3 trebuchets, their troops' fraction at 0x4000 (smoke and fire)\n"
 	"  siege-target  siege-camp with its target's life at 0x3000 (its smoke and fire; a town with towers: 5.pat)\n"
+	"  siege-retreat  siege-camp giving up with its troops (as when the defenders are three times its strength):\n"
+	"              it goes back by the road's start (each soldier off the map one less of its\n"
+	"              kind's troops, given back to the engine as the game's view: 0x55F5C4)\n"
 	"  prince-loan  goods the prince of his home asked him for, accepted, in his office\n"
 	"              there (the town gate's «Loan»)\n"
 	"  order-client  a town hall order the player took in his first docked ship's town (10\n"
@@ -1698,7 +1701,7 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 				m.u8(0x37) = 1;  // (0x4EC694 needs it.)
 			}
 		} else if (state == "siege" || state == "siege-prince" || state == "siege-camp" || state == "siege-guards" ||
-			state == "siege-ransom" || state == "siege-engines" || state == "siege-target") {
+			state == "siege-ransom" || state == "siege-engines" || state == "siege-target" || state == "siege-retreat") {
 			// A siege of the player's home town now (the operation 0x8E: 0x633AF0 with the kind 0, r 0x40, no request
 			// letters): its army made and set up; siege-prince the prince's army (its [+0x61C]). The town gate's pages.
 			const uint32_t home = m.u8(0x19);
@@ -1714,7 +1717,7 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 				save.siege_extras[home].army->u8(0x61C) = 1;
 			}
 			if (state == "siege-camp" || state == "siege-guards" || state == "siege-ransom" ||
-				state == "siege-engines" || state == "siege-target") {
+				state == "siege-engines" || state == "siege-target" || state == "siege-retreat") {
 				// Arrived at its camp before the gate (its arrival's countdown [+0x42] at 0, no groups to come [+0x6F]):
 				// the scene built attacking (the living town's siege, part 9).
 				save.siege_extras[home].army->u16(0x42) = 0;
@@ -1727,6 +1730,23 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 				for (uint32_t k = 0; k < 4; ++k) {
 					save.towns[home].memory.u8(0x998 + k) = kGuards[k];
 					save.siege_extras[home].army->u16(0x232 + 4 * k) = kGuards[k];
+				}
+			}
+			if (state == "siege-retreat") {
+				// Giving up with its troops, as its battle sets it when the defenders are more than three times its
+				// strength (0x6299A7..: [+0x78] 1, the town's [0x2C8] bit 0x10 off, the retreat's countdown [+0x3A] twice
+				// [+0x6A]): it goes back by the road's start.
+				// The town without soldiers on duty (its [0x998..0x99B] and the army's copies 0), so that the army keeps
+				// its troops on its way.
+				auto& a = *save.siege_extras[home].army;
+				a.u8(0x78) = 1;
+				save.towns[home].memory.u32(0x2C8) &= ~0x10u;
+				// Its countdown 0x40 ticks above its half ([+0x6A]: there the field turns from the retreat's point to the
+				// road's start), so that its soldiers, still on their way, go off the map by the road's start.
+				a.u16(0x3A) = uint16_t(a.u16(0x6A) + 0x40);
+				for (uint32_t k = 0; k < 4; ++k) {
+					save.towns[home].memory.u8(0x998 + k) = 0;
+					a.u16(0x232 + 4 * k) = 0;
 				}
 			}
 			if (state == "siege-engines") {
