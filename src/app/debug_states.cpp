@@ -197,6 +197,84 @@ bool convoy_attack(SaveGame& save) {
 	return private_convoy(save) >= 0 && pirate_attack(save);
 }
 
+// sea-target: the player's first ship (the sea map's chosen one: his lowest), docked out of a convoy, ordered to sail
+// to the last town (or the first; the operation 0x00, run at the first tick); then follow_sea_target. -1 if it can't.
+int sea_target_ship = -1;
+
+bool sea_target(SaveGame& save) {
+	int ship = -1;
+	for (size_t i = 0; i < save.ships.size() && ship < 0; ++i) {
+		const SavedShip& s = save.ships[i];
+		if (s.in_use() && s.status() != kShipSunk && s.owner() == save.player) {
+			ship = int(i);
+		}
+	}
+	if (ship < 0 || !save.ships[size_t(ship)].docked() || save.ships[size_t(ship)].convoy() < save.convoy_count() ||
+		save.ships[size_t(ship)].town() >= save.towns.size()) {
+		return false;
+	}
+	const uint8_t town = save.ships[size_t(ship)].town();
+	const uint32_t target = town + 1u == save.towns.size() ? 0u : uint32_t(save.towns.size() - 1);
+	const uint32_t fields[5] = {0x00, uint32_t(ship), target, 0, 0};
+	std::vector<uint8_t> op(sizeof(fields));
+	std::memcpy(op.data(), fields, sizeof(fields));
+	save.queued_operations.push_back(op);
+	sea_target_ship = ship;
+	return true;
+}
+
+}  // namespace
+
+// Once that ship sails (0xF) half a day out of its port, the ship menu's «Pirate» for it (the operation 0x0D with 1,
+// queued as the button does): the computer's ships that sail by then come into its sight (0x50DC50) and the sea map
+// lets it take one as its target. Then the ships in its sight are printed whenever they change (their place on the sea
+// map, for the steps' taps).
+bool follow_sea_target(SaveGame& save) {
+	static uint32_t sailing_since = 0;
+	static uint32_t queued_at = 0;
+	static uint64_t seen = ~uint64_t(0);
+	if (sea_target_ship < 0 || size_t(sea_target_ship) >= save.ships.size()) {
+		return false;
+	}
+	const ShipMemory& s = save.ships[size_t(sea_target_ship)].memory;
+	const uint32_t now = save.globals.u32(global::kWorldTick);
+	if (s.u16(0x134) != 0xF) {
+		sailing_since = 0;
+		return s.u16(0x134) < 0x11;
+	}
+	if (sailing_since == 0) {
+		sailing_since = now;
+	}
+	if (s.u8(0x15C) == 0) {
+		if (now - sailing_since >= 0x80 && queued_at != now) {
+			queued_at = now;  // Once a tick: the queue runs after the next one.
+			const OperationBytes op = pirate_operation(uint32_t(sea_target_ship), true);
+			save.queued_operations.push_back(std::vector<uint8_t>(op.begin(), op.end()));
+		}
+		return true;
+	}
+	const uint64_t places = s.u32(0x50) | uint64_t(s.u16(0x3A)) << 32;
+	if (places != seen) {
+		seen = places;
+		std::printf("sea-target: tick %u, ship %d at (%d, %d), in sight", unsigned(now), sea_target_ship,
+			int(s.s16(0x1E)), int(s.s16(0x22)));
+		for (const size_t o : {size_t(0x50), size_t(0x52)}) {
+			const uint16_t b = s.u16(o);
+			if (b < save.ships.size()) {
+				const ShipMemory& t = save.ships[b].memory;
+				std::printf(" %u (%d, %d) state %#x", unsigned(b), int(t.s16(0x1E)), int(t.s16(0x22)),
+					unsigned(t.u16(0x134)));
+			} else {
+				std::printf(" none");
+			}
+		}
+		std::printf("; target %#x\n", unsigned(s.u16(0x3A)));
+	}
+	return true;
+}
+
+namespace {
+
 // The private convoy of private_convoy, its two ships carrying wares bought at different prices (their averages
 // [+0xB4]), some of them in the player's office in their town too (its averages [+0x3B8]): the trade window's convoy
 // (its modes 4 and 3, the convoy's averages).
@@ -1206,6 +1284,9 @@ const char kDebugStatesHelp[] =
 	"  convoy-attack  as pirate-attack, the player's first ship guiding a private\n"
 	"              convoy with another of his ships in its port (the battle's ship\n"
 	"              menu, «show convoy»)\n"
+	"  sea-target  the player's first ship sails and, half a day out, turns pirate\n"
+	"              (0x0D): the ships in its sight (printed) can be its target on\n"
+	"              the sea map (0x0E)\n"
 	"  town-attack  an AI raider attacks Lübeck at the next tick, the player's first\n"
 	"              ship its guard ship: a town battle against the player\n"
 	"  town-events  Lübeck with the eight event symbols of the town view, and towns\n"
@@ -1450,6 +1531,11 @@ bool apply_debug_states(SaveGame& save, const std::string& states, std::string& 
 		} else if (state == "convoy-attack") {
 			if (!convoy_attack(save)) {
 				error = "the player's first ship isn't in a town with another of his ships, or the save has no events";
+				return false;
+			}
+		} else if (state == "sea-target") {
+			if (!sea_target(save)) {
+				error = "the player's first ship isn't docked out of a convoy";
 				return false;
 			}
 		} else if (state == "town-attack") {

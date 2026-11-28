@@ -9,6 +9,8 @@ add_library(p3data STATIC
 	ship_list_window.cpp
 	ship_menu_window.cpp
 	ship_pair_window.cpp
+	ships_in_sight.cpp
+	debug_cheats.cpp
 	smithy_window.cpp
 	tavern_window.cpp
 	town_gate_window.cpp
