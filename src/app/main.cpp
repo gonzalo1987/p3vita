@@ -4225,6 +4225,11 @@ public:
 	void flash_target(uint16_t ship) { life_->flash(ship); }
 	// A ship dropped from a ship's sight (the engine's take_sea_lost): it fades out (0x452F60).
 	void lose(const SaveGame& save, uint16_t ship) { life_->lose(save, ship); }
+	// The animations' and the minimap's state (the minimap's paint reads it).
+	const p3::app::SeaMapLife& life() const { return *life_; }
+	// The minimap's frame (0x46E3D0) and an alarm's flash on it (0x46F340).
+	void minimap_frame(const SaveGame& save, uint32_t now) { life_->minimap_frame(save, now); }
+	void minimap_alarm(int x, int y) { life_->minimap_alarm(x, y); }
 	// The sea map shown (0x44F680's animations: the gull set off).
 	void shown(uint32_t now) { life_->shown(now); }
 	// What the paint draws last, over everything on the map (0x44B970: the storms and the calms).
@@ -16497,6 +16502,7 @@ void draw_picture(SDL_Renderer* renderer, SDL_Texture* texture, const SDL_Rect& 
 struct PanelState {
 	bool icon_enabled[kPanelIcons] = {true, true, true, true, true, true};
 	int ship_counts[kPanelShipButtons] = {};
+	int shown_town = -1;  // The town view's town (the sea minimap squares it), or −1.
 };
 
 PanelState panel_state(const SaveGame& save, bool at_sea = false) {
@@ -16566,48 +16572,157 @@ bool minimap_sea_point(const PanelLayout& layout, const SeaMapView& sea, int x, 
 	return true;
 }
 
-// The minimap of the sea (as the manual's legend: the player's ships and convoys white, the others' grey,
-// the pirates black; the towns blue with an office of his, red without), with the part on screen framed.
+// @fn 0x46DA60 (the minimap window's paint, *0x6CC940; 260 × 227 in the game, fitted to the panel here: its points
+// the game's, scaled) with @fn 0x46E1D0 (its towns) and @fn 0x46EDF0 / @fn 0x46EB50 / @fn 0x46EAA0 (its lists of
+// ships, made here): the map; each town a diamond of radius 3 (dark red 0xFFB40000, blue with an office of the
+// player's), with a light cross where a ship of his is docked, and, the sea map not shown, a white square round the
+// town shown; the ships in the sight of his sailing ships (their [+0x50], [+0x52] in the states 0x12 or 0xF) 5 × 5 in
+// their owner's colour (black for 0x12 or another's with [+0x15C], white the computer's, red another human's); his
+// ships sailing (and those 0x11 chosen) 5 × 5 blue; those in the state 0x14 a cross; each chosen one of his (not 0xE,
+// 0x13 nor past 0x14) a 5 × 5 square at sea, or a diamond of radius 2 on its town, in grey at the pulse's level and
+// half alpha; the towns' and the alarms' flashes diamonds of radius 2 fading from white (SeaMapLife::minimap_frame);
+// the sea map's view framed grey (0xFF646464). (The town under the mouse, [+0xDF], has no touch.)
 void draw_sea_minimap(SDL_Renderer* renderer, const PanelLayout& layout, const SeaMapView& sea, const SaveGame& save,
-	const SDL_Rect& camera) {
+	const SDL_Rect& camera, const std::vector<uint16_t>& chosen, int shown_town) {
 	SDL_Rect dst;
 	double px = 0;
 	if (!sea_minimap_place(layout, sea, dst, px)) {
 		return;
 	}
 	SDL_RenderCopy(renderer, sea.texture(), nullptr, &dst);
-	auto at = [&](int x, int y) { return SDL_Point{dst.x + int(x * px), dst.y + int(y * px)}; };
-	for (size_t i = 0; i < save.towns.size(); ++i) {
-		bool office = false;
-		for (const SavedOffice& o : save.offices) {
-			office |= o.used() && o.owner() == save.player && o.town() == i;
+	const p3::app::SeaMapLife& life = sea.life();
+	// The game's minimap pixel (gx, gy) here.
+	auto at = [&](int gx, int gy) {
+		return SDL_Point{dst.x + int(double(gx) * dst.w / 260.0), dst.y + int(double(gy) * dst.h / 227.0)};
+	};
+	auto colour = [&](uint32_t c) {
+		SDL_SetRenderDrawColor(renderer, uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c), uint8_t(c >> 24));
+	};
+	auto line = [&](int x0, int y0, int x1, int y1) { SDL_RenderDrawLine(renderer, x0, y0, x1, y1); };
+	auto square = [&](SDL_Point p) {  // 0x4BB430 (x − 3, y − 3, 5, 5) in the game's pixels.
+		const SDL_Rect r = {p.x - 3, p.y - 3, 5, 5};
+		SDL_RenderFillRect(renderer, &r);
+	};
+	auto diamond = [&](SDL_Point p, int radius) {
+		for (int k = -radius; k <= radius; ++k) {
+			const int half = radius - std::abs(k);
+			line(p.x - half, p.y + k, p.x + half, p.y + k);
 		}
-		const SDL_Point c = sea.town_center(save, i);
-		const SDL_Point p = at(c.x, c.y);
-		SDL_SetRenderDrawColor(renderer, office ? 40 : 200, office ? 90 : 30, office ? 230 : 20, 255);
-		for (int k = 0; k <= 3; ++k) {
-			SDL_RenderDrawLine(renderer, p.x - 3 + k, p.y - k, p.x + 3 - k, p.y - k);
-			SDL_RenderDrawLine(renderer, p.x - 3 + k, p.y + k, p.x + 3 - k, p.y + k);
+	};
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+	const GlobalMemory& g = save.globals;
+	const std::vector<p3::app::SeaMapLife::MinimapFlash>& towns = life.minimap_towns();
+	const std::vector<uint8_t>& docked = life.minimap_docked();
+	for (size_t t = 0; t < towns.size(); ++t) {
+		const SDL_Point p = at(towns[t].x, towns[t].y);
+		colour(player_office(save, int(t)) >= 0 ? 0xFF0000FF : 0xFFB40000);
+		diamond(p, 3);
+		if (t < docked.size() && docked[t]) {
+			colour(0xFFBFBFFF);
+			line(p.x, p.y - 1, p.x, p.y + 1);
+			line(p.x - 1, p.y, p.x + 1, p.y);
+		}
+		if (camera.w <= 0 && int(t) == shown_town) {
+			colour(0xFFFFFFFF);
+			const SDL_Rect r = {p.x - 4, p.y - 4, 9, 9};
+			SDL_RenderDrawRect(renderer, &r);
 		}
 	}
-	for (const SavedShip& s : save.ships) {
-		if (!s.in_use() || (s.status() != kShipSailing && s.status() != kShipPirate)) {
-			continue;
+	const uint32_t ships = std::min<uint32_t>(g.u16(global::kShipCount), uint32_t(save.ships.size()));
+	const bool player_ok = save.player >= 0 && size_t(save.player) < save.merchants.size() &&
+		uint32_t(save.player) < g.u16(global::kWorldMerchantCount);
+	auto ship_point = [&](const SavedShip& ship, bool round) {
+		const double r = round ? 0.5 : 0.0;
+		return at(int(double(ship.x() >> 16) / (2400.0 / 260.0) + r), int(double(ship.y() >> 16) / (1800.0 / 227.0) + r));
+	};
+	auto is_chosen = [&](uint32_t s) { return std::find(chosen.begin(), chosen.end(), uint16_t(s)) != chosen.end(); };
+	if (player_ok) {
+		// 0x46EF39: those in the sight of his sailing ships.
+		for (uint32_t s = save.merchants[size_t(save.player)].memory.u16(0xE); s < ships;
+			 s = save.ships[s].memory.u16(0x4)) {
+			const ShipMemory& ship = save.ships[s].memory;
+			if (ship.u16(0x134) != 0xF) {
+				continue;
+			}
+			for (const uint16_t seen : {ship.u16(0x50), ship.u16(0x52)}) {
+				if (seen == 0xFFFF || seen >= save.ships.size()) {
+					continue;
+				}
+				const SavedShip& o = save.ships[seen];
+				if (o.status() != 0x12 && o.status() != 0xF) {
+					continue;
+				}
+				const uint32_t owner = o.memory.u8(0x0);
+				const bool mine = int(owner) == save.player;
+				uint32_t c = 0xFFFFFFFF;  // (His own keeps the colour before: white here.)
+				if (o.status() == 0x12 || (!mine && o.memory.u8(0x15C) != 0)) {
+					c = 0xFF000000;
+				} else if (!mine) {
+					c = owner < save.merchants.size() && save.merchants[owner].memory.u16(0x8) != 0 ? 0xFFFFFFFF : 0xFFFF0000;
+				}
+				colour(c);
+				square(ship_point(o, false));
+			}
 		}
-		const SDL_Point p = at(s.x() >> 16, s.y() >> 16);
-		const bool mine = s.owner() == save.player;
-		const bool pirate = s.status() == kShipPirate;
-		SDL_SetRenderDrawColor(renderer, mine ? 255 : pirate ? 0 : 150, mine ? 255 : pirate ? 0 : 150,
-			mine ? 255 : pirate ? 0 : 150, 255);
-		const SDL_Rect r = mine || pirate ? SDL_Rect{p.x - 1, p.y - 1, 3, 3} : SDL_Rect{p.x, p.y, 2, 2};
-		SDL_RenderFillRect(renderer, &r);
+		// 0x46F07E: his own, sailing or 0x11 chosen, blue; then those in the state 0x14 a cross (0x46DCA9).
+		colour(0xFF0000FF);
+		for (uint32_t s = save.merchants[size_t(save.player)].memory.u16(0xE); s < ships;
+			 s = save.ships[s].memory.u16(0x4)) {
+			const uint16_t state = save.ships[s].status();
+			if (state == 0xF || (state == 0x11 && is_chosen(s))) {
+				square(ship_point(save.ships[s], true));
+			}
+		}
+		for (uint32_t s = save.merchants[size_t(save.player)].memory.u16(0xE); s < ships;
+			 s = save.ships[s].memory.u16(0x4)) {
+			if (save.ships[s].status() == 0x14) {
+				const SDL_Point p = ship_point(save.ships[s], true);
+				const int x = p.x - 3, y = p.y - 3;
+				line(x, y, x + 4, y + 4);
+				line(x, y + 4, x + 4, y);
+				line(x + 1, y + 4, x + 3, y + 1);
+				line(x, y + 1, x + 3, y + 4);
+			}
+		}
+		// 0x46DD8C: the chosen ones of his, at the pulse's grey with half alpha.
+		const uint8_t level = life.minimap_pulse();
+		for (const uint16_t c : chosen) {
+			if (c >= save.ships.size() || int(save.ships[c].memory.u8(0x0)) != save.player) {
+				continue;
+			}
+			const uint16_t state = save.ships[c].status();
+			if (state > 0x14 || state == 0x13 || state == 0xE) {
+				continue;
+			}
+			colour(0x80000000u | uint32_t(level) << 16 | uint32_t(level) << 8 | level);
+			const uint32_t t = save.ships[c].memory.u8(0x39);
+			if (t >= g.u32(global::kWorldTownCount) || t >= towns.size()) {
+				square(ship_point(save.ships[c], true));
+			} else {
+				diamond(at(towns[t].x, towns[t].y), 2);
+			}
+		}
+	}
+	// 0x46DF14, 0x46E002: the flashes, each paint 10 darker.
+	for (const std::vector<p3::app::SeaMapLife::MinimapFlash>* list : {&towns, &life.minimap_alarms()}) {
+		for (const p3::app::SeaMapLife::MinimapFlash& f : *list) {
+			if (!f.on) {
+				continue;
+			}
+			const uint8_t v = uint8_t(f.alpha);
+			colour(0xFF000000u | uint32_t(v) << 16 | uint32_t(v) << 8 | v);
+			diamond(at(f.x, f.y), 2);
+			f.alpha -= 10;
+		}
 	}
 	if (camera.w <= 0) {
 		return;  // In a town (the minimap's arrow): no part of the sea map on the screen.
 	}
-	const SDL_Rect frame = {dst.x + int(camera.x * px), dst.y + int(camera.y * px), std::max(2, int(camera.w * px)),
-		std::max(2, int(camera.h * px))};
-	SDL_SetRenderDrawColor(renderer, 255, 255, 255, 230);
+	// 0x46E0DE: the sea map's view (0x46EBF0's corners), grey.
+	const SDL_Point a = at(int(camera.x / (2400.0 / 260.0)), int(camera.y / (1800.0 / 227.0)));
+	const SDL_Point b = at(int((camera.x + camera.w) / (2400.0 / 260.0)), int((camera.y + camera.h) / (1800.0 / 227.0)));
+	colour(0xFF646464);
+	const SDL_Rect frame = {a.x, a.y, std::max(2, b.x - a.x), std::max(2, b.y - a.y)};
 	SDL_RenderDrawRect(renderer, &frame);
 }
 
@@ -16659,7 +16774,8 @@ void draw_side_panel(SDL_Renderer* renderer, TextRenderer& text, const PanelArt&
 	SDL_Rect dst;
 	double px = 0;  // Minimap pixels per town pixel.
 	if (sea && save && (!view || ui.sea_minimap)) {
-		draw_sea_minimap(renderer, layout, *sea, *save, view ? SDL_Rect{0, 0, 0, 0} : camera);
+		draw_sea_minimap(renderer, layout, *sea, *save, view ? SDL_Rect{0, 0, 0, 0} : camera, chosen_ships(*save, ui),
+			state.shown_town);
 	} else if (view && minimap_place(layout, *view, dst, px)) {
 		SDL_RenderCopy(renderer, view->minimap(), nullptr, &dst);
 		if (ui.menu == PanelMenu::Build && ui.build_type >= 0 && !ui.marks.empty()) {
@@ -26888,8 +27004,17 @@ int main(int argc, char** argv) {
 		if (has_save) {
 			// The sea map's alarms the engine sounded (0x50D2B0 → 0x459790 with 2: a ship or a storm in sight of one of
 			// the player's, with his letters' «Event notification»), whatever the screen shows, as the game's.
+			// The sea minimap shown (the game's minimap window: its frame, 0x46E3D0; the alarms flash on it, 0x46F340).
+			const bool sea_minimap_shown = sea && sea->ready() && panel_art && save.player >= 0 &&
+				(selection.mode == Mode::Sea || side.sea_minimap);
 			for (const SaveGame::SeaAlarm& a : save.take_sea_alarms()) {
 				sea_sounds.play(2, a.ship, a.x, a.y, 0, app_ticks(), a.rand);
+				if (sea_minimap_shown) {
+					sea->minimap_alarm(a.x, a.y);
+				}
+			}
+			if (sea_minimap_shown) {
+				sea->minimap_frame(save, app_ticks());
 			}
 			// And the ships it dropped from a ship's sight: the sea map draws them fading out (0x452F60), the map made
 			// or not (the game's window lives the whole game).
@@ -32321,7 +32446,9 @@ int main(int argc, char** argv) {
 				draw_town_events(renderer, panel_art->events, save.towns[size_t(town_index)].memory.u32(0x2C8), town_width);
 			}
 			if (panel_shown) {
-				draw_side_panel(renderer, *small_text, *panel_art, side, panel_state(save), view.get(),
+				PanelState panel_now = panel_state(save);
+				panel_now.shown_town = int(town_index);
+				draw_side_panel(renderer, *small_text, *panel_art, side, panel_now, view.get(),
 					{camera_x, camera_y, town_width, kScreenHeight}, sea && sea->ready() ? sea.get() : nullptr, &save);
 				if (side.menu == PanelMenu::Build && !side.folded) {
 					draw_build_room(renderer, *small_text, *panel_art, side, build_now, build_tabs_now,

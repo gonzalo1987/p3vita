@@ -326,6 +326,90 @@ void SeaMapLife::lose(const p3::data::SaveGame& save, uint16_t ship) {
 	fading_.push_back({ship, 0xFF, save.globals.u32(p3::data::global::kWorldTick)});
 }
 
+namespace {
+// 0x66EA90, 0x66EA98: the map's pixels in one of the minimap's.
+constexpr double kMinimapScaleX = 2400.0 / 260.0;
+constexpr double kMinimapScaleY = 1800.0 / 227.0;
+}  // namespace
+
+void SeaMapLife::minimap_frame(const p3::data::SaveGame& save, uint32_t now) {
+	const p3::data::GlobalMemory& g = save.globals;
+	const uint32_t towns = std::min<uint32_t>(g.u32(p3::data::global::kWorldTownCount), uint32_t(save.towns.size()));
+	if (minimap_towns_.size() != towns) {
+		// 0x46D076: each town's point, its symbol's place (the town table's [+0], [+4]) scaled and rounded.
+		minimap_towns_.assign(towns, MinimapFlash{});
+		for (uint32_t t = 0; t < towns; ++t) {
+			const uint32_t row = 0x6DDB90 + 0x34 * g.u8(0x6DE4B8 + t);
+			minimap_towns_[t].x = int16_t(int(double(g.s32(row)) / kMinimapScaleX + 0.5));
+			minimap_towns_[t].y = int16_t(int(double(g.s32(row + 4)) / kMinimapScaleY + 0.5));
+		}
+		minimap_docked_.assign(towns, 0);
+		minimap_started_ = false;
+	}
+	// 0x46E554: the pulse.
+	if (minimap_pulse_at_ < now) {
+		minimap_pulse_at_ += 0x23;
+		if (minimap_pulse_at_ < now) {
+			minimap_pulse_at_ = now;
+		}
+		const int next = int(minimap_pulse_) + int(minimap_pulse_step_);
+		if (next > 0xFF) {
+			minimap_pulse_ = 0xFF;
+			minimap_pulse_step_ = int8_t(-minimap_pulse_step_);
+		} else if (next < 0) {
+			minimap_pulse_ = 0;
+			minimap_pulse_step_ = int8_t(-minimap_pulse_step_);
+		} else {
+			minimap_pulse_ = uint8_t(next);
+		}
+	}
+	// 0x46E5CC: the towns' flashes out below 0; 0x46E642: the alarms' (0x46F4C0 takes one out).
+	for (MinimapFlash& f : minimap_towns_) {
+		if (f.on && f.alpha < 0) {
+			f.on = false;
+		}
+	}
+	minimap_alarms_.erase(std::remove_if(minimap_alarms_.begin(), minimap_alarms_.end(),
+							  [](const MinimapFlash& f) { return f.alpha < 0; }),
+		minimap_alarms_.end());
+	// 0x46E6DD..0x46E863: the towns with a ship of the player's docked; one new there flashes.
+	std::vector<uint8_t> docked(towns, 0);
+	if (save.player >= 0 && size_t(save.player) < save.merchants.size()) {
+		const uint32_t ships = std::min<uint32_t>(g.u16(p3::data::global::kShipCount), uint32_t(save.ships.size()));
+		for (uint32_t s = save.merchants[size_t(save.player)].memory.u16(0xE); s < ships;
+			 s = save.ships[s].memory.u16(0x4)) {
+			const p3::data::ShipMemory& ship = save.ships[s].memory;
+			if (ship.u8(0x39) < towns && ship.u16(0x134) < 4) {
+				docked[ship.u8(0x39)] = 1;
+			}
+		}
+	}
+	for (uint32_t t = 0; t < towns && minimap_started_; ++t) {
+		if (docked[t] != minimap_docked_[t] && docked[t]) {
+			minimap_towns_[t].alpha = 0xFF;
+			minimap_towns_[t].on = true;
+		}
+	}
+	minimap_docked_ = docked;
+	minimap_started_ = true;
+}
+
+void SeaMapLife::minimap_alarm(int x, int y) {
+	const int16_t mx = int16_t(int(double(uint16_t(x)) / kMinimapScaleX + 0.5));
+	const int16_t my = int16_t(int(double(uint16_t(y)) / kMinimapScaleY + 0.5));
+	for (const MinimapFlash& f : minimap_alarms_) {
+		if (f.x == mx && f.y == my) {
+			return;
+		}
+	}
+	MinimapFlash f;
+	f.x = mx;
+	f.y = my;
+	f.alpha = 0xFF;
+	f.on = true;
+	minimap_alarms_.push_back(f);
+}
+
 SDL_Texture* SeaMapLife::arrow(SDL_Rect& frame) {
 	const Picture* p = picture(30039);  // 0x7557 (0x44CC22, 0x44F09B)
 	if (!p || p->frames.empty()) {

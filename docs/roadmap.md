@@ -66,7 +66,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026), con lo que el juego no usa, los 120 días y el inventario de funciones; queda lo de la red (apartado 8) |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; quedan del mapa del mar sus barcos y la ruta, y detalles (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; queda del mapa del mar la ruta por puntos, y detalles (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -94,7 +94,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo, los animales y los témpanos, quedan sus barcos y la ruta (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo, los animales, los témpanos, los barcos y el minimapa; queda la ruta (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -409,10 +409,10 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     destella sobre el objetivo tomado; su sonido desde esa lista); los barcos en puerto con el ancla del juego en el
     punto `SchiffAufLand` de cada ciudad (su dibujo, el mayor tipo atracado, y el número de los tuyos y de los de tus
     convoyes; debajo de los sucesos, los de otros comerciantes donde tienes barco u oficina) y los barcos que salen de la
-    vista de los tuyos, que se van desvaneciendo (0x452F60, avisado por 0x50D2B0 del motor; 0x4530B0). Quedan, por este
-    orden:
-    - Los barcos del minimapa como los del juego (su clase, 0x46D000..0x46F200; el visor pinta todos con la leyenda del
-      manual).
+    vista de los tuyos, que se van desvaneciendo (0x452F60, avisado por 0x50D2B0 del motor; 0x4530B0); el minimapa del
+    mar como el del juego (0x46DA60: las ciudades en rombo con la cruz de tus barcos atracados, tus barcos en azul y los
+    que tienen a la vista con el color de su dueño, los elegidos con su brillo, los rombos que se apagan donde atraca un
+    barco tuyo y donde suena una alarma, el marco gris de la vista). Queda:
     - Las cruces numeradas de la ruta por puntos, con la última animada ([ANIM18]), en vez de los cuadrados del visor;
       las líneas de las rutas de los elegidos con sus colores (0x44B330).
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).

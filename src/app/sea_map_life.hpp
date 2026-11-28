@@ -84,6 +84,28 @@ public:
 		uint32_t tick = 0;  // [+0x28B0]
 	};
 	std::vector<Fading>& fading() { return fading_; }
+
+	// The sea minimap (the game's minimap window *0x6CC940, 260 × 227 for the 2400 × 1800 map: its points the map's
+	// divided by 9.23077 and 7.92952, 0x66EA90, 0x66EA98).
+	struct MinimapFlash {
+		int16_t x = 0;  // the minimap's pixels
+		int16_t y = 0;
+		mutable int32_t alpha = -10;  // [+0x4]: the grey level, less 10 each paint
+		bool on = false;  // [+0x8]
+	};
+	// @fn 0x46E3D0 (the minimap's frame, each frame it shows): the chosen ships' pulse ([+0xDC], its step [+0xDD] 30
+	// each 35 ms, bouncing between 0 and 255), the towns' flashes out once below 0 and a new one where a ship of the
+	// player has come into port ([+0xD4]: the towns with one docked, the state under 4), the alarms' flashes out below 0
+	// (0x46F4C0). (Its lists of ships, 0x46EDF0, are made when it is drawn; the town under the mouse, [+0xDF], has no
+	// touch; the rest marks rectangles to redraw.)
+	void minimap_frame(const p3::data::SaveGame& save, uint32_t now);
+	// @fn 0x46F340 (from the engine's 0x50D2B0 with an alarm, the viewer's take_sea_alarms): a flash at the map's point
+	// (x, y), not twice at the same minimap point.
+	void minimap_alarm(int x, int y);
+	const std::vector<MinimapFlash>& minimap_towns() const { return minimap_towns_; }
+	const std::vector<MinimapFlash>& minimap_alarms() const { return minimap_alarms_; }
+	const std::vector<uint8_t>& minimap_docked() const { return minimap_docked_; }
+	uint8_t minimap_pulse() const { return minimap_pulse_; }
 	uint16_t flash_ship() const { return flash_ship_; }
 	uint8_t flash_alpha() const { return flash_alpha_; }
 
@@ -180,6 +202,13 @@ private:
 	uint32_t now_ = 0;  // The last frame's time: the paint's (0x6DCCF0).
 	std::vector<uint16_t> ships_;  // [+0x28A4] ([+0x2908] of them)
 	std::vector<Fading> fading_;  // [+0x2924] of them
+	std::vector<MinimapFlash> minimap_towns_;  // [+0xC0]: each town's point (its symbol's, 0x46D076) and flash
+	std::vector<MinimapFlash> minimap_alarms_;  // [+0xC4] ([+0xC8] of them)
+	std::vector<uint8_t> minimap_docked_;  // [+0xD4]
+	bool minimap_started_ = false;  // [+0xD4] made at the window's showing (0x46F1B0), with no flash
+	uint8_t minimap_pulse_ = 0;  // [+0xDC]
+	int8_t minimap_pulse_step_ = 0x1E;  // [+0xDD] (0x46D287)
+	uint32_t minimap_pulse_at_ = 0;  // [+0xD8]
 	// The arrows' state (0x4496C9..0x4496E1: the bob 10, the flash's step 30, its alpha 0).
 	int bob_height_ = 10;  // [+0x2B08]: [Navmap0] WippHoehe
 	int bob_wait_ = 50;  // [+0x2B0A]: [Navmap0] WippGeschwindigkeit, ms
