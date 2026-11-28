@@ -22082,6 +22082,19 @@ int main(int argc, char** argv) {
 		}
 		sea_sounds.load_lists();
 	}
+	// The sounds of the battle on the screen (p3data::BattleSoundPlayer), which the engine asks for at once: each
+	// list's variants, a fallen ball's list by the cell under it (0x60329B: the water's or a sand bank's 0xEA92,
+	// else 0xEE98; at sea always the water's) and 0x595B00's answer (TownSounds::battle_sound).
+	struct ViewBattleSounds final : p3::data::BattleSoundPlayer {
+		p3::app::GameSound* sound = nullptr;
+		p3::app::TownSounds* town = nullptr;
+		std::function<bool(int x, int y)> splash;  // Set with the battle town's layer (below).
+		int variants(int list) override { return sound->list_variants(list); }
+		int ball_list(int x, int y) override { return !splash || splash(x, y) ? 0xEA92 : 0xEE98; }
+		bool play(int x, int y, int sample) override { return town->battle_sound(x, y, sample, app_ticks()); }
+	} battle_sounds;
+	battle_sounds.sound = &sound;
+	battle_sounds.town = &town_sounds;
 	int prayer_channel = -1;  // The church's prayer's channel (its window's [+0x4D8]), or -1.
 	bool bath_heard = false;  // The bath taken's sound played (place.bathed).
 	bool in_bath_house = false;
@@ -22270,6 +22283,7 @@ int main(int argc, char** argv) {
 		sailing->assign_loaded_routes();
 		sailing->set_texts(game_texts.get());  // The battles' messages in the installation's language.
 		sailing->set_battle_window(true);  // The viewer is the game's battle window (battle_window_box).
+		sailing->set_battle_sound_player(&battle_sounds);
 		sailing->set_real_time_battles(true);  // In time mode 2 the viewer's clock drives the battles (0x612DB0).
 		sailing->fn_611e50(uint8_t(save.player));  // After a load (0x43C5C7): the battle the player directs on the screen.
 	}
@@ -22542,6 +22556,7 @@ int main(int argc, char** argv) {
 		return type == 0 || type == kWaterTileType || type == 0x13;
 	};
 	battle_town_layer.water = [&](int x, int y) { return view->water_at(x, y); };
+	battle_sounds.splash = [&](int x, int y) { return battle_town_index < 0 || battle_town_layer.splash(x, y); };
 	bool running = true;
 	MenuUi menu;  // Start: the menu (saving and loading, the options, quitting).
 	const std::string saves_dir = p3::app::savegames_dir(options.data_dir);  // The player's saved games.
@@ -22646,6 +22661,7 @@ int main(int argc, char** argv) {
 			sailing->assign_loaded_routes();
 			sailing->set_texts(game_texts.get());
 			sailing->set_battle_window(true);
+		sailing->set_battle_sound_player(&battle_sounds);
 			sailing->set_real_time_battles(true);
 			sailing->fn_611e50(uint8_t(save.player));
 			use_sailing(*sailing);
@@ -22780,6 +22796,7 @@ int main(int argc, char** argv) {
 		sailing = std::make_unique<Sailing>(save, *nav, load_sea_map_towns(*archive));
 		sailing->set_texts(game_texts.get());
 		sailing->set_battle_window(true);
+		sailing->set_battle_sound_player(&battle_sounds);
 		sailing->set_real_time_battles(true);
 		start_new_game(save, *sailing, map, player, uint32_t(std::time(nullptr)));
 		use_sailing(*sailing);
@@ -28727,6 +28744,9 @@ int main(int argc, char** argv) {
 						// on the water, they go there (0x95: the PC's right button pressed and let go).
 						bool own = false;
 						const int place = battle_view->ship_at(touch_start.x, touch_start.y, own);
+						if (place >= 0) {
+							town_sounds.ship_selected();  // The click on a ship of the battle (0x595948, after 0x608360).
+						}
 						if (place >= 0 && own) {
 							battle_selection = {uint16_t(place)};
 							sailing->set_battle_selection(b, battle_selection);
@@ -29651,6 +29671,10 @@ int main(int argc, char** argv) {
 			// The sea battle the player directs: the water, the ships, the balls and the clouds; over each ship
 			// its label (its name; its sailors, hull and guns).
 			std::vector<p3::app::BattleLabel> labels;
+			// The town view's sounds over the battle (its slots 4..13 and the special ones): the ended ones freed,
+			// with the view moved the others' volume and side (0x5948D0).
+			town_sounds.set_view(camera_x, camera_y, town_width, kScreenHeight);
+			town_sounds.update(app_ticks());
 			if (battle_town_index >= 0) {
 				view->update_sites(save, size_t(battle_town_index));  // (The town's buildings under works, as in its view.)
 				view->step_battle_sites(app_ticks(), camera_x, camera_y, town_width);

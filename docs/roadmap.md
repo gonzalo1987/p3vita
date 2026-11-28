@@ -304,14 +304,14 @@ abajo, en «Hecho»). Falta:
   la casilla [+0x3B] del jugador local, y 0x459790 gasta un `rand()` del mundo nada más empezar, antes de mirar el
   sonido, así que con la casilla puesta la alarma cambia el azar de la partida; y la tormenta y los icebergs (3000,
   3200) desde el dibujo del tiempo del mapa del mar (0x459380), que es de la ciudad viva (apartado 4, parte 11). Las
-  aves (5000) no las pide nadie. Luego las batallas en el mar (60000..60100, en la vista por 0x595B00 y los 4 huecos especiales
-  0x594AA0) y los asedios (61000..61100: los gritos 0xEE48, los golpes 0xEE8E, los disparos 0xEE70, 0xEE52 y 0xEE84,
-  el cañón de las torres 0xEE5C, los impactos 0xEE98 y 0xEA92, que la parte 9 de la ciudad viva no ofrece aún). Y el
-  clic al elegir un barco en la vista de una batalla (0x595948: ShipSelSoundID, como en el puerto).
-- [ ] Al poner el sonido, el visor tiene que decir al motor si está encendido (`Sailing::set_battle_sound`, con las
-  variantes de cada lista): con la batalla en pantalla, cada sonido de la batalla gasta un `rand()` del mundo, como el
-  juego. Y el sonido del abordaje (0x61F1BF) tendrá que guardar en [+0x14A] lo que devuelve la vista de la ciudad del
-  PC con la vista abierta (1, suponiendo un hueco de sonido libre); hoy guarda 0, como el emulador.
+  aves (5000) no las pide nadie. Hechas también las batallas en el mar y en las ciudades (28-11-2026,
+  `TownSounds::battle_sound`, 0x595B00 y sus 4 huecos especiales 0x594AA0): el motor pregunta a la vista en el momento
+  (`BattleSoundPlayer`: las variantes de cada lista, la lista de una bala según la casilla y la respuesta, que el
+  abordaje guarda en [+0x14A]), con los 12 sitios de las batallas que tocan un sonido; los escenarios con sonido del
+  oráculo, iguales; el clic al elegir un barco en la batalla (0x595948). Falta la rendición (0xEAC4, de la vista del
+  barco en la batalla, 0x620B5E) y los asedios (61000..61070: los gritos 0xEE48, las ballestas 0xEE52, el trabuquete
+  0xEE66, los arcos 0xEE70, el ariete 0xEE7A, los mosquetes 0xEE84, las espadas 0xEE8E, y los impactos 0xEE98 y
+  0xEA92 de la vista del asedio), que la parte 9 de la ciudad viva no ofrece aún.
 - [ ] **Parte 6, los vídeos**: los de los sucesos (`Videos/*.sks`: imágenes JPEG en pase con su música de
   `Musik/Rendering`, [Videos]) y los Bink, con un mismo descodificador (FFmpeg u otro): la introducción
   (`Intro_2.bik`) y el final de Gobernador, que no es `Eldermann.sks` sino `sound.cp0` (un Bink disfrazado, 14,7 MB):
@@ -821,7 +821,10 @@ ni el marinero de la taberna suenan (`main.cpp`: con el ajuste se carga antes de
 (28-11-2026, `sea_sounds.cpp`): los barcos a la vista (0x4516B0 → 0x459790 con 4) pasan su punto en la pantalla y el
 volumen se calcula como si fuera del mapa (0x45A5F0), así que solo se oyen con la vista junto a la esquina de arriba a
 la izquierda del mapa (con el ajuste, en el mapa); y nadie carga la lista 3200, así que los icebergs no suenan nunca
-(con el ajuste, cargada).
+(con el ajuste, cargada). Reproducido sin corregir, porque cambia la partida con el sonido puesto: los 4 huecos
+especiales de la vista (0x594AA0: el choque, el arrecife, el banco de arena, el abordaje, la rendición) no se liberan
+hasta que se paran todos los efectos (0x59C010), así que en una batalla cada uno suena una vez, y el abordaje
+(0x61F1BF) lo vuelve a pedir en cada paso gastando un `rand()` del mundo (28-11-2026, `docs/formats/sound.md`).
 
 **Las cartas de misión de la trastienda al salir de la taberna** (operación 0x52 de tipo 10, 0x53C2C0; 20-11-2026,
 seguro, comprobado con el oráculo, escenario `tavern_side_room`): al irse, el juego quiere soltar las cartas 0x71 de

@@ -253,6 +253,61 @@ void TownSounds::ship_in_out(int x, int y, bool arriving, uint32_t now) {
 	s.type = kind;
 }
 
+bool TownSounds::battle_sound(int x, int y, int sample, uint32_t now) {
+	if (sample >= 60060 && sample < 61000) {
+		// 0x594AA0: the same one held, or none free: 0.
+		int free = -1;
+		for (int k = 0; k < kSpecials; ++k) {
+			if (specials_[k].taken && specials_[k].type == sample) {
+				return false;
+			}
+		}
+		for (int k = 0; k < kSpecials && free < 0; ++k) {
+			if (!specials_[k].taken) {
+				free = k;
+			}
+		}
+		if (free < 0) {
+			return false;
+		}
+		Slot& s = specials_[free];
+		s.channel = sound_.play_sample(sample, false, true, -1, 0x40, false, false);
+		if (s.channel >= 0) {
+			s.taken = true;
+			s.type = sample;
+			s.end = now + sound_.sample_ms(s.channel);
+		}
+		return true;
+	}
+	int volume = 0;
+	int pan = 64;
+	volume_and_pan(x, y, volume, pan);
+	if (volume == 0) {
+		return true;
+	}
+	int free = -1;
+	for (int k = 4; k < 14 && free < 0; ++k) {
+		if (!slots_[k].taken) {
+			free = k;
+		}
+	}
+	if (free < 0) {
+		return false;
+	}
+	Slot& s = slots_[free];
+	s.channel = sound_.play_sample(sample, false, true, volume, pan, false, false);
+	if (s.channel >= 0) {
+		s.x = x;
+		s.y = y;
+		s.end = now + sound_.sample_ms(s.channel);
+		s.taken = true;
+		s.type = sample;
+	} else {
+		s.channel = -1;
+	}
+	return true;
+}
+
 void TownSounds::ship_selected() {
 	sound_.play_sample(ship_select_, false, false, -1, 0x40, false, false);
 }
@@ -294,6 +349,9 @@ void TownSounds::bells() {
 void TownSounds::reset() {
 	std::fill(std::begin(type_until_), std::end(type_until_), 0u);
 	for (Slot& s : slots_) {
+		s = Slot{};
+	}
+	for (Slot& s : specials_) {
 		s = Slot{};
 	}
 }

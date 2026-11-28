@@ -61,6 +61,14 @@ public:
 	// 0x58B82E ([+0x56C], the view's periodic 0x58B7F0): whether the town shown has something burning (its list [0x76A]
 	// not empty); the buildings' offers of another type then leave the last of their 4 slots to the fire's (0x594C67).
 	void set_burning(bool burning) { burning_ = burning; }
+	// @fn 0x595B00: a sound of the battle on the screen (asked by the engine: p3data::BattleSoundPlayer), the sample
+	// `sample` at the point (x, y) of the view: 60060..60999 (the ramming, the reef, the sand bank, the boarding, the
+	// surrender) in a special slot (@fn 0x594AA0: at 127 in the middle, reserved; not again while one holds it, and
+	// they are freed only when every sample stops, 0x59C010); the others by their volume and side (0x594B50, not
+	// played without volume) in a free one of the slots 4..13, reserved, until their end. The answer (al): 0 with the
+	// slots 4..13 taken, or the special one held (or the 4 taken); else 1, played or not.
+	// @skip 0x594A20 (a special slot's sound stopped by its id): no caller.
+	bool battle_sound(int x, int y, int sample, uint32_t now);
 	// 0x5958CD, 0x598AB9: a ship of the port chosen by a touch: ShipSelSoundID ([+0xCBA4]) at the effects' volume
 	// (−1), in the middle (0x40), not looped, not kept.
 	void ship_selected();
@@ -83,6 +91,7 @@ private:
 	static constexpr int kSlots = 17;  // ([+0xC998]: the buildings' the first 4, the ships' 14..16.)
 	static constexpr int kBuildingSlots = 4;
 	static constexpr int kTypes = 106;
+	static constexpr int kSpecials = 4;  // ([+0xCB30], after the 17.)
 
 	// @fn 0x594B50: the volume (0..127, by VolDist) and the side (0..127, by PanDist) of a point of the town.
 	void volume_and_pan(int x, int y, int& volume, int& pan) const;
@@ -103,6 +112,7 @@ private:
 	int view_x_ = 0, view_y_ = 0, view_w_ = 0, view_h_ = 0;
 	int moved_x_ = 0, moved_y_ = 0;  // The view's place the volumes were last set for ([+0xC648], [+0xC64C]).
 	Slot slots_[kSlots];
+	Slot specials_[kSpecials];
 	uint32_t type_until_[kTypes] = {};  // [+0xC7EC]
 	// The bells: the hour of the last half past rung ([+0xCB9D]) and of the last hour ([+0xCB9C]), the strikes left
 	// ([+0xCB94]) and the bell's channel ([+0xCB90]).

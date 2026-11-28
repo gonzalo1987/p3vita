@@ -196,6 +196,29 @@ taken) are the buildings' (0..3) and the ships' (14..16); 0x59C010 forgets them 
   building's cells stopped and cleared, `TownSounds::stop_fire`); the 4 special slots
   [+0xCB30] (0x594AA0, by an id; 0x594A20 stops it) only for the battles' (0x595B31).
 
+## The battles' sounds
+
+A battle on the screen ([0x6E59CC] its slot) plays its sounds from the battles' code (the engine's, in p3vita): where
+the list L has variants (0x443690: with the sound on and the town view's lists loaded), **one rand() of the world**,
+then 0x595B00 (x, y · 11 / 17, L + rand() % variants) on the town view. The lists (sound.ini): 60000 the guns' fire
+(0x61EF71), 60010 a hit (0x603735), 60020 the water (unused), 60030 a gun destroyed (0x603694), 60040 a ship sunk
+(0x6035F6), 60050 debris in the water and 61080 a catapult's impact (a ball fallen, 0x6032A5/0x6032F8: by the town
+view's cell under it, the classes 0xE or 0x13 the water's), 60060 the ramming (0x60911F), 60070 a reef (0x608C98),
+60080 a sand bank (0x608D71, 0x6010C7), 60090 the boarding (0x61F1ED), 60100 the surrender (0x620B5E, the view's
+own: a ship of another flagged 0x20, kept in its [+0x14B]); at a town 61020 the towers' cannon (0x5FE768), 61090 a
+tower hit (0x5FFAE0), 61100 a tower falling (0x60154F). The sieges' (61000..61070) are the siege view's.
+
+**0x595B00** (x, y, sample; al its answer), with the town view shown: 60060..60999 to **0x594AA0**, the 4 special
+slots ([+0xCB30], after the 17): none again while one holds the same, none with the 4 taken (0); else at 127 in the
+middle, reserved, its end its length (1, played or not). **They are freed only by 0x59C010** (every sample stopped:
+a screen changed, the director's events), not by 0x5948D0, which goes over the 17: in a battle each of those sounds
+is heard once. The others: by 0x594B50's volume and side (not played without volume, answering 1), in a free one of
+the slots 4..13 (none: 0), reserved, its end its length (1). The boarding (0x61F1BF) keeps the answer in the ship's
+[+0x14A] and asks again, with its rand(), while it is 0: so with the special slot held, every step. 0x594A20 (stop a
+special slot's sound) has no caller. p3vita: the engine asks the viewer at once (`p3data::BattleSoundPlayer`, set
+with `Sailing::set_battle_sound_player`; without it, as the oracle, every list has `battle_window.sound_variants`
+variants and the answer is 0), `TownSounds::battle_sound`.
+
 ## The sea map's sounds
 
 The sea map (*0x6CBDD8; p3vita `src/app/sea_sounds.hpp`) reads scrollmaps.ini's [Navmap0] PanDist (500, [+0x2B30]) and
