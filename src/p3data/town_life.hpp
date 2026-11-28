@@ -394,6 +394,22 @@ public:
 	// The siege's view (0x631A50, from the view's frame for the army of the town shown; `w.present` false: the scene
 	// taken away, 0x62F5A0): built the first time (0x62C730), its trebuchets and the target's smoke and fire.
 	void siege_frame(const SiegeWorld& w);
+	// What the game's view writes into the besieging army that the simulation reads too, given back to the engine (the
+	// user's choice, 2026-11-28: as the game with the besieged town on screen; the moments are the viewer's, whose
+	// creatures take a random of their own): each kind's soldiers gone off the map at the road's start in a retreat
+	// (0x55F5C4: its troops [+0x21E + 4·k] one less each, while any), the ammunition [+0x4] zeroed by a town's
+	// swordsman wrecking the ram (0x577E77) and the ransom's countdown [+0x3C] zeroed by the scene built while the army
+	// arrives (0x62C927). Taken after each frame (apply_siege_writes, below the class).
+	struct SiegeWrites {
+		std::array<uint16_t, 4> troops_off{};
+		bool ammo_zeroed = false;
+		bool ransom_zeroed = false;
+	};
+	SiegeWrites take_siege_writes() {
+		const SiegeWrites w = siege_writes_;
+		siege_writes_ = SiegeWrites();
+		return w;
+	}
 	// A point of the army's tick where the game runs its view's scene (SaveGame::siege_view_points; `w.army` the army as
 	// it was there).
 	void siege_point(uint32_t at, const SiegeWorld& w);
@@ -652,6 +668,7 @@ private:
 	SiegeScene scene_;
 	GameMemory<0x1024> siege_view_;
 	SiegeWorld siege_w_;
+	SiegeWrites siege_writes_;  // Since the last take_siege_writes (siege_w_.army has them already).
 	std::vector<uint16_t> flow_;
 	struct FlowNode {
 		uint16_t x = 0;
@@ -800,5 +817,10 @@ private:
 	void begin_step(Creature& c, int cx, int cy);
 	bool walk(Creature& c);
 };
+
+// The view's writes into the besieging army of `town` (TownLife::take_siege_writes) put in the engine's
+// (SaveGame::siege_extras[town].army): the troops of each kind one less as many times, while any; the ammunition and
+// the ransom's countdown zeroed. Nothing without an army there.
+void apply_siege_writes(SaveGame& save, size_t town, const TownLife::SiegeWrites& w);
 
 }  // namespace p3::data

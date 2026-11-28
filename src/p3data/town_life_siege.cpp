@@ -3,8 +3,9 @@
 // object's [+0xC..+0x100F]; here they are TownLife's (scene_, siege_view_), by the same offsets, and the army's own
 // fields are read from the engine's (siege_w_.army: the world the frame or the army's tick point gives). The engine
 // never sees what the view does: the game's view writes some fields the simulation reads too (the troops [+0x21E] of
-// a soldier gone off the map in a retreat, 0x55F5C4; [+0x3C] while arriving, 0x62C927), which the viewer leaves alone
-// (the town on screen changing the game, as the view's rand(): roadmap, section 8).
+// a soldier gone off the map in a retreat, 0x55F5C4; [+0x3C] while arriving, 0x62C927; the ammunition zeroed with the
+// ram wrecked, 0x577E77), which the viewer gives back to the engine (TownLife::take_siege_writes, apply_siege_writes:
+// the user's choice, 2026-11-28; the view's rand() stays its own: roadmap, section 8).
 //
 // The army's view methods (`this` the army): 0x631A50 each frame, 0x62C730 the scene built, 0x62F5A0 taken away;
 // the flow field its soldiers walk down to its target (0x62B860 its target, 0x62BE90 its seeds, 0x632A20 / 0x632E90
@@ -101,6 +102,24 @@ bool grid_cell(const std::vector<uint8_t>& g, const LifeMap& m, int x, int y) {
 }
 
 }  // namespace
+
+void apply_siege_writes(SaveGame& save, size_t town, const TownLife::SiegeWrites& w) {
+	if (town >= save.siege_extras.size() || !save.siege_extras[town].army) {
+		return;
+	}
+	SiegeArmyMemory& a = *save.siege_extras[town].army;
+	for (size_t k = 0; k < w.troops_off.size(); ++k) {
+		for (uint16_t n = w.troops_off[k]; n > 0 && a.u16(0x21E + 4 * uint32_t(k)) != 0; --n) {
+			--a.u16(0x21E + 4 * uint32_t(k));
+		}
+	}
+	if (w.ammo_zeroed) {
+		a.u32(0x4) = 0;
+	}
+	if (w.ransom_zeroed) {
+		a.u16(0x3C) = 0;
+	}
+}
 
 SiegeWorld siege_world(const SaveGame& save, size_t town, const SiegeArmyMemory* army) {
 	SiegeWorld w;
@@ -1408,6 +1427,9 @@ void TownLife::siege_build() {
 		scene_.u16(0x12) = ty;
 	};
 	if (a.u16(0x42) != 0) {
+		// 0x62C927: arriving, the ransom's countdown zeroed (0 already then), given back to the engine.
+		siege_w_.army.u16(0x3C) = 0;
+		siege_writes_.ransom_zeroed = true;
 		set_ram_time(uint32_t(a.u16(0x66) - a.u16(0x42)) * ms);
 		if (a.u16(0x42) > a.u16(0x44)) {
 			int32_t f = int32_t((int32_t(a.u16(0x44)) - int32_t(a.u16(0x42))) << 17) /
@@ -2288,7 +2310,7 @@ void TownLife::siege_hit(int px, int py) {
 // @fn 0x577CB0 (the swordsman's animation's end, before 0x55FFC0's): its blow (0xF) kills its foe ([+0x74]) when more of its
 // kind are shown than the engine has alive plus those fallen: an army's swordsman at a town's soldier (its [+0x78] the
 // kind + 0x80, the bit then taken off; the town's lists), a town's one at the ram (5: while the army's ammunition [+0x4] is
-// 1, the ram wrecked; the game zeroes the army's [+0x4] too, the engine's: left alone, as the troops of 0x55F5C4) or at
+// 1, the ram wrecked; the game zeroes the army's [+0x4] too, the engine's: given back, take_siege_writes) or at
 // the army's soldiers or a trebuchet (4); the foe falls ([+0x58]; a trebuchet wrecked) and is counted.
 void TownLife::sword_strike(Creature& c) {
 	if (c.seq != 0x0F || !siege_w_.present) {
@@ -2324,6 +2346,8 @@ void TownLife::sword_strike(Creature& c) {
 		if (a.u32(0x4) == 1 && scene_.u32(0x574) == c.aim_target) {
 			if (Creature* ram = creature(c.aim_target); ram && ram->state == 0) {
 				ram->state = 1;
+				siege_w_.army.u32(0x4) = 0;  // 0x577E77, given back to the engine (take_siege_writes).
+				siege_writes_.ammo_zeroed = true;
 			}
 		}
 		return;
@@ -4484,8 +4508,8 @@ bool TownLife::soldier_wander(Creature& c, uint8_t f, uint32_t walked, const Tow
 // @fn 0x55E8C0 for the army's soldiers (`mark` their kind's byte in the army's grid; they stop `lag` down the field from
 // its target, `near` the nearest they go; `f5`, `f6` as the game's): its frames at its pace ([+0x86]: their times ·
 // 128 / it; 4 times as long for 5, 0xD, 0x18, 0x19), its milliseconds a frame likewise; off the map's edge at the road's
-// start while the army goes there, or at the retreat's point, gone (its grid's byte taken; the game takes it off the
-// army's troops too: not here); at a cell's middle the next step down the field (0x55FFF0), or standing; the step
+// start while the army goes there, gone (its grid's byte taken and one off its kind's troops, given back to the engine),
+// or at the retreat's point, gone (its byte taken); at a cell's middle the next step down the field (0x55FFF0), or standing; the step
 // walked when facing its way (twice as fast running, 0xB), turning a look's step a frame. Not yet: what it does at a
 // cell (+0x58: the fights, the shots), the town's soldiers, the dying and the dead.
 bool TownLife::soldier_walk(Creature& c, uint8_t mark, uint16_t lag, uint16_t near, bool f5, uint8_t f6) {
@@ -4621,10 +4645,25 @@ bool TownLife::soldier_walk(Creature& c, uint8_t mark, uint16_t lag, uint16_t ne
 	bool moved = false;
 	bool standing = false;
 	bool shot = false;
-	if (siege_w_.present) {
-		if (ours && scene_.u16(0x10) == scene_.u16(0x36) && scene_.u16(0x12) == scene_.u16(0x38) &&
-			(cell[0] > map_.width - 3 || cell[0] < 1 || cell[1] > map_.height - 5 || cell[1] < 4)) {
+	if (siege_w_.present && ours && scene_.u16(0x10) == scene_.u16(0x36)) {
+		// 0x55F518..0x55F5CC: the field leading to the road's start, gone off the map's edge, or at the road's start's
+		// cell, which the game checks against the start's x three times (its y, a game slip: kept, it changes the army's
+		// troops now); its grid's byte taken (0x630D40) and its kind's troops one less, while any (0x55F5C4, given back
+		// to the engine: take_siege_writes).
+		const uint16_t rx = scene_.u16(0x36);
+		const bool at_start = scene_.u16(0x12) == rx && cell[0] == rx && cell[1] == rx;
+		const bool off = scene_.u16(0x12) == scene_.u16(0x38) &&
+			(cell[0] > map_.width - 3 || cell[0] < 1 || cell[1] > map_.height - 5 || cell[1] < 4);
+		if (at_start || off) {
 			unmark(cell[0], cell[1]);
+			if (c.cls >= 8 && c.cls <= 0xB) {
+				const size_t k = size_t(c.cls - 8);
+				uint16_t& troops = siege_w_.army.u16(0x21E + 4 * uint32_t(k));
+				if (troops != 0) {
+					--troops;
+					++siege_writes_.troops_off[k];
+				}
+			}
 			return false;
 		}
 	}

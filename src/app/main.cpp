@@ -733,6 +733,8 @@ public:
 	// The living town of the save's town `index` on screen (TownLife): made again when the town on screen changes,
 	// its map and destinations updated when it is drawn again (its buildings changed), then stepped by the
 	// milliseconds since the last frame, `camera_x`, `camera_y` and `width` the view.
+	// The siege view's writes into the army since the last call (p3::data::apply_siege_writes puts them in the engine).
+	p3::data::TownLife::SiegeWrites take_siege_writes() { return life_.take_siege_writes(); }
 	void step_life(const SaveGame& save, size_t index, uint32_t now, int camera_x, int camera_y, int width,
 		uint32_t ms_per_tick, bool battle_time) {
 		if (int(index) != life_town_ || life_serial_ != show_serial_) {
@@ -30837,6 +30839,8 @@ int main(int argc, char** argv) {
 				view->update_sites(save, size_t(town_index));  // Its buildings under works (before the towers' flags).
 				view->step_life(save, size_t(town_index), app_ticks(), camera_x, camera_y, town_width,
 					kGameSpeeds[game_speed].ms_per_tick, sailing && sailing->time_mode() == 2);
+				// What the siege's view wrote into the besieging army, given back to the engine (as the game's view).
+				p3::data::apply_siege_writes(save, size_t(town_index), view->take_siege_writes());
 				// The town's sounds: the cells' offers of this frame, their slots started, the ended ones freed (with
 				// the view moved, the others' volume and side), the bells.
 				const uint32_t now = app_ticks();
