@@ -525,10 +525,13 @@ void Sailing::fn_600660(size_t b, bool arg) {
 // a new town battle (0x611D80) set up (0x5FBFE0) with the ship against the
 // town. The slot (0xFF without a free one: the game would use the slot's
 // pointer past the array; nothing here).
-uint8_t Sailing::town_attack(uint16_t ship, uint8_t town, bool join) {
-	const uint8_t owner = save_.ships[ship].memory.u8(0x0);
+uint8_t Sailing::town_attack(uint16_t ship, uint8_t town, bool join, uint16_t looked) {
+	if (looked >= save_.ships.size()) {
+		looked = ship;
+	}
 	if (join) {
-		const uint8_t running = fn_6130b0(save_.ships[ship].memory.u8(0x39), owner);
+		const ShipMemory& l = save_.ships[looked].memory;
+		const uint8_t running = fn_6130b0(l.u8(0x39), l.u8(0x0));
 		if (running != 0xFF) {
 			fn_60234c(size_t(save_.battles.battle(running)), ship);
 			return running;

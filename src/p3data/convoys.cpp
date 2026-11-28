@@ -18,6 +18,7 @@
 // quietos: sus ataques acaban en batallas, que no se reproducen (el oráculo
 // tampoco las ejecuta).
 
+#include "p3data/game_fixes.hpp"
 #include "p3data/mail.hpp"
 #include "p3data/sailing.hpp"
 #include "p3data/town_tick/internal.hpp"
@@ -113,6 +114,7 @@ void Sailing::update_convoys() {
 		case 0x0: {
 			// 0x5071A4: en puerto.
 			SavedShip& lead = save_.ships[leader];
+			last_ship_ = leader;
 			if (player(lead)) {
 				++g.u16(kPlayerConvoysInPort);
 			}
@@ -154,6 +156,7 @@ void Sailing::update_convoys() {
 				while (ship_link() < ships) {
 					const uint16_t i = ship_link();
 					SavedShip& ship = save_.ships[i];
+					last_ship_ = i;
 					if (player(ship)) {
 						++g.u16(kPlayerShipsInPort);
 					}
@@ -174,6 +177,7 @@ void Sailing::update_convoys() {
 			} else {
 				for (uint16_t i = now.u16(0xA); i < ships;) {
 					SavedShip& ship = save_.ships[i];
+					last_ship_ = i;
 					i = ship.next_in_list();
 					rest(ship);
 				}
@@ -190,6 +194,7 @@ void Sailing::update_convoys() {
 			c.u16(0x16) = 0;
 			for (uint16_t i = c.u16(0xA); i < ships;) {
 				SavedShip& ship = save_.ships[i];
+				last_ship_ = i;
 				ship.notices() |= 0x20;
 				ship.status() = kShipWaiting;
 				if (ship.timer() > 0) {
@@ -207,6 +212,7 @@ void Sailing::update_convoys() {
 				c.u16(0x12) = to_go ? kShipLeaving : kShipDocked;
 				for (uint16_t i = c.u16(0xA); i < ships;) {
 					SavedShip& ship = save_.ships[i];
+					last_ship_ = i;
 					i = ship.next_in_list();
 					ship.status() = c.u16(0x12);
 				}
@@ -239,6 +245,7 @@ void Sailing::update_convoys() {
 				c.u8(0x14) |= 2;
 				for (uint16_t i = c.u16(0xA); i < ships;) {
 					SavedShip& ship = save_.ships[i];
+					last_ship_ = i;
 					i = ship.next_in_list();
 					recalculate_cargo(ship);
 					ship.notices() |= 0x28;
@@ -266,6 +273,7 @@ void Sailing::update_convoys() {
 				c.u16(0x12) = kShipDocked;
 				for (uint16_t i = c.u16(0xA); i < ships;) {
 					SavedShip& ship = save_.ships[i];
+					last_ship_ = i;
 					dock(ship, i);
 					i = ship.next_in_list();
 				}
@@ -297,6 +305,7 @@ void Sailing::update_convoys() {
 					// Antes, la escena del puerto (0x6132C0).
 					for (uint16_t i = c.u16(0xA); i < ships;) {
 						SavedShip& ship = save_.ships[i];
+						last_ship_ = i;
 						i = ship.next_in_list();
 						ship.notices() |= 0x1000;
 						ship.raid() = 0;
@@ -319,6 +328,7 @@ void Sailing::update_convoys() {
 			c.u16(0x12) = 6;
 			for (uint16_t i = c.u16(0xA); i < ships;) {
 				SavedShip& ship = save_.ships[i];
+				last_ship_ = i;
 				i = ship.next_in_list();
 				ship.notices() |= 0x20;
 				ship.status() = 6;
@@ -360,6 +370,7 @@ void Sailing::update_convoys() {
 				if (lead_index >= ships) {
 					continue;  // El juego vuelve a pasar por este enlace.
 				}
+				last_ship_ = lead_index;  // esi (0x5078C5)
 				SavedShip& lead = save_.ships[lead_index];
 				if (lead.convoy() != link()) {
 					fn_5017f0(index);  // Otro guía: vuelve a pasar por este convoy.
@@ -384,16 +395,21 @@ void Sailing::update_convoys() {
 				continue;
 			}
 			if (now.u16(0x12) == 0x14) {
-				// Raiders at a town (only the pirates): out of the lists; a sea battle against the Hanse fleet when it
-				// guards the town (0x50BA80), else (0x50797E) 0x535400 for the convoy's owner and town [+0x1C], and
-				// a town battle (the battles' piece 6: the one of the guide's town and owner, 0x6130B0 and
-				// 0x60234C, or a new one against the convoy's [+0x1E], 0x611D80 and 0x5FBFE0).
+				// Raiders at a town: out of the lists; a sea battle against the Hanse fleet when it guards the town
+				// (0x50BA80), else (0x50797E) 0x535400 for the convoy's owner and town [+0x1C], and a town battle
+				// (the battles' piece 6): the one of the town and owner of the ship the walk last went through
+				// (0x507995: esi, which this handler doesn't set on this way; last_ship_), not the guide's, joined
+				// by the guide (0x6130B0 and 0x60234C), or a new one against the convoy's [+0x1E] (0x611D80 and
+				// 0x5FBFE0).
 				link() = now.u16(0x8);
 				now.u16(0x8) = kNoIndex;
 				unlink_x(lead_index);
 				if (battles_ && !fn_50ba80(lead_index)) {
 					tick::ship_ai_detail::fn_535400(save_, now.u16(0x1C), now.u8(0x0));
-					town_attack(lead_index, now.u8(0x1E), true);
+					// A game bug (the roadmap's «El convoy asaltante busca su batalla con otro barco»): the code is
+					// the lone raider's (0x506F8A, where esi is the raider) with 0x535400's arguments changed to the
+					// convoy's and 0x6130B0's left on esi. Fixed: the guide's town and owner.
+					town_attack(lead_index, now.u8(0x1E), true, fix_game_bugs() ? lead_index : last_ship_);
 				}
 				continue;
 			}

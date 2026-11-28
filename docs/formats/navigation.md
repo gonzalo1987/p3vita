@@ -68,6 +68,15 @@ siempre llama a la actualización de barcos 0x506720 (thiscall sobre el objeto
 de barcos 0x6DD7A0), que recorre con una máquina de estados dos listas
 enlazadas por [+0x6]: los barcos en puerto (cabeza [+0xE8], tabla 0x507CB0) y
 los que navegan ([+0xEA], tabla 0x507CF0), y después los convoyes ([+0xEC]).
+En puerto: 0 a 5 (atracado, esperando, saliendo, entrando, al astillero y de
+vuelta), 8 (el barco de guardia de una ciudad, operación 0x44) y 9 (0x506B8E:
+[+0x138] sube hasta 0x20; en el primer tick la velocidad que se muestra pasa a
+la mitad y al llegar a 0x20, a 0), 0xA (pasa al 0 y sigue como él), 0xC (en
+subasta: nada), 0x11 (perdido, 0x506AF2) y los demás se borran (0x506BE5 →
+0x507FB0). En el mar: 0x0F (navegando), 0xA, 0xB y 0x16 (0x5070CF: hundido,
+pasa al 0x11 y vuelve a pasar por él), 0x11 (perdido, 0x507022), 0x12 (un
+pirata solo, 0x507099) y los demás se borran (0x5070E5). Un barco de un
+comerciante de la IA que se hunde en el mar se borra (0x506D82).
 Los que navegan (estado 0x0F) llaman a 0x516cc0(índice):
 
 1. Si el dueño es un comerciante, cada 4 ticks (`tick & 3 == 0`) el casco
@@ -447,6 +456,6 @@ ataques acaban en batallas (0x50BC40 → 0x605420), que no se reproducen, y
 tampoco los encuentros (0x5053C0) ni la persecución entera (0x50B030). Sin
 traducir, porque solo los alcanzan los piratas o los jugadores, que no
 tienen convoyes en las partidas: la rama de piratas de 0x5017F0 (crea un
-capitán), las rutas automáticas del jugador en convoy (0x503230, 0x4D4DD0),
-borrar los barcos que queden en un convoy al borrarlo (0x507FB0) y el
-ataque a una ciudad (0x50BA80).
+capitán), las rutas automáticas del jugador en convoy (0x503230, 0x4D4DD0) y el
+ataque a una ciudad (0x50BA80). (Borrar los barcos que queden en un convoy al
+borrarlo, 0x507FB0, hecho el 27-11-2026.)
