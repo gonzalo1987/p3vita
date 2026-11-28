@@ -35,7 +35,7 @@ Cómo leerla:
   intérprete entero), las campañas y el tutorial; y todas las acciones del jugador. Comprobado: el mundo entero 60 días
   en las 12 partidas de prueba sin un byte distinto (con las misiones, 30 días llamada a llamada y 60 la cola de
   eventos y las operaciones), y más de cien escenarios con estados retocados para las ramas a las que las partidas no
-  llegan. Queda lo del apartado 2 (casi todo cuenta para jugar en red) y la sala de la partida en red (apartado 8).
+  llegan. El apartado 2 está hecho (28-11-2026); lo que queda del motor es de la partida en red (apartado 8).
 - **El visor** (lo que se juega en la Vita): la pantalla de inicio, la partida nueva, las campañas y el tutorial,
   guardar y cargar, las opciones; la ciudad con el panel lateral del juego entero; el mapa del mar; los 13 edificios con
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, partes 1
@@ -63,7 +63,7 @@ la tabla de abajo.
 
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
-| El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 99 % | 39,6 | solo queda el apartado 2 |
+| El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026); lo que queda es de la red (apartado 8) |
 | Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 90 % | 22,5 | hechas todas las ventanas menos la del final; la ciudad viva, 9 de 11 partes; quedan el coste en la Vita, el mapa del mar y detalles (apartados 1 y 4) |
 | Sonido, música y vídeos | 8 % | 60 % | 4,8 | 4 de 6 partes; las que quedan (el mar, las batallas, el asedio y los vídeos, con el descodificador de la introducción) son de las grandes |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
