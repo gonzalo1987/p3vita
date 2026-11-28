@@ -98,7 +98,9 @@ To try it on the console (with HENkaku or Enso):
    a small file (`p3vita-texts-es.bin`, `p3vita-texts-en.bin`); afterwards it
    reads only that file.
 4. For the music, copy the game's `Musik` folder (76 MB; the same in every
-   version; its `Tutorial` folder isn't needed) to `ux0:data/p3vita/Musik/`.
+   version) to `ux0:data/p3vita/Musik/`; the Spanish version's has a
+   `Tutorial` folder more (45 MB), the tutorial's speech (the English version
+   has none: its tutorial is silent).
    Without it there is no music. (On the PC the viewer looks for it in the data
    folder and beside the archive given with `--cpr`.)
 5. For the event videos, copy the game's `Videos` folder (142 MB, the same in

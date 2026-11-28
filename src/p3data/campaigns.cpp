@@ -93,8 +93,11 @@ std::vector<CampaignEntry> read_tutorial_chapters(const CprArchive& archive, std
 	return list;
 }
 
-std::vector<TutorialChapter> read_tutorial(const CprArchive& archive) {
+std::vector<TutorialChapter> read_tutorial(const CprArchive& archive, int* speech_delay_ms) {
 	const MissionIni ini = read_game_ini(archive, "scripts/tutorial_spa.ini", "scripts/tutorial_eng.ini");
+	if (speech_delay_ms) {
+		*speech_delay_ms = int(ini_number(ini_value(ini, "gametutorialbase", "speechdelayms", "0")));
+	}
 	std::vector<TutorialChapter> chapters;
 	const long count = ini_number(ini_value(ini, "gametutorialbase", "tutorialcount", "0"));
 	for (long k = 0; k < count; ++k) {

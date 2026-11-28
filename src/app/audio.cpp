@@ -10,6 +10,7 @@
 #include <map>
 
 #include "p3data/cpr.hpp"
+#include "p3data/game_fixes.hpp"
 #include "p3data/sound.hpp"
 
 namespace p3::app {
@@ -623,7 +624,8 @@ void GameSound::enter_building(int index) {
 	set_filter(kAtmo, true);
 	set_filter(kAtmoFading, true);
 	stop_samples();
-	// 0x442280: its music, unless one plays already.
+	// 0x442280: its music, unless one plays already (with the tutorial on, its speech: the building's music doesn't
+	// come).
 	reap();
 	if (streams_[kBuilding] || sound_volume_ == 0 || index < 0 || index >= int(building_titles_.size())) {
 		return;
@@ -632,9 +634,38 @@ void GameSound::enter_building(int index) {
 	if (!s) {
 		return;
 	}
+	start_building_stream(std::move(s), building_titles_[size_t(index)]);
+}
+
+void GameSound::play_speech(const std::string& path) {
+	if (!on()) {
+		return;
+	}
+	reap();
+	close_slot(kBuilding);  // (0xFFFF: the one playing closed first.)
+	if (sound_volume_ == 0) {
+		return;
+	}
+	if (auto s = open_stream(path)) {
+		start_building_stream(std::move(s), path);
+	}
+}
+
+void GameSound::stop_building_stream() {
+	if (on()) {
+		close_slot(kBuilding);
+	}
+}
+
+void GameSound::start_building_stream(std::unique_ptr<Stream> s, const std::string& path) {
 	s->volume = sound_volume_;
-	s->loop = true;
-	log("building", building_titles_[size_t(index)], 100, s->mp3->length_ms());
+	s->loop = !tutorial_;  // (0x442446: AIL_set_stream_loop_count 0, forever, only without the tutorial.)
+	log(tutorial_ ? "speech" : "building", path, 100, s->mp3->length_ms());
+	if (tutorial_) {
+		// 0x442359..0x4423DC: Miles' low-pass on the two atmospheres (not [+0x1C5]: the samples aren't).
+		set_filter(kAtmo, true);
+		set_filter(kAtmoFading, true);
+	}
 	if (streams_[kMusic]) {
 		move_slot(kMusic, kMusicFading);
 		music_fade_ = true;
@@ -648,11 +679,7 @@ void GameSound::enter_building(int index) {
 	SDL_UnlockAudioDevice(device_);
 }
 
-void GameSound::leave_building() {
-	filtered_ = false;
-	if (!on()) {
-		return;
-	}
+void GameSound::lift_building() {
 	set_filter(kAtmo, false);
 	set_filter(kAtmoFading, false);
 	// The music let down comes back as the one playing, and fades in from where it is.
@@ -664,8 +691,19 @@ void GameSound::leave_building() {
 		music_fade_ = true;
 		fade_time_[kMusic] = now_;
 	}
-	close_slot(kBuilding);
 	in_building_ = false;
+}
+
+void GameSound::leave_building() {
+	filtered_ = false;
+	if (!on()) {
+		return;
+	}
+	lift_building();
+	if (!tutorial_) {
+		close_slot(kBuilding);  // (With the tutorial on its speech goes on, 0x443857.)
+	}
+	video_music_ = false;  // (0x443883: [+0x1DF] cleared too, an event video's music left to play on.)
 	log("out of the building", "", 0, 0);
 }
 
@@ -680,6 +718,7 @@ void GameSound::reap() {
 	// 0x442180: the music, the atmosphere and a building's music that ended, closed; the forgotten ones too.
 	std::vector<std::unique_ptr<Stream>> gone;
 	SDL_LockAudioDevice(device_);
+	const bool building_ended = streams_[kBuilding] && streams_[kBuilding]->done;
 	for (Slot slot : {kMusic, kAtmo, kBuilding}) {
 		if (streams_[slot] && streams_[slot]->done) {
 			gone.push_back(std::move(streams_[slot]));
@@ -692,6 +731,19 @@ void GameSound::reap() {
 	}
 	forgotten_.erase(std::remove(forgotten_.begin(), forgotten_.end(), nullptr), forgotten_.end());
 	SDL_UnlockAudioDevice(device_);
+	if (building_ended) {
+		speech_ended();
+	}
+}
+
+void GameSound::speech_ended() {
+	// A bug, fixed with the fixes: the tutorial's speech over, the music it let down, the atmospheres it low-passed
+	// and no new music or atmosphere ([+0x1E0]) stay so until a building is left (0x4436E0 with 0), so most of a
+	// chapter goes nearly silent: out of a building, lifted at once instead.
+	if (tutorial_ && !filtered_ && p3::data::fix_game_bugs()) {
+		lift_building();
+		log("speech ended: the music back (the fixes)", "", 0, 0);
+	}
 }
 
 void GameSound::update(uint32_t now_ms) {
@@ -755,6 +807,11 @@ void GameSound::fade() {
 	}
 	if (music_fade_) {
 		fade_pair(music_fade_, kMusic, kMusicFading, music_volume_, music_out_closes_);
+	}
+	// 0x444324: with the tutorial on, the building's stream (its speech) closed once it has ended.
+	if (tutorial_ && streams_[kBuilding] && streams_[kBuilding]->done) {
+		close_slot(kBuilding);
+		speech_ended();
 	}
 }
 
@@ -840,8 +897,8 @@ void GameSound::add_voice(Voice& v, int frames) {
 }
 
 int GameSound::play_sample(int sample, bool world, bool reserve, int volume, int pan, bool no_start, bool force) {
-	// ([+0x1DF]: an event video, part 6.)
-	if (!on() || (!force && in_building_)) {
+	// ([+0x1DF]: an event video, part 6.) Held back by a building's music, not with the tutorial on (0x443192).
+	if (!on() || (!force && in_building_ && !tutorial_)) {
 		return -1;
 	}
 	if (volume == -1) {

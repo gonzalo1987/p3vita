@@ -23030,6 +23030,11 @@ int main(int argc, char** argv) {
 		int pressed = -1;
 		bool stick_held = false;
 		bool touch = false;  // The touch began on its window.
+		// Its speech: SpeechDelayMS ([+0x298]), when the window's is due ([+0x29C]) and whether it was played
+		// ([+0x2A0]).
+		int speech_delay = 0;
+		Uint32 speech_at = 0;
+		bool spoken = true;
 	} tutorial;
 	std::array<uint8_t, p3::app::kDetailRows> details_copy{};
 	int details_focus = p3::app::kDetailOk;
@@ -23594,6 +23599,17 @@ int main(int argc, char** argv) {
 	// What the viewer keeps of the game in play, forgotten for another one
 	// (loaded or new); the town on screen is the player's home town.
 	auto forget_game = [&]() {
+		if (tutorial.chapter >= 0) {
+			// A game loaded remakes the game's screen (0x4335B0 → 0x429A40), which shows the tutorial's window without
+			// its speech (0x429F96: 0x637E20 with 0): the speech playing stopped (0x4438A0).
+			sound.stop_building_stream();
+		}
+		// The tutorial object, made at each tutorial's start (0x4ABE7D), is only freed when the program ends (0x427CC4):
+		// its [+0x1DE] stays on in the sound object for every game after it (the buildings' music once, not again and
+		// again; a bug, fixed with the fixes: off for a game that isn't the tutorial's).
+		if (p3::data::fix_game_bugs()) {
+			sound.set_tutorial(false);
+		}
 		tutorial.chapter = -1;  // (A tutorial's start sets it after.)
 		g_feast_delays = feast_delays(save);  // The feast window's constructor 0x5BAC20.
 		battle_icons.clear();
@@ -23720,7 +23736,16 @@ int main(int argc, char** argv) {
 	// tutorial's windows from its first (0x637470). On a failure the game in play stays.
 	// The tutorial's arrows (0x637C20, 0x637CF0): the next step, past the last one the next chapter (0x638080: its save
 	// loaded with 0x4335B0 in the mode 4 and its steps from the first; nothing else), or the step before.
-	auto tutorial_step = [&](int step) {
+	// @fn 0x637E20 (the sound's part): a tutorial window shown: the speech playing stopped (0x4438A0) and, `speak`, the
+	// window's due SpeechDelayMS later (three times that for a chapter's first window).
+	auto tutorial_show = [&](bool speak) {
+		sound.stop_building_stream();
+		if (speak) {
+			tutorial.spoken = false;
+			tutorial.speech_at = app_ticks() + Uint32((tutorial.window == 0 ? 3 : 1) * tutorial.speech_delay);
+		}
+	};
+	auto tutorial_step_to = [&](int step) {
 		if (tutorial.chapter < 0 || tutorial.chapter >= int(tutorial.chapters.size())) {
 			return;
 		}
@@ -23750,12 +23775,25 @@ int main(int argc, char** argv) {
 		p3::data::after_game_load(loaded, 4, true, p3::data::LoadOptions{});
 		std::vector<p3::data::TutorialChapter> chapters = std::move(tutorial.chapters);
 		use_loaded_game(std::move(loaded));
+		sound.set_tutorial(true);  // (The same tutorial object: its [+0x1DE] on.)
 		tutorial.chapters = std::move(chapters);
 		tutorial.chapter = next;
 		tutorial.window = 0;
 	};
+	// The arrows (0x637C20, 0x637CF0) show the window they come to with its speech (0x637E20 with 1), also when it
+	// is the same one (the first's back arrow, the last chapter's last window).
+	auto tutorial_step = [&](int step) {
+		if (tutorial.chapter < 0 || tutorial.chapter >= int(tutorial.chapters.size())) {
+			return;
+		}
+		tutorial_step_to(step);
+		if (tutorial.chapter >= 0) {
+			tutorial_show(true);
+		}
+	};
 	auto start_tutorial_game = [&](int chapter) {
-		std::vector<p3::data::TutorialChapter> chapters = p3::data::read_tutorial(*archive);
+		int speech_delay = 0;
+		std::vector<p3::data::TutorialChapter> chapters = p3::data::read_tutorial(*archive, &speech_delay);
 		if (chapter < 0 || chapter >= int(chapters.size()) || chapters[size_t(chapter)].save.empty()) {
 			notify(tr("No se puede empezar la partida.", "The game can't be started."));
 			return false;
@@ -23774,9 +23812,14 @@ int main(int argc, char** argv) {
 		p3::data::after_game_load(loaded, 4, true, p3::data::LoadOptions{});
 		p3::data::start_tutorial(loaded);
 		use_loaded_game(std::move(loaded));
+		// The tutorial object made (0x4ABE7D → 0x6369B0: the sound object's [+0x1DE] on, SpeechDelayMS read), its
+		// first window shown with its speech (0x637470 → 0x637E20 with 1).
+		sound.set_tutorial(true);
 		tutorial.chapters = std::move(chapters);
 		tutorial.chapter = chapter;
 		tutorial.window = 0;
+		tutorial.speech_delay = speech_delay;
+		tutorial_show(true);
 		return true;
 	};
 	// A new game (the user's choice, 2026-11-11: from the game's main menu, the
@@ -28368,6 +28411,15 @@ int main(int argc, char** argv) {
 		const bool tutorial_next_on = tutorial_now &&
 			(tutorial.window < int(tutorial.chapters[size_t(tutorial.chapter)].windows.size()) - 1 ||
 				tutorial.chapter < int(tutorial.chapters.size()) - 1);
+		// The tutorial window's frame (0x637A70, each frame while it is there, on top of the game's screen): the window's
+		// speech once its time has come (0x637B1A: not played yet and *0x6DCCF8 past [+0x29C]: 0x637DF0, its
+		// WindowMp3_<i> through 0x442280 with 0xFFFF, if it has one).
+		if (tutorial_now && has_save && !tutorial.spoken && app_ticks() >= tutorial.speech_at) {
+			if (!tutorial_now->speech.empty()) {
+				sound.play_speech(tutorial_now->speech);
+			}
+			tutorial.spoken = true;
+		}
 		auto stats_pick_town = [&](int step) {
 			const std::vector<int> towns = statistics_supply_towns(save, uint32_t(save.player));
 			if (towns.empty()) {

@@ -388,8 +388,11 @@ abajo, en «Hecho»). Falta:
   opción sale como «No». El intérprete de misiones ya la manda al visor (`SaveGame::event_windows`: 0x16, 0x1D y los
   0x19 y 0x1A de las campañas, que el juego enseña siempre en la ventana y el visor aún no); los demás eventos del motor
   que la abren (la elección, 0x4DBBD0 con 0x25 o 6; los incendios, los asedios, el monumento...) aún no la mandan.
-- [ ] **La voz del tutorial**: el MP3 de cada paso (`Musik/Tutorial/*fr.mp3`, solo en la versión española, 45 MB;
-  `campaigns.cpp` ya lee `windowmp3_N` en `speech`).
+- [x] **La voz del tutorial** (28-11-2026, [formats/sound.md](formats/sound.md), «The tutorial's speech»): el MP3 de
+  cada ventana (WindowMp3_<i>, `Musik/Tutorial/*fr.mp3`, solo en la versión española, 45 MB; la inglesa apunta a
+  `*uk.mp3`, que no trae) SpeechDelayMS después de enseñarla (el triple en la primera de un capítulo), por el hueco de
+  la música de edificio al volumen de los efectos, una vez; con sus dos fallos corregidos con el ajuste (abajo, «Lo
+  que suena»). La carpeta `Tutorial` va en `ux0:data/p3vita/Musik/`.
 
 ### 6. Probar en la Vita
 
@@ -929,7 +932,14 @@ ni el marinero de la taberna suenan (`main.cpp`: con el ajuste se carga antes de
 (28-11-2026, `sea_sounds.cpp`): los barcos a la vista (0x4516B0 → 0x459790 con 4) pasan su punto en la pantalla y el
 volumen se calcula como si fuera del mapa (0x45A5F0), así que solo se oyen con la vista junto a la esquina de arriba a
 la izquierda del mapa (con el ajuste, en el mapa); y nadie carga la lista 3200, así que los icebergs no suenan nunca
-(con el ajuste, cargada). Reproducido sin corregir, porque cambia la partida con el sonido puesto: los 4 huecos
+(con el ajuste, cargada). La voz del tutorial (28-11-2026, `audio.cpp`, `re/emu/sesion58/`): suena por el hueco de la
+música de edificio (0x442280 con 0xFFFF), que baja la música, quita los graves a las atmósferas y no deja empezar
+música ni atmósfera nuevas ([+0x1E0]) hasta salir de un edificio (0x4436E0 con 0): al acabar la voz todo sigue así y
+el capítulo se queda casi mudo (con el ajuste, al acabar la voz fuera de un edificio vuelve todo); y el objeto del
+tutorial, hecho en cada inicio de tutorial (0x4ABE7D), solo se libera al cerrar el juego (0x427CC4), así que su marca
+en el objeto de sonido ([+0x1DE]) sigue puesta en las partidas de después: la música de los edificios suena una vez en
+vez de repetirse, y salir del edificio no la para (con el ajuste, apagada en una partida que no es el tutorial).
+Reproducido sin corregir, porque cambia la partida con el sonido puesto: los 4 huecos
 especiales de la vista (0x594AA0: el choque, el arrecife, el banco de arena, el abordaje, la rendición) no se liberan
 hasta que se paran todos los efectos (0x59C010), así que en una batalla cada uno suena una vez, y el abordaje
 (0x61F1BF) lo vuelve a pedir en cada paso gastando un `rand()` del mundo (28-11-2026, `docs/formats/sound.md`).

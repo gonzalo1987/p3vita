@@ -74,7 +74,8 @@ each town's `NameDerStadtMusik` and `LautstaerkeDerMusik` (45 for all; read at 0
 | +0x1D8, +0x1D9, +0x1DA, +0x1DB | their loudness (0..100) |
 | +0x1DC | the music fading out ends closed (else at [+0x1C4]) |
 | +0x1DD | SWAPSPEAKER: a sample's pan is 127 − pan |
-| +0x1DE, +0x1DF | (an event video's music: to read) |
+| +0x1DE | the tutorial on (its object made, 0x636A84 / 0x636B79; freed, 0x636C45): «The tutorial's speech» |
+| +0x1DF | an event video's music plays (0x442460; also cleared by leaving a building, 0x443883) |
 | +0x1E0 | a building's music plays: no music or atmosphere starts |
 
 A stream's volume is `min(volume × loudness / 100, 127)` (the option's volume 0..127, its loudness 0..100); a
@@ -224,6 +225,35 @@ not: so the video's music plays on after the video while its window stays open, 
 The window's show plays the music whatever came of the video (0x46AAAC: also with the videos off). The options'
 «Videos» volume and «Event videos» (P2.CFG VIDEOS, on by default: whether the window plays its videos) are p3vita's
 settings `video_volume` and `event_videos`.
+
+## The tutorial's speech
+
+Each window of a tutorial's chapter has its spoken text: `WindowMp3_<i>` of `scripts/tutorial_spa.ini`
+(`musik\tutorial\<chapter>_<window>fr.mp3`, the Spanish version's `Musik\Tutorial`, 159 files, 45 MB); the English
+version's `tutorial_eng.ini` names `…uk.mp3` files it doesn't have, so its tutorial is silent. `[GameTutorialBase]
+SpeechDelayMS=300` (the tutorial object's [+0x298], 0x636FC1).
+
+- A window shown (0x637E20, the tutorial object's vtable 0x67B6A8 [+0x120]): the building's stream stopped and closed
+  (0x4438A0); with its argument 1 (the arrows 0x637C20 and 0x637CF0, also when they stay on the same window; a
+  chapter's start 0x637470; after the next chapter's load) the speech is due at *0x6DCCF8 (the frames' time summed,
+  0x4BD1EC) + [+0x298] (three times that for a chapter's first window) ([+0x29C], [+0x2A0] cleared); with 0 (the game's
+  screen made again, 0x429A40: a load, a display mode changed) not.
+- The window's frame (0x637A70, each frame while it is there, on top of the game's screen): once the speech is due and
+  not played, 0x637DF0 ([+0x138]): the window's WindowMp3, if not empty, through **0x442280** with 0xFFFF: the
+  building's stream closed, the file opened in it at the sound's volume (nothing with the volume 0); with [+0x1DE] on,
+  Miles' low-pass on the two atmospheres (not [+0x1C5]); the music moved to its fading slot, let down to [+0x1C4] and
+  left there; [+0x1E0] set (no new music or atmosphere); played once (a building's music, [+0x1DE] off, again and
+  again). Then the sound's fades (0x444030), which with [+0x1DE] on close the building's stream once it has ended.
+- [+0x1DE] on also lets the samples play while [+0x1E0] holds the music back (0x443192), and keeps the building's
+  stream when a building is left (0x443857; leaving still lifts the filter and the music and clears [+0x1E0]).
+- The tutorial object is made at each tutorial's start (0x4ABE7D → 0x6369B0, the one before not freed) and freed only
+  when the game ends (0x427CC4): [+0x1DE] stays on for every game after a tutorial.
+
+Two bugs that only change what is heard, fixed with the fixes (`audio.cpp`, `main.cpp`): the speech over, the music
+let down, the atmospheres low-passed and [+0x1E0] stay so until a building is left, so most of a chapter goes nearly
+silent (with the fixes, out of a building, lifted once the speech ends); and [+0x1DE] stays on after the tutorial (with
+the fixes, off for a game that isn't the tutorial's). p3vita: `GameSound::play_speech`, `stop_building_stream`,
+`set_tutorial`; `tutorial_show` and the window's frame in main.cpp.
 
 ## The battles' sounds
 

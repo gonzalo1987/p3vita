@@ -48,8 +48,10 @@ struct TutorialChapter {
 	std::string save;
 	std::vector<TutorialWindow> windows;
 };
-// The tutorial's chapters ([GameTutorialBase] TutorialCount, each [GameTutorialBase<k>]).
-std::vector<TutorialChapter> read_tutorial(const CprArchive& archive);
+// The tutorial's chapters ([GameTutorialBase] TutorialCount, each [GameTutorialBase<k>]); with `speech_delay_ms`,
+// [GameTutorialBase] SpeechDelayMS too (0 without it; the tutorial object's [+0x298], 0x636FC1: a window's speech
+// starts so long after it is shown, three times as long for a chapter's first).
+std::vector<TutorialChapter> read_tutorial(const CprArchive& archive, int* speech_delay_ms = nullptr);
 
 // What the options screen (*0x6CBDF0, P2.CFG [OPTIONS]) gives a game's load (0x4335B0): three display options it
 // writes into the settings, and the game's speed.

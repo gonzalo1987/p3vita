@@ -98,8 +98,19 @@ public:
 	// sound's volume (@fn 0x442280: a building's music started, unless one plays), the music playing let down to the
 	// building's level, and no new music or atmosphere until out of it.
 	void enter_building(int index);
-	// Out of it: no filter, the music let down back up to its volume, the building's music stopped.
+	// Out of it: no filter, the music let down back up to its volume, the building's music stopped (not with the
+	// tutorial on: 0x443857), and new music and atmospheres again.
 	void leave_building();
+	// [+0x1DE]: the tutorial on (its object made, 0x636A84 / 0x636B79; gone, 0x636C45). With it a building's stream
+	// (the tutorial's speech) plays once, low-passes the atmospheres, survives leaving a building and is closed by
+	// fade() once ended, and the samples play though it holds back the music (0x443192).
+	void set_tutorial(bool on) { tutorial_ = on; }
+	// @fn 0x442280 with 0xFFFF (from the tutorial's 0x637DF0, a window's speech: tutorial_spa.ini WindowMp3_<i>): the
+	// building's stream closed if one plays, then the file `path` (the game's path) in it at the sound's volume (not
+	// with the volume 0): as a building's music (start_building_stream).
+	void play_speech(const std::string& path);
+	// @fn 0x4438A0: the building's stream stopped and closed (a tutorial window shown, 0x637E20; its reset 0x636CF0).
+	void stop_building_stream();
 
 	// The sound effects: sound.ini's lists and a reader of the archive's files (the effects' WAVs).
 	using FileReader = std::function<bool(const std::string& path, std::vector<uint8_t>& out)>;
@@ -191,6 +202,14 @@ private:
 	void move_slot(Slot from, Slot to);
 	// @fn 0x442180: the music, the atmosphere and a building's music that ended closed (and the forgotten music).
 	void reap();
+	// 0x442280's common part, the building's stream `s` (opened) started: the atmospheres low-passed with the tutorial
+	// on, the music let down to music_low_ and left there, no new music or atmosphere ([+0x1E0]); again and again
+	// unless the tutorial is on.
+	void start_building_stream(std::unique_ptr<Stream> s, const std::string& path);
+	// What leaving a building does to the streams (0x4436E0 with 0): no filter, the music let down back up.
+	void lift_building();
+	// The building's stream ended by itself (closed by reap or fade): with the tutorial on, the fixes' lift.
+	void speech_ended();
 	// With P3VITA_SOUND_LOG in the environment (on the PC, to check the music director): what plays, on stderr.
 	void log(const std::string& what, const std::string& path, int loudness, uint32_t ms) const;
 
@@ -215,6 +234,7 @@ private:
 	int music_low_ = 2;
 	bool filtered_ = false;  // [+0x1C5]: in a building, the atmospheres low-passed.
 	bool in_building_ = false;  // [+0x1E0]: a building's music plays: no new music or atmosphere.
+	bool tutorial_ = false;  // [+0x1DE]
 	// The effects: sound.ini's lists, the lists loaded and their samples, the channels.
 	std::map<int, std::vector<std::pair<int, Sample>>> ini_lists_;  // By list: its samples' ids and files.
 	std::map<int, int> loaded_lists_;  // [+0x12C]: a list's variants' count.
