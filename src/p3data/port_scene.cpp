@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "p3data/battle/battle_math.hpp"
+#include "p3data/game_options.hpp"
 #include "p3data/sailing.hpp"
 #include "p3data/savegame.hpp"
 
@@ -443,8 +444,11 @@ constexpr uint32_t kNetwork = 0x6DFC18;
 constexpr uint32_t kWorldTick = 0x6DE4B4;  // u32, 256 a day
 constexpr uint32_t kTownNumbers = 0x6DE4B8;  // u8 per town: its number in StadtDaten.ini
 constexpr uint32_t kTownTable = 0x6DDB90;  // StadtDaten.ini, 0x34 bytes per number ([+0x31] AusrichtungDesMeeres)
-// P2.cfg's [OPTIONS] ORLOGONLY ([*0x6CBDF0 + 0x18C], 1 in the game's): of a convoy only its leader is shown.
-constexpr bool kLeaderOnly = true;
+// P2.cfg's [OPTIONS] ORLOGONLY ([*0x6CBDF0 + 0x18C], 1 in the game's; game_options): of a convoy only its leader is
+// shown (0x614494, 0x618AF4).
+bool leader_only() {
+	return game_options().orlogonly != 0;
+}
 
 struct World {
 	const SaveGame& save;
@@ -539,7 +543,7 @@ uint16_t PortScene::take_slot(const SaveGame& save, uint16_t ship) {
 		return 0xFFFF;
 	}
 	const uint16_t c = w.convoy_of(ship);
-	if (w.convoy_ok(c) && kLeaderOnly && (save.convoys[c].u8(0x14) & 2) && save.convoys[c].u16(0x10) != ship) {
+	if (w.convoy_ok(c) && leader_only() && (save.convoys[c].u8(0x14) & 2) && save.convoys[c].u16(0x10) != ship) {
 		return 0xFFFF;
 	}
 	// (In a network game another human's ships take the first too, 0x618B3A: none here.)
@@ -699,7 +703,7 @@ void PortScene::show(const SaveGame& save, int town, const std::vector<std::vect
 			continue;
 		}
 		const uint16_t c = w.convoy_of(s);
-		if (w.convoy_ok(c) && kLeaderOnly && (save.convoys[c].u8(0x14) & 2) && save.convoys[c].u16(0x10) != s) {
+		if (w.convoy_ok(c) && leader_only() && (save.convoys[c].u8(0x14) & 2) && save.convoys[c].u16(0x10) != s) {
 			t[slot] = 0xFFFF;
 			continue;
 		}

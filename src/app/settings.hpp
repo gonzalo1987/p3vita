@@ -30,6 +30,11 @@ struct AppSettings {
 	// the event videos' music's level, and whether the event videos' window plays its videos.
 	int video_volume = 80;
 	bool event_videos = true;
+	// «Details», «Weather effects» and «Convoy ships» (P2.CFG DETAILS 0..3, WEATHER 0..3 and ORLOGONLY 0..1: the game's
+	// file's 3, 3 and 1; p3data/game_options.hpp says what each changes).
+	int details = 3;
+	int weather = 3;
+	int orlogonly = 1;
 	// The new game window's last choices (the game keeps them in P2.CFG
 	// [SPIELEINST], new_game.hpp), with the game's defaults; read back with
 	// P2.CFG's limits (clamp_new_game_choices).

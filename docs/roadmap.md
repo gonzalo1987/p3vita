@@ -451,9 +451,12 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   `parchment.ini`; su método +0x120 con el convoy en [+0x94]). El visor no tiene ni el envío a ese rincón ni la ventana:
   hoy no se puede empezar una expedición (el motor sí las lleva: el suceso 0x12 y su informe). Sin leer aún: la
   ventana entera y la operación que manda.
-- [ ] **Las filas de la pantalla de opciones que el visor aún no hace** (salen con su valor y sus botones apagados): el
-  detalle y el tiempo (los de P2.cfg: con los flecos de la ciudad viva), el volumen de los vídeos y los vídeos de
-  sucesos (con los vídeos, apartado 5), los barcos de los convoyes y el guardado automático.
+- [ ] **Las filas de la pantalla de opciones que el visor aún no hace** (salen con su valor y sus botones apagados):
+  el guardado automático. (Hechas el 29-11-2026, con los flecos de la ciudad viva: «Detalles», «Efectos del clima» y
+  «Barcos en convoy», los DETAILS, WEATHER y ORLOGONLY de P2.cfg, en `p3data/game_options` y el fichero de ajustes; el
+  tiempo como el juego, apagado por debajo de 2, al momento por debajo de 3, los bancos de niebla con 3 y la nieve desde
+  1; los barcos de un convoy en el puerto, solo el guía con 1. Del detalle quedan sus interruptores de la vista y sus
+  otras lecturas, en las tandas siguientes de los flecos. El volumen de los vídeos y los vídeos de sucesos ya iban.)
 - [ ] **Los gráficos**: decidir la transparencia del motor (magenta, alfa 0 de los `_TP`, sombras con alfa 100); subir
   los DXT3 a la Vita como texturas BC2 sin descomprimir.
 - [ ] **Detalles del mapa del mar**: una franja en los bordes de arriba y abajo de `Vollansichtskarte.bmp`, que el

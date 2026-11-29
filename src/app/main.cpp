@@ -31,6 +31,7 @@
 #include "p3data/debug_cheats.hpp"
 #include "p3data/font.hpp"
 #include "p3data/game_fixes.hpp"
+#include "p3data/game_options.hpp"
 #include "p3data/game_texts.hpp"
 #include "p3data/hanse_tasks.hpp"
 #include "p3data/image.hpp"
@@ -601,10 +602,13 @@ public:
 	int life_town() const { return life_town_; }
 
 	// The season to show (the town's [0x9BC]: 0 from May, 1 from October, 6 from March, the ice's level 2..5 in winter;
-	// 0x58B7F0 → 0x591EC0, only with P2.CFG's [OPTIONS] WEATHER ≥ 1, the game's 3: always here): the tiles' snowy
-	// atlases (season_texture). Nothing when it is the one shown already ([view+0x504]); `month` the world's
-	// (0x6DE4A1), read by the trees only then.
+	// 0x58B7F0 → 0x591EC0; with P2.CFG's [OPTIONS] WEATHER below 1 the mode 0, 0x591ECD): the tiles' snowy atlases
+	// (season_texture). Nothing when it is the one shown already ([view+0x504]); `month` the world's (0x6DE4A1), read by
+	// the trees only then.
 	void set_snow(int mode, int month) {
+		if (p3::data::game_options().weather < 1) {
+			mode = 0;
+		}
 		life_.set_snow(mode);  // The footprints in the snow ([view+0x504]).
 		if (mode == snow_mode_) {
 			return;
@@ -951,6 +955,8 @@ public:
 	// milliseconds since the last frame, `camera_x`, `camera_y` and `width` the view.
 	// The siege view's writes into the army since the last call (p3::data::apply_siege_writes puts them in the engine).
 	p3::data::TownLife::SiegeWrites take_siege_writes() { return life_.take_siege_writes(); }
+	// The game's options changed (0x599E10 after the options screen): the living town's weather at once.
+	void options_set() { life_.options_set(); }
 	void step_life(const SaveGame& save, size_t index, uint32_t now, int camera_x, int camera_y, int width,
 		uint32_t ms_per_tick, bool battle_time) {
 		if (int(index) != life_town_ || life_serial_ != show_serial_) {
@@ -3893,7 +3899,7 @@ private:
 	// it: sgl_CreateClipper, sgl_CopyClipper, sgl_SubClipRect_r).
 	void draw_tint(const SDL_Rect& screen, int player) {
 		const p3::data::WeatherTint& t = life_.tint();
-		if (((t.colour | t.previous) >> 24) == 0) {
+		if (p3::data::game_options().weather < 2 || ((t.colour | t.previous) >> 24) == 0) {
 			return;
 		}
 		const auto found = fog_textures_.find(t.texture);
@@ -22778,8 +22784,9 @@ enum class MenuAsk { None, Overwrite, Delete, Quit };
 // over the first at 488. The Vita's screen is lower: the screen drawn at its size into a texture and fitted to the
 // height, in the middle (as the start screen's book).
 // Adapted: the game's first two rows (its screen's resolution and colours) are the viewer's language and its fixes of
-// the game's bugs; the rows the viewer doesn't do yet (details, weather, the convoys' ships, autosave) show their value
-// with their buttons off. «Event videos» says whether the event videos' window plays them (settings.event_videos). Its buttons and arrows click when pressed
+// the game's bugs; the row the viewer doesn't do yet (autosave) shows its value with its buttons off. «Details»,
+// «Weather effects» (0..3: 0 «off» 0x69AE24, else 0x69ADF8[v]) and «Convoy ships» (0x6B024C - 4 · v; ← 1, → 0:
+// 0x45F81A, 0x45F85E) are P2.CFG's DETAILS, WEATHER and ORLOGONLY (p3data/game_options). «Event videos» says whether the event videos' window plays them (settings.event_videos). Its buttons and arrows click when pressed
 // (options.ini's PSoundID=1: alleButtons.WAV of the interface's sounds), not the sliders' ends. The values chosen apply with «OK». The music's
 // and the sound's volumes (0..127) are heard at once as they move, kept with «OK» and put back with «Cancel»: the ball
 // (27 × 25; lit, TEX18's frame 4) along the bar from 530 to 699; a tap on an end moves it by 8 (as ← and → of the pad),
@@ -22810,10 +22817,10 @@ struct OptionPlace {
 	bool live;  // The viewer does it.
 };
 constexpr OptionPlace kOptionPlaces[kOptionRows] = {{110, OptionKind::Steps, true}, {142, OptionKind::Steps, true},
-	{174, OptionKind::Steps, false}, {206, OptionKind::Steps, false}, {242, OptionKind::Slider, true},
+	{174, OptionKind::Steps, true}, {206, OptionKind::Steps, true}, {242, OptionKind::Slider, true},
 	{272, OptionKind::Slider, true}, {302, OptionKind::Slider, true}, {329, OptionKind::Switch, true},
 	{365, OptionKind::Steps, true}, {397, OptionKind::Switch, true}, {429, OptionKind::Switch, true},
-	{461, OptionKind::Switch, false}, {493, OptionKind::Steps, false}};
+	{461, OptionKind::Switch, true}, {493, OptionKind::Steps, false}};
 constexpr int kOptionLabelX = 494;
 constexpr int kOptionValueX = 628;
 constexpr int kOptionLeftX = 510;
@@ -22832,9 +22839,9 @@ constexpr SDL_Point kOptionButtonAt[int(OptionButton::Count)] = {{135, 544}, {29
 constexpr int kScreenButtonW = 149;
 constexpr int kScreenButtonH = 36;
 // The pad's stops on the screen: the live rows, then «Quit» and the bottom line's buttons.
-constexpr OptionRow kOptionLiveRows[] = {OptionRow::Language, OptionRow::Fixes, OptionRow::MusicVolume,
-	OptionRow::SoundVolume, OptionRow::VideoVolume, OptionRow::InvertStereo, OptionRow::GameSpeed, OptionRow::EventVideos,
-	OptionRow::Tooltips};
+constexpr OptionRow kOptionLiveRows[] = {OptionRow::Language, OptionRow::Fixes, OptionRow::Details, OptionRow::Weather,
+	OptionRow::MusicVolume, OptionRow::SoundVolume, OptionRow::VideoVolume, OptionRow::InvertStereo, OptionRow::GameSpeed,
+	OptionRow::EventVideos, OptionRow::Tooltips, OptionRow::ConvoyShips};
 constexpr int kOptionLiveCount = int(sizeof(kOptionLiveRows) / sizeof(kOptionLiveRows[0]));
 constexpr OptionButton kOptionStopButtons[] = {OptionButton::Quit, OptionButton::Load, OptionButton::Save,
 	OptionButton::Cancel, OptionButton::Ok};
@@ -22872,6 +22879,9 @@ struct MenuUi {
 	int video = 80;
 	bool swap_stereo = false;
 	bool event_videos = true;
+	int details = 3;  // P2.CFG's DETAILS, WEATHER and ORLOGONLY (p3data/game_options).
+	int weather = 3;
+	int orlogonly = 1;
 
 	bool open() const { return screen != MenuScreen::Closed; }
 	bool slot_screen() const { return screen == MenuScreen::Save || screen == MenuScreen::Load; }
@@ -22931,20 +22941,27 @@ std::string option_label(OptionRow row) {
 	}
 }
 
-// A row's value: the language's and the switches' as chosen; the rows the viewer doesn't do yet, what it does (the
-// game's details high, weather low as its defaults; the convoys' ships all shown; no autosave).
+// A row's value: the language's and the switches' as chosen; details and weather 0 «off», else 0x69ADF8[v] (low,
+// medium, high: 0x45EF4B); the convoys' ships 0x6B024C - 4 · v (0x45F049); the row the viewer doesn't do yet, what it
+// does (no autosave).
 std::string option_value(const MenuUi& menu, OptionRow row) {
 	const std::string on = exe_text(0x69AE20, "Sí", "on");
 	const std::string off = exe_text(0x69AE24, "No", "off");
+	auto level = [&](int v) {
+		static const char* const kSpanish[4] = {"", "Bajo", "Medio", "Alto"};
+		static const char* const kEnglish[4] = {"", "low", "medium", "high"};
+		const int k = std::min(v, 3);
+		return v <= 0 ? off : exe_text(0x69ADF8 + 4 * uint32_t(k), kSpanish[k], kEnglish[k]);
+	};
 	switch (row) {
 	case OptionRow::Language:
 		return menu.spanish ? "Español" : "English";
 	case OptionRow::Fixes:
 		return menu.fixes ? on : off;
 	case OptionRow::Details:
-		return exe_text(0x69AE04, "Alto", "high");
+		return level(menu.details);
 	case OptionRow::Weather:
-		return exe_text(0x69ADFC, "Bajo", "low");
+		return level(menu.weather);
 	case OptionRow::InvertStereo:
 		return menu.swap_stereo ? on : off;
 	case OptionRow::GameSpeed:
@@ -22954,7 +22971,7 @@ std::string option_value(const MenuUi& menu, OptionRow row) {
 	case OptionRow::Tooltips:
 		return menu.tooltips ? on : off;
 	case OptionRow::ConvoyShips:
-		return exe_text(0x6B024C, "Mostrar todos", "show");
+		return menu.orlogonly ? exe_text(0x6B0248, "Solo el líder", "leader only") : exe_text(0x6B024C, "Mostrar todos", "show");
 	case OptionRow::Autosave:
 		return exe_text(0x6B0258, "no", "off");
 	default:
@@ -24149,6 +24166,7 @@ int main(int argc, char** argv) {
 		settings.fix_game_bugs = std::string(options.fix_game_bugs) == "on";
 	}
 	p3::data::set_fix_game_bugs(settings.fix_game_bugs);
+	p3::data::set_game_options({settings.details, settings.weather, settings.orlogonly});
 	g_tooltips = settings.tooltips;
 	g_spanish = settings.spanish;
 
@@ -25475,6 +25493,9 @@ int main(int argc, char** argv) {
 		menu.video = settings.video_volume;
 		menu.swap_stereo = settings.swap_stereo;
 		menu.event_videos = settings.event_videos;
+		menu.details = settings.details;
+		menu.weather = settings.weather;
+		menu.orlogonly = settings.orlogonly;
 	};
 	const auto menu_game = [&]() { return has_save && save.player >= 0; };
 	// «OK»: the values chosen applied (the fixes, the tooltips, the speed and the volumes at once, the language at the
@@ -25494,7 +25515,8 @@ int main(int argc, char** argv) {
 		if (menu.fixes != settings.fix_game_bugs || menu.tooltips != settings.tooltips ||
 			menu.music != settings.music_volume || menu.sound != settings.sound_volume ||
 			menu.video != settings.video_volume || menu.swap_stereo != settings.swap_stereo ||
-			menu.event_videos != settings.event_videos) {
+			menu.event_videos != settings.event_videos || menu.details != settings.details ||
+			menu.weather != settings.weather || menu.orlogonly != settings.orlogonly) {
 			settings.fix_game_bugs = menu.fixes;
 			settings.tooltips = menu.tooltips;
 			settings.music_volume = menu.music;
@@ -25502,6 +25524,14 @@ int main(int argc, char** argv) {
 			settings.video_volume = menu.video;
 			settings.swap_stereo = menu.swap_stereo;
 			settings.event_videos = menu.event_videos;
+			settings.details = menu.details;
+			settings.weather = menu.weather;
+			settings.orlogonly = menu.orlogonly;
+			// The game's display options, then the view's set again with them (0x425EFA: 0x599E10 by DETAILS).
+			p3::data::set_game_options({settings.details, settings.weather, settings.orlogonly});
+			if (view) {
+				view->options_set();
+			}
 			sound.set_swap_stereo(settings.swap_stereo);
 			sound.set_video_volume(settings.video_volume);
 			p3::data::set_fix_game_bugs(settings.fix_game_bugs);
@@ -25541,6 +25571,15 @@ int main(int argc, char** argv) {
 			break;
 		case OptionRow::EventVideos:
 			menu.event_videos = !menu.event_videos;
+			break;
+		case OptionRow::Details:
+			menu.details = std::clamp(menu.details + step, 0, 3);  // (0x45F371.., 0x45F3BD..: held at 0 and 3.)
+			break;
+		case OptionRow::Weather:
+			menu.weather = std::clamp(menu.weather + step, 0, 3);  // (0x45F893..)
+			break;
+		case OptionRow::ConvoyShips:
+			menu.orlogonly = step < 0 ? 1 : 0;  // (← 1, 0x45F82A; → 0, 0x45F86E.)
 			break;
 		case OptionRow::GameSpeed:
 			// The game's six speeds (slowed down .. very fast); the viewer's fast forward, which has no name, goes down to
@@ -32514,7 +32553,8 @@ int main(int argc, char** argv) {
 			// In the mailbox both sticks move the letter.
 			mail_scroll(stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY)) +
 				stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY)));
-		} else if (controller && !ship_list.open && !convoy_window.open && !debug_ui.open) {  // Nothing moves under those.
+		} else if (controller && !ship_list.open && !convoy_window.open && !debug_ui.open && !menu.open()) {
+			// (Nothing moves under those, nor under the options' and saved games' screens.)
 			camera_x += stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX));
 			camera_y += stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY));
 			if (in_place && place_now.page && place_now.page->scroll && place_now.page->scroll->bar.w > 0) {
@@ -32584,12 +32624,13 @@ int main(int argc, char** argv) {
 			}
 		}
 		if (!trading && !in_mail && !in_place && side.focus < 0 && side.menu == PanelMenu::None &&
-			!battle_popup() && !in_battle && !ship_list.open && !convoy_window.open && !debug_ui.open) {  // Nor the battles'.
+			!battle_popup() && !in_battle && !ship_list.open && !convoy_window.open && !debug_ui.open &&
+			!menu.open()) {  // Nor the battles', nor the full screens' (the options: the pad is theirs).
 			// (On the battle's screen the pad's up and down are the sails: part 2.)
 			camera_x += kPadSpeed * (pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) - pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT));
 			camera_y += kPadSpeed * (pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN) - pad(SDL_CONTROLLER_BUTTON_DPAD_UP));
 		}
-		if (!trading && !in_mail && !in_place && !ship_list.open && !convoy_window.open && !debug_ui.open) {
+		if (!trading && !in_mail && !in_place && !ship_list.open && !convoy_window.open && !debug_ui.open && !menu.open()) {
 			const Uint8* keys = SDL_GetKeyboardState(nullptr);
 			camera_x += kPadSpeed * (keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT]);
 			camera_y += kPadSpeed * (keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP]);

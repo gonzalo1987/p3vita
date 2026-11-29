@@ -19,6 +19,9 @@ constexpr const char* kSoundVolume = "sound_volume";
 constexpr const char* kSwapStereo = "swap_stereo";
 constexpr const char* kVideoVolume = "video_volume";
 constexpr const char* kEventVideos = "event_videos";
+constexpr const char* kOptionDetails = "details";
+constexpr const char* kWeather = "weather";
+constexpr const char* kOrLogoOnly = "orlogonly";
 // The new game window's choices, as P2.CFG's [SPIELEINST] keys (the names in UTF-8).
 constexpr const char* kFirstName = "new_game_first_name";
 constexpr const char* kFamilyName = "new_game_family_name";
@@ -105,6 +108,13 @@ AppSettings load_settings(const std::string& path) {
 			parse_bool(value, settings.swap_stereo);
 		} else if (key == kEventVideos) {
 			parse_bool(value, settings.event_videos);
+		} else if (key == kOptionDetails || key == kWeather || key == kOrLogoOnly) {
+			// Within the game's limits (0..3, 0..3, 0..1); anything else leaves the default.
+			char* end = nullptr;
+			const long v = std::strtol(value.c_str(), &end, 10);
+			if (end != value.c_str() && v >= 0 && v <= (key == kOrLogoOnly ? 1 : 3)) {
+				(key == kOptionDetails ? settings.details : key == kWeather ? settings.weather : settings.orlogonly) = int(v);
+			}
 		} else if (key == kLanguage && (value == "es" || value == "en")) {
 			settings.spanish = value == "es";
 		} else if (key == kFirstName) {
@@ -163,6 +173,10 @@ bool save_settings(const std::string& path, const AppSettings& settings) {
 	std::fprintf(file, "%s = %d\n", kVideoVolume, settings.video_volume);
 	std::fprintf(file, "%s = %d\n", kSwapStereo, settings.swap_stereo ? 1 : 0);
 	std::fprintf(file, "%s = %d\n", kEventVideos, settings.event_videos ? 1 : 0);
+	std::fprintf(file, "# the options' details (0..3), weather effects (0..3) and convoy ships (1: only their leader)\n");
+	std::fprintf(file, "%s = %d\n", kOptionDetails, settings.details);
+	std::fprintf(file, "%s = %d\n", kWeather, settings.weather);
+	std::fprintf(file, "%s = %d\n", kOrLogoOnly, settings.orlogonly);
 	const p3::data::NewGameChoices& g = settings.new_game;
 	std::fprintf(file, "# the new game window's last choices\n");
 	std::fprintf(file, "%s = %s\n", kFirstName, p3::data::latin1_to_utf8(g.first_name).c_str());

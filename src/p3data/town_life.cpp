@@ -7,6 +7,7 @@
 
 #include "p3data/battle/battle_math.hpp"
 #include "p3data/game_fixes.hpp"
+#include "p3data/game_options.hpp"
 #include "p3data/game_memory.hpp"
 
 namespace p3::data {
@@ -2848,13 +2849,21 @@ bool TownLife::fog_drift(Creature& c) {
 // one's sweep down the view is over and 200 ms have passed since it began, the sweep moving with the view's scroll; a
 // tint come to its target with its banks' alpha 0 takes the banks away.
 void TownLife::update_weather(bool at_once) {
+	// 0x58F4E9: the weather off ([view+0xC329], P2.cfg's WEATHER below 2: 0x59A04A): a kind still on taken away
+	// (0x59B410) with the rain or snow at once (0x58B090(0, 1)); nothing more (and no tint drawn, 0x58FF40).
+	if (game_options().weather < 2) {
+		if (weather_kind_ != 0) {
+			reset_weather();
+			set_precip(0, true);
+		}
+		return;
+	}
 	const uint8_t w = town_.weather;
 	const int kind = (w & 6) ? 2 : town_.plague ? 1 : (w & 1) ? 3 : 0;
 	const bool rain = (w & 2) != 0;
 	WeatherTint& t = tint_;
 	if (kind != weather_kind_ || (kind == 2 && rain != ((t.target >> 24) != 0))) {
-		precip_max_ = kind == 2 ? 50 : 0;
-		precip_period_ = precip_max_ ? uint32_t(((w & 4) ? 9000 : 2500) / precip_max_) : 0;
+		set_precip(kind == 2 ? 50 : 0, kind != 0 && at_once);  // (0x58F8ED: none, never at once.)
 		if (kind == 0) {
 			t.banks_target = 0;
 			t.target = 0x00FFFFFF;
@@ -2887,8 +2896,8 @@ void TownLife::update_weather(bool at_once) {
 				a = uint8_t(185 - rand() % 40);
 				base = uint8_t(255 - rand() % 20);
 				t.banks_target = 0xFFFFFFFF;
-				if (fog_banks_[0] == 0) {
-					make_fog_banks();
+				if (fog_banks_[0] == 0 && game_options().weather >= 3) {
+					make_fog_banks();  // (0x58F762: only with P2.cfg's WEATHER 3.)
 				}
 			}
 			uint8_t r = 0xFF;
@@ -2971,6 +2980,27 @@ void TownLife::update_weather(bool at_once) {
 	t.colour = tint_move(t.colour, t.target, t.step);
 	t.rect = {0, 0, view_[2], view_[3]};
 	t.due = now_ + 200;
+}
+
+// @fn 0x58B090: the rain's or snow's most ([+0xC7CC], at most 50) and the time between new ones ([+0xC7C4]: snow
+// 9000, rain 2500 ms over the most); `at_once` (the weather's at once) the count when the view last stood ([+0xC7C0])
+// the most too, and the falling ones past the most taken away (the pool from the most on: those falling out of the
+// view's list, the others freed; here the last made first).
+void TownLife::set_precip(int count, bool at_once) {
+	precip_max_ = std::min(count, 50);
+	if (at_once) {
+		precip_last_ = precip_max_;
+	}
+	precip_period_ = precip_max_ ? uint32_t(((town_.weather & 4) ? 9000 : 2500) / precip_max_) : 0;
+	if (!at_once || precip_max_ >= 50) {
+		return;
+	}
+	for (size_t i = creatures_.size(); i-- > 0 && precip_count_ > precip_max_;) {
+		if (creatures_[i].mode == 14 || creatures_[i].mode == 15) {
+			erase_at(i);
+			--precip_count_;
+		}
+	}
 }
 
 // 0x58AD30: `count` falling ones in `rect` (x0, y0, x1, y1 in the town's pixels), while fewer than the most: snow (the
@@ -4390,7 +4420,7 @@ void TownLife::step(uint32_t now, uint32_t elapsed, const std::array<int, 4>& vi
 	raw_elapsed_ = elapsed;
 	elapsed_ = std::min<uint32_t>(elapsed, 1000);
 	view_ = view;
-	update_weather(false);  // 0x58F4E0 (0x58C103; P2.cfg's WEATHER 3: not at once).
+	update_weather(game_options().weather < 3);  // 0x58F4E0 (0x58C0F4: at once with P2.cfg's WEATHER below 3).
 	// 0x5984E0: the official comes out (the town's [0x76C] & 2, his path, no siege), facing where he will read.
 	if (town_.official && official_due_ != 0 && official_due_ <= now_ && town_.nodes.size() > 3 &&
 		!town_.nodes[3].empty() && town_.nodes[3][0].size() >= 2 && !people[7].empty()) {

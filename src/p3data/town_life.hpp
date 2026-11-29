@@ -413,6 +413,8 @@ public:
 		bool ammo_zeroed = false;
 		bool ransom_zeroed = false;
 	};
+	// The view's options set again (0x599E40, after the options screen: game_options): the weather at once (0x59A059).
+	void options_set() { update_weather(true); }
 	SiegeWrites take_siege_writes() {
 		const SiegeWrites w = siege_writes_;
 		siege_writes_ = SiegeWrites();
@@ -634,6 +636,7 @@ private:
 	// 0x58F4E0 (`at_once` its argument: when a town is shown, 0x58A68B; each frame P2.cfg's WEATHER < 3, the game's 3:
 	// false); 0x59B410 (a town shown or left: the tint back to none, the fog banks gone); the fog banks (class 0x1C).
 	void update_weather(bool at_once);
+	void set_precip(int count, bool at_once);  // 0x58B090
 	void reset_weather();
 	void make_fog_banks();
 	void remove_fog_banks();

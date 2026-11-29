@@ -41,6 +41,7 @@ add_library(p3data STATIC
 	font.cpp
 	game_end.cpp
 	game_fixes.cpp
+	game_options.cpp
 	game_texts.cpp
 	hanse_tasks.cpp
 	player_actions.cpp
