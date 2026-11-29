@@ -59,6 +59,7 @@
 #include "p3data/new_game.hpp"
 #include "p3data/player_actions.hpp"
 #include "p3data/prices.hpp"
+#include "p3data/ripples.hpp"
 #include "p3data/sailing.hpp"
 #include "p3data/simulation.hpp"
 #include "p3data/statistics.hpp"
@@ -461,6 +462,12 @@ public:
 		}
 		if (minimap_) {
 			SDL_DestroyTexture(minimap_);
+		}
+		if (water_layer_) {
+			SDL_DestroyTexture(water_layer_);
+		}
+		if (white_) {
+			SDL_DestroyTexture(white_);
 		}
 	}
 
@@ -983,6 +990,7 @@ public:
 					now);
 				port_tick_ = save.tick();
 				sync_port_figures(save);
+				ripples_.clear();  // (0x58A39B: a town shown.)
 				// Its creatures gone, the fisherman's huts as made (their fisherman made again when they work).
 				for (auto& [tile, a] : anims_) {
 					if (tile->type == 0x57) {
@@ -1033,6 +1041,7 @@ public:
 			}
 			life_.warning_signs(warning_signs_);
 		}
+		step_ripples(now, camera_x, camera_y, width, ms_per_tick);  // (0x58C108.., before the port's frame.)
 		// The port's ships (0x58CBD5): a tick told (0x613DA0 from the world's tick, 0x531029), each frame placed.
 		port_.set_ms_per_tick(ms_per_tick);
 		if (save.tick() != port_tick_) {
@@ -1058,6 +1067,208 @@ public:
 		world_tick_ = save.tick();
 		step_anims(now, camera_x, camera_y, width, save.towns[index].grid);
 		step_surf(now, camera_x, camera_y, width);  // The coast's surf (0x581890, the view's frame).
+	}
+
+	// The water's ripples ([view+0x5A0], p3data/ripples.hpp) are on with [view+0x524]: P2.cfg's DETAILS from 2
+	// (0x599E40's fifth switch).
+	bool ripples_on() const { return p3::data::game_options().details >= 2; }
+	// The ripples each frame of the town shown: the view's move scrolls them (0x592E60 → 0x59F6E0, only while they are
+	// on); then 0x58C108..0x58C337: the steps due since the last ([view+0xC170]) at the interval [view+0xC16C], in a town
+	// max(20, the game's ms a tick / 6), at most 5 a frame; before each, each port figure's ripple point moved toward its
+	// place ([+0x4]'s +0x2C, 0x5586B0) by the distance · 65536 / the steps left (16.16) and, if it moved, a drop of 0xFF
+	// there on the screen (within 0..the view's width and its top..the screen's bottom), with the game faster than 200 ms
+	// a tick one more a pixel to its right.
+	void step_ripples(uint32_t now, int camera_x, int camera_y, int width, uint32_t ms_per_tick) {
+		if (!ripples_on()) {
+			ripple_camera_ = {camera_x, camera_y};  // (The view's moves meanwhile lost, as the game's.)
+			return;
+		}
+		ripples_.resize(kScreenWidth, kScreenHeight);  // (0x599F7F: the screen's size as they come on.)
+		ripples_.scroll(camera_x - ripple_camera_.x, camera_y - ripple_camera_.y);
+		ripple_camera_ = {camera_x, camera_y};
+		const uint32_t interval = std::max<uint32_t>(20, ms_per_tick / 6);
+		if (now <= ripple_last_ + interval) {
+			return;
+		}
+		uint32_t due = ((now - ripple_last_) << 16) / interval;  // (16.16)
+		const int whole = int32_t(due) >> 16;
+		ripple_last_ += interval * uint32_t(whole);
+		for (int steps = std::min(whole, 5); steps > 0; --steps, due -= 0x10000) {
+			for (const p3::data::PortShip* q : port_figures()) {
+				p3::data::PortShip& p = const_cast<p3::data::PortShip&>(*q);
+				const int32_t dx = int32_t(p.place.x) - p.ripple_x;
+				const int32_t dy = int32_t(p.place.y) * 22 / 34 - p.ripple_y;
+				if (dx == 0 && dy == 0) {
+					continue;
+				}
+				const int32_t ix = int32_t(uint32_t(dx) << 16) / int32_t(due);
+				const int32_t iy = int32_t(uint32_t(dy) << 16) / int32_t(due);
+				if (ix == 0 && iy == 0) {
+					continue;
+				}
+				p.ripple_x += ix;
+				p.ripple_y += iy;
+				const int y = int(uint16_t(p.ripple_y)) - camera_y;
+				if (y < 0 || y >= kScreenHeight) {
+					continue;
+				}
+				const int x = int(uint16_t(p.ripple_x)) - camera_x;
+				if (x >= 0 && x <= width) {
+					ripples_.drop(x, y, 0xFF);
+				}
+				const int x1 = int(uint16_t(p.ripple_x + 1)) - camera_x;
+				if (ms_per_tick < 200 && x1 >= 0 && x1 <= width) {
+					ripples_.drop(x1, y, 0xFF);
+				}
+			}
+			ripples_.step();
+		}
+	}
+	// 0x56B8C0 for each port figure along the list, before the bend (0x5889CB..0x5889D7, with the ripples on): its
+	// look's main frame at its place in white (the colour 0xFFFFFFFF), into the water the ripples bend.
+	void draw_port_pictures(const SDL_Rect& screen) {
+		for (const p3::data::PortShip* p : port_figures()) {
+			if (const p3::data::Creature* c = life_.find(p->figure)) {
+				draw_creature(*c, screen, 0, 0, 255, 255);
+			}
+		}
+	}
+	// The texture the water is drawn into for the bend (the game bends its back surface in place, 0x588A25; SDL on the
+	// Vita can't read back a frame being drawn): the screen's size, made once.
+	SDL_Texture* water_layer() {
+		if (!water_layer_) {
+			water_layer_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, kScreenWidth,
+				kScreenHeight);
+			if (water_layer_) {
+				SDL_SetTextureScaleMode(water_layer_, SDL_ScaleModeNearest);
+				SDL_SetTextureBlendMode(water_layer_, SDL_BLENDMODE_NONE);
+			}
+		}
+		return water_layer_;
+	}
+	// The average colour of the town's water tiles drawn (their pictures' opaque pixels, tile_colors_; RGBA32 word),
+	// the bend's darkening's reference; the minimap's water 0xFF226192 if none.
+	uint32_t water_colour() {
+		if (water_colour_serial_ != show_serial_ || water_colour_known_ != tile_colors_.size()) {
+			water_colour_serial_ = show_serial_;
+			water_colour_known_ = tile_colors_.size();
+			uint64_t sum[3] = {0, 0, 0};
+			uint64_t count = 0;
+			for (const Item& item : items_) {
+				if (item.tile && item.tile->type == kWaterTileType) {
+					if (const auto c = tile_colors_.find(item.tile); c != tile_colors_.end()) {
+						for (int k = 0; k < 3; ++k) {
+							sum[k] += (c->second >> (8 * k)) & 0xFF;
+						}
+						++count;
+					}
+				}
+			}
+			water_colour_ = count ? 0xFF000000u | uint32_t(sum[0] / count) | uint32_t(sum[1] / count) << 8 |
+										uint32_t(sum[2] / count) << 16
+								  : 0xFF926122u;
+		}
+		return water_colour_;
+	}
+	// The bend (0x59E8E0 over the view: the ripples' for_each_bent): the water layer copied to the screen, then each
+	// bent pixel taken from it at its source, in runs along a row of the same offset and shade (the pixels left as they
+	// were not drawn again); the shade darkens through a colour mod, each byte times (water − shade) / water with the
+	// water's average colour (the game's subtraction for that colour: SDL has none), and brightens added.
+	void draw_bent(SDL_Texture* layer) {
+		SDL_RenderCopy(renderer_, layer, nullptr, nullptr);
+		const uint32_t water = water_colour();
+		const int average[3] = {int(water & 0xFF), int((water >> 8) & 0xFF), int((water >> 16) & 0xFF)};
+		bent_copy_.clear();
+		bent_copy_index_.clear();
+		bent_add_.clear();
+		bent_add_index_.clear();
+		auto quad = [](std::vector<SDL_Vertex>& v, std::vector<int>& index, int x, int y, int len, SDL_Color colour,
+						float u0, float v0, float u1, float v1) {
+			const int base = int(v.size());
+			const float x0 = float(x);
+			const float x1 = float(x + len);
+			const float y0 = float(y);
+			const float y1 = float(y + 1);
+			v.push_back({{x0, y0}, colour, {u0, v0}});
+			v.push_back({{x1, y0}, colour, {u1, v0}});
+			v.push_back({{x1, y1}, colour, {u1, v1}});
+			v.push_back({{x0, y1}, colour, {u0, v1}});
+			for (int k : {0, 1, 2, 0, 2, 3}) {
+				index.push_back(base + k);
+			}
+		};
+		p3::data::RippleMap::Bent run{};
+		int len = 0;
+		auto flush = [&]() {
+			if (len == 0 || (run.sx == run.x && run.sy == run.y && run.shade == 0)) {
+				return;
+			}
+			SDL_Color colour{255, 255, 255, 255};
+			if (run.shade > 0) {
+				uint8_t* c[3] = {&colour.r, &colour.g, &colour.b};
+				for (int k = 0; k < 3; ++k) {
+					*c[k] = average[k] > 0 ? uint8_t(std::clamp((average[k] - run.shade) * 255 / average[k], 0, 255)) : 0;
+				}
+			}
+			const float w = float(kScreenWidth);
+			const float h = float(kScreenHeight);
+			quad(bent_copy_, bent_copy_index_, run.x, run.y, len, colour, float(run.sx) / w, float(run.sy) / h,
+				float(run.sx + len) / w, float(run.sy + 1) / h);
+			if (run.shade < 0) {
+				const uint8_t a = uint8_t(std::min(-run.shade, 255));
+				quad(bent_add_, bent_add_index_, run.x, run.y, len, {a, a, a, 255}, 0.5f, 0.5f, 0.5f, 0.5f);
+			}
+		};
+		ripples_.for_each_bent(0, 0, 0, 0, kScreenWidth, kScreenHeight, [&](const p3::data::RippleMap::Bent& b) {
+			if (len > 0 && b.y == run.y && b.x == run.x + len && b.sx == run.sx + len && b.sy == run.sy &&
+				b.shade == run.shade) {
+				++len;
+				return;
+			}
+			flush();
+			run = b;
+			len = 1;
+		});
+		flush();
+		if (!bent_copy_.empty()) {
+			SDL_RenderGeometry(renderer_, layer, bent_copy_.data(), int(bent_copy_.size()), bent_copy_index_.data(),
+				int(bent_copy_index_.size()));
+		}
+		if (!bent_add_.empty() && white_texture()) {
+			if (software_renderer()) {
+				// (SDL's software renderer, the headless shots', doesn't add textured triangles: each run copied.)
+				for (size_t k = 0; k < bent_add_.size(); k += 4) {
+					const SDL_Vertex& v = bent_add_[k];
+					const int len = int(bent_add_[k + 1].position.x - v.position.x);
+					const SDL_Rect at = {int(v.position.x), int(v.position.y), len, 1};
+					SDL_SetTextureColorMod(white_, v.color.r, v.color.g, v.color.b);
+					SDL_RenderCopy(renderer_, white_, nullptr, &at);
+				}
+				SDL_SetTextureColorMod(white_, 255, 255, 255);
+			} else {
+				SDL_RenderGeometry(renderer_, white_, bent_add_.data(), int(bent_add_.size()), bent_add_index_.data(),
+					int(bent_add_index_.size()));
+			}
+		}
+	}
+	bool software_renderer() {
+		if (software_ < 0) {
+			SDL_RendererInfo info{};
+			software_ = SDL_GetRendererInfo(renderer_, &info) == 0 && info.name && std::strcmp(info.name, "software") == 0;
+		}
+		return software_ > 0;
+	}
+	// A white pixel drawn added (the bend's brightening).
+	SDL_Texture* white_texture() {
+		if (!white_) {
+			white_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, 1, 1);
+			if (white_) {
+				const uint32_t pixel = 0xFFFFFFFFu;
+				SDL_UpdateTexture(white_, nullptr, &pixel, 4);
+				SDL_SetTextureBlendMode(white_, SDL_BLENDMODE_ADD);
+			}
+		}
+		return white_;
 	}
 
 	// 0x592000 (the objects' layer): each cell of the view with an object's slice steps its tile's animations, as the
@@ -1233,6 +1444,8 @@ public:
 			if (made) {
 				p.figure_dir = p.place.dir;
 				p.figure = life_.add_figure(0x0D, look, x, y, p.figure_dir);
+				p.ripple_x = x >> 16;  // (0x56C8A5: its ripple point where it starts.)
+				p.ripple_y = y >> 16;
 			} else {
 				if (int(p.place.dir) - int(p.figure_dir) >= 3 || int(p.figure_dir) - int(p.place.dir) >= 3) {
 					p.figure_dir = p.place.dir;
@@ -2443,18 +2656,46 @@ public:
 				draw_item_anims(item, camera_x, camera_y, rival, over);
 			}
 		};
+		// With the ripples on and some of them under way, the water is drawn into a texture to be bent (draw_bent).
+		const bool ripples = ripples_on();
+		SDL_Texture* const screen_target = SDL_GetRenderTarget(renderer_);
+		SDL_Texture* layer = ripples && ripples_.active() ? water_layer() : nullptr;
+		if (layer && SDL_SetRenderTarget(renderer_, layer) != 0) {
+			layer = nullptr;
+		}
+		if (layer) {
+			Uint8 r = 0;
+			Uint8 g = 0;
+			Uint8 b = 0;
+			Uint8 a = 0;
+			SDL_GetRenderDrawColor(renderer_, &r, &g, &b, &a);
+			SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+			SDL_RenderClear(renderer_);
+			SDL_SetRenderDrawColor(renderer_, r, g, b, a);
+		}
 		for_cells(false, r0, r1, c0, c1, draw_item);
 		if (first_object_ < items_.size()) {
 			draw_sparkles(screen);  // The water's sparkles, after the ground (0x588988).
-			draw_fish(screen);  // In the water (0x59A320; the game masks them to it: here under the objects).
-			draw_waves(screen);  // The water list's waves after its fish (0x59A371..).
-			draw_floes(screen);  // Then its other effects: the ice floes (0x59A3C3..).
 			// After the ground, before the objects (0x588900: 0x590F30, then 0x591C50 with [view+0x4EC], 0x58899E:
 			// 0x599E40's second switch, P2.cfg's DETAILS from 1).
 			if (p3::data::game_options().details >= 1) {
 				draw_shadows(screen);
 				draw_people_shadows(screen);
 			}
+		}
+		if (ripples) {
+			draw_port_pictures(screen);  // The ships into the water (0x5889CB..0x5889D7).
+		}
+		if (layer) {
+			SDL_SetRenderTarget(renderer_, screen_target);
+			draw_bent(layer);  // (0x5889D9..0x588A31.)
+		}
+		if (first_object_ < items_.size()) {
+			// Then the water's list (0x588A36: 0x59A320): its fish (the game masks them to the water: here under the
+			// objects), its waves after them (0x59A371..), its other effects, the ice floes (0x59A3C3..).
+			draw_fish(screen);
+			draw_waves(screen);
+			draw_floes(screen);
 		}
 		for_cells(true, r0, r1, c0, c1, [&](size_t i) {
 			// The walkers' strips of the rows above this object's, after those rows' objects.
@@ -3446,6 +3687,21 @@ private:
 	// The port's scene (port_scene.hpp), the tick it was last told, the ships' looks by type and sails.
 	p3::data::PortScene port_;
 	uint32_t port_tick_ = 0xFFFFFFFF;
+	// The water's ripples (step_ripples, draw_bent): the maps, their last step's time ([view+0xC170]), the camera at the
+	// last frame (their scroll), the texture the water is drawn into and its average colour, the bend's quads.
+	p3::data::RippleMap ripples_;
+	uint32_t ripple_last_ = 0;
+	SDL_Point ripple_camera_{};
+	SDL_Texture* water_layer_ = nullptr;
+	SDL_Texture* white_ = nullptr;
+	int software_ = -1;  // Whether the renderer is SDL's software one (-1 not asked yet).
+	uint32_t water_colour_ = 0xFF926122u;
+	uint64_t water_colour_serial_ = ~uint64_t(0);
+	size_t water_colour_known_ = 0;
+	std::vector<SDL_Vertex> bent_copy_;
+	std::vector<int> bent_copy_index_;
+	std::vector<SDL_Vertex> bent_add_;
+	std::vector<int> bent_add_index_;
 	std::unique_ptr<p3::data::LcrAnim> ship_looks_[4][4][5];
 	// The pennants' look (class 0x1E, `faehnchen.lcr`), where each ship type's pennant stands in each direction of its
 	// looks (*0x6E1860 + 24 · type + 4, 0x56B052: from its look of damage 0 and sails 0).

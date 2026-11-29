@@ -93,6 +93,10 @@ struct PortShip {
 	// route), −1 none.
 	std::string label;  // Its name over it (0x56C010: the player's ships only), empty none.
 	uint32_t smoke_due = 0;  // [+0x14C]: a damaged ship's next puff of smoke (0x620CC1: the viewer's port_smoke).
+	// Its figure's ripple point ([+0x24], [+0x28]; its place as it starts, 0x56C8A5), which follows its place a step of
+	// the water's ripples at a time, dropping one where it moved (0x58C1B0..: the viewer's step_ripples).
+	int32_t ripple_x = 0;
+	int32_t ripple_y = 0;
 };
 
 // A sound the scene plays (0x59A090: the sound's session's TownSounds::ship_in_out), at a ship's place in the town's
