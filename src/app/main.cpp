@@ -4303,7 +4303,8 @@ public:
 
 	// `chosen`: the ships chosen (the panel's selection: their routes and arrows).
 	void draw(const SaveGame& save, TextRenderer* names_text, const std::vector<std::string>& names, int camera_x,
-		int camera_y, size_t selected, const std::vector<uint16_t>& chosen) {
+		int camera_y, size_t selected, const std::vector<uint16_t>& chosen, const std::vector<SDL_Point>& battles,
+		const std::vector<MapPoint>& points) {
 		const SDL_Rect src = {camera_x, camera_y, std::min(kScreenWidth, width_ - camera_x),
 			std::min(kScreenHeight, height_ - camera_y)};
 		const SDL_Rect dst = {0, 0, src.w, src.h};
@@ -4314,27 +4315,17 @@ public:
 		life_->draw_under(camera_x, camera_y);
 		life_->draw_routes(save, chosen, camera_x, camera_y);
 
-		// Ciudades: azules las que tienen oficina del jugador; la elegida, resaltada.
-		for (size_t i = 0; i < save.towns.size(); ++i) {
-			const int id = save.towns[i].town_id();
-			const SeaMapTown& t = towns_[size_t(id)];
-			bool kontor = false;
-			for (const SavedOffice& office : save.offices) {
-				kontor |= office.used() && office.owner() == save.player && office.town() == i;
-			}
-			const int frame = (kontor ? 3 : 0) + (i == selected ? 1 : 0);
-			const SDL_Rect symbol_src = {(frame % 3) * kTownSymbolSize, (frame / 3) * kTownSymbolSize,
-				kTownSymbolSize, kTownSymbolSize};
-			const SDL_Rect symbol_dst = {t.symbol_x - camera_x, t.symbol_y - camera_y, kTownSymbolSize,
-				kTownSymbolSize};
-			SDL_RenderCopy(renderer_, symbols_, &symbol_src, &symbol_dst);
-			if (names_text && id < int(names.size())) {
-				const std::string& name = names[size_t(id)];
-				const int x = t.name_right_aligned ? t.name_x - names_text->measure(name) : t.name_x;
-				names_text->draw(name, x - camera_x, t.name_y - camera_y,
-					i == selected ? SDL_Color{120, 20, 10, 255} : SDL_Color{40, 25, 10, 255});
-			}
+		// The last point's cross (0x44AE3D), the towns' symbols (0x44BCC0), the battles' icons (0x44AEAE), the towns'
+		// names (0x452600; the font 3), their event symbols (0x44BFD0), the ports (0x44C3B0; its counts in the font 0, as
+		// the rest of the paint's numbers: the font it leaves set), the route's points (0x44AFC3).
+		TextRenderer* font0 = g_game_art && g_game_art->head_text() ? g_game_art->head_text() : names_text;
+		TextRenderer* font3 = g_game_art && g_game_art->title_text() ? g_game_art->title_text() : names_text;
+		life_->draw_mark(camera_x, camera_y);
+		draw_town_symbols(save, camera_x, camera_y, selected);
+		for (const SDL_Point& b : battles) {
+			draw_battle(b.x, b.y, camera_x, camera_y);
 		}
+		draw_town_names(save, font3, names, camera_x, camera_y);
 
 		// The towns' symbols (0x44BFD0), from what the player knows of each town (town_situation_known): its shortage
 		// and, 20 pixels to its right, its event.
@@ -4351,46 +4342,110 @@ public:
 			}
 		}
 		// The ships in port (0x44C3B0 at 0x44AF29).
-		draw_ports(save, names_text, camera_x, camera_y);
+		draw_ports(save, font0, camera_x, camera_y);
+		draw_route_points(points, font0, camera_x, camera_y);
 
 		// The icebergs, under the ships (0x44B630 at 0x44B0E6).
 		life_->draw_icebergs(camera_x, camera_y, kScreenWidth, kScreenHeight);
 
 		// The ships fading out of sight (0x4530B0 at 0x44B0ED), then those at sea (0x44CBF0 at 0x44B0F4).
-		draw_fading(save, names_text, camera_x, camera_y, chosen);
-		draw_ships(save, names_text, camera_x, camera_y, chosen);
+		draw_fading(save, font0, camera_x, camera_y, chosen);
+		draw_ships(save, font0, camera_x, camera_y, chosen);
 
 		// The whales, the fish, the gull and the roebucks, over the ships (0x44B0F9..0x44B2CB).
 		life_->draw_animals(camera_x, camera_y);
 	}
 
-	// The route by points being drawn for `ship` (operation 0x0B): a line from the ship (or its town) through the
-	// points, each marked with a small square.
-	void draw_route_points(const SaveGame& save, const SavedShip& ship, const std::vector<MapPoint>& points,
-		int camera_x, int camera_y) const {
-		SDL_Point from = {(ship.x() >> 16) - camera_x, (ship.y() >> 16) - camera_y};
-		if (ship.status() != kShipSailing && ship.town() < save.towns.size()) {
-			const SeaMapTown& t = towns_[size_t(save.towns[ship.town()].town_id())];
-			from = {t.approach_x - camera_x, t.approach_y - camera_y};
+	// @fn 0x44BCC0 (the paint at 0x44AE7A): each town's symbol (ButtonID's picture, TEX30021 p_global_stadt01.tga: 3 × 3
+	// of 26²) at its StadtSymbol place, white. Its row: the local player's home town ([+0x19]) 1, the blue one; a town
+	// with an office of his ([+0x28CC]) 2, red round blue; else 0, red. Its column: 1 under the mouse ([+0x2B04]; here
+	// the town chosen for X, lit as the mouse over it), 2 pressed ([+0x2B06], the button down on it: no such state for a
+	// finger here), else 0. Then, the player's [+0xE1] under 40 (the pirate nest he found for the Alderman's task, a row of
+	// the town table, not a town), that row's symbol place gets the frame 3 tinted black (4 under the mouse and 5 pressed:
+	// its number 39 in [+0x2B04]).
+	void draw_town_symbols(const SaveGame& save, int camera_x, int camera_y, size_t selected) {
+		if (!symbols_) {
+			return;
 		}
-		std::vector<SDL_Point> line = {from};
-		for (const MapPoint& p : points) {
-			line.push_back({p.x - camera_x, p.y - camera_y});
+		auto frame_rect = [](int f) {
+			return SDL_Rect{(f % 3) * kTownSymbolSize, (f / 3) * kTownSymbolSize, kTownSymbolSize, kTownSymbolSize};
+		};
+		const bool merchant = save.player >= 0 && size_t(save.player) < save.merchants.size();
+		const int home = merchant ? int(save.merchants[size_t(save.player)].hometown()) : -1;
+		for (size_t i = 0; i < save.towns.size(); ++i) {
+			const SeaMapTown& t = towns_[size_t(save.towns[i].town_id())];
+			const int kind = int(i) == home ? 1 : player_office(save, int(i)) >= 0 ? 2 : 0;
+			const SDL_Rect src = frame_rect(kind * 3 + (i == selected ? 1 : 0));
+			const SDL_Rect dst = {t.symbol_x - camera_x, t.symbol_y - camera_y, kTownSymbolSize, kTownSymbolSize};
+			SDL_RenderCopy(renderer_, symbols_, &src, &dst);
 		}
-		// Light on the dark sea: two lines of a pixel, one under the other.
-		SDL_SetRenderDrawColor(renderer_, 240, 225, 170, 255);
-		for (int k = 0; k < 2; ++k) {
-			SDL_RenderDrawLines(renderer_, line.data(), int(line.size()));
-			for (SDL_Point& p : line) {
-				++p.y;
+		const uint8_t nest = merchant ? save.merchants[size_t(save.player)].memory.u8(0xE1) : 0xFF;
+		if (nest < 0x28) {
+			const uint32_t row = 0x6DDB90 + 0x34 * uint32_t(nest);
+			const SDL_Rect src = frame_rect(3);
+			const SDL_Rect dst = {save.globals.s32(row) - camera_x, save.globals.s32(row + 4) - camera_y,
+				kTownSymbolSize, kTownSymbolSize};
+			SDL_SetTextureColorMod(symbols_, 0, 0, 0);
+			SDL_RenderCopy(renderer_, symbols_, &src, &dst);
+			SDL_SetTextureColorMod(symbols_, 0xFF, 0xFF, 0xFF);
+		}
+	}
+
+	// @fn 0x452600 (the paint at 0x44AF1B): the towns' names (0x6DDA00, by the town) in the font 3 (0x6DCF20), each one
+	// black a pixel up and left, down and right, down and left and up and right, and then in 0xFFFFE288, at its NamenPos
+	// (the town table's [+0x8], [+0xC]), aligned by its [+0x33]: 'c' centred (0x4BBA10(3)), 'l' left (1), 'r' right (2),
+	// anything else as the one before.
+	void draw_town_names(const SaveGame& save, TextRenderer* font, const std::vector<std::string>& names, int camera_x,
+		int camera_y) const {
+		if (!font) {
+			return;
+		}
+		const GlobalMemory& g = save.globals;
+		const uint32_t towns = std::min<uint32_t>(g.u32(global::kWorldTownCount), uint32_t(save.towns.size()));
+		char align = 'l';
+		for (uint32_t i = 0; i < towns; ++i) {
+			const uint32_t row = 0x6DDB90 + 0x34 * uint32_t(g.u8(0x6DE4B8 + i));
+			const char a = char(g.u8(row + 0x33));
+			if (a == 'c' || a == 'l' || a == 'r') {
+				align = a;
 			}
+			const size_t id = size_t(save.towns[i].town_id());
+			if (id >= names.size()) {
+				continue;
+			}
+			const std::string& name = names[id];
+			const int w = font->measure(name);
+			const int x = g.s32(row + 0x8) - camera_x - (align == 'c' ? w / 2 : align == 'r' ? w : 0);
+			const int y = g.s32(row + 0xC) - camera_y;
+			static constexpr int kAround[4][2] = {{-1, -1}, {1, 1}, {-1, 1}, {1, -1}};
+			for (const auto& d : kAround) {
+				font->draw(name, x + d[0], y + d[1], SDL_Color{0, 0, 0, 255});
+			}
+			font->draw(name, x, y, SDL_Color{0xFF, 0xE2, 0x88, 255});
 		}
-		for (size_t i = 1; i < line.size(); ++i) {
-			const SDL_Rect mark = {line[i].x - 6, line[i].y - 7, 12, 12};
-			SDL_SetRenderDrawColor(renderer_, 250, 240, 200, 255);
-			SDL_RenderFillRect(renderer_, &mark);
-			SDL_SetRenderDrawColor(renderer_, 70, 45, 20, 255);
-			SDL_RenderDrawRect(renderer_, &mark);
+	}
+
+	// The paint at 0x44AFC3..0x44B0DE: the route by points' points ([+0x28D4], [+0x291C] of them), each one with the
+	// cross (TEX30033's frame 7, the whole one) 9 pixels left and up of it and its number («%i», [+0x2884]) in the font 0
+	// (0x6DCD28) centred (0x4BBA10(3)), white (the colour set at 0x44AFC3), 5 right and 5 up of the cross's corner; the
+	// last one left out while its own cross is still being drawn (SeaMapLife::marking_point).
+	void draw_route_points(const std::vector<MapPoint>& points, TextRenderer* font, int camera_x, int camera_y) {
+		SDL_Rect f;
+		SDL_Texture* cross = life_->tex_frame(30033, 7, f);
+		for (size_t k = 0; k < points.size(); ++k) {
+			if (k + 1 == points.size() && life_->marking_point()) {
+				break;
+			}
+			const int x = points[k].x - 9 - camera_x;
+			const int y = points[k].y - 9 - camera_y;
+			if (cross) {
+				const SDL_Rect dst = {x, y, f.w, f.h};
+				SDL_RenderCopy(renderer_, cross, &f, &dst);
+			}
+			if (font) {
+				const std::string n = std::to_string(k + 1);
+				font->draw(n, x + 5 - font->measure(n) / 2, y - 5, SDL_Color{255, 255, 255, 255});
+			}
 		}
 	}
 
@@ -4472,8 +4527,9 @@ private:
 
 	// @fn 0x44CBF0 (the paint at 0x44B0F4): the ships of the frame's list (SeaMapLife::ships, 0x4516B0), in its order.
 	// First each one's marker (marker_, tinted by ship_colours) at its picture box's top corner (left for the player's,
-	// right for the others'), a convoy's guide with its convoy's count («%i») at the marker + (7, 3), the player's with
-	// [+0x136] & 1 a bar 0xFFC8C800 or with [+0x15C] a black one (0x4BB430: the marker + (3, 3), 10 × 2), then its
+	// right for the others'), a convoy's guide with its convoy's count («%i»; the font 0 and the centring the ports left
+	// set) on the marker + (7, 3), the player's with [+0x136] & 1 a bar 0xFFC8C800 or with [+0x15C] a black one
+	// (0x4BB430: the marker + (3, 3), 10 × 2), then its
 	// picture (its type's, its heading's frame). Then each one's arrows: over it if it is a chosen ship or a chosen
 	// ship's convoy's guide, its bottom the bob over the picture's top, tinted by its colour; and over the target taken
 	// (another's), without the bob, grey 0x808080 at the flash's alpha.
@@ -4507,7 +4563,7 @@ private:
 					++count;
 				}
 				const std::string n = std::to_string(count & 0xFF);
-				text->draw(n, mx + 8 - text->measure(n) / 2, b.y + 3,
+				text->draw(n, mx + 7 - text->measure(n) / 2, b.y + 3,
 					SDL_Color{uint8_t(text_colour >> 16), uint8_t(text_colour >> 8), uint8_t(text_colour), 255});
 			}
 			if (int(ship.memory.u8(0x0)) == save.player) {
@@ -4570,8 +4626,8 @@ private:
 	// convoys' count) A = 2, or 3 for the computer's; in a convoy (its convoy not past the count: the count itself
 	// too, a slip with no effect, no ship has it), B2 = 1 if its guide is the player's, else, unless the convoy's
 	// [+0x14] has 2, B2 = 2, or 3 for the guide's owner a computer; with that bit, A = 2 or 3 by the ship's owner.
-	// The counts in the font 3, black, at most 9: D at the anchor + (10, 4), E right-aligned 10 inside the anchor's
-	// right end. Under the town's event symbols (EreignisSymbol, the table's [+0x10], [+0x14], 20 lower): A = 2 the event
+	// The counts in the font 0 (0x44C807), black, at most 9, centred (0x4BBA10(3)): D on the anchor + (10, 4); E on the
+	// anchor's right end less its width less 10 (as for a text put at its left: half its width more to the left). Under the town's event symbols (EreignisSymbol, the table's [+0x10], [+0x14], 20 lower): A = 2 the event
 	// symbols' frame 4, 3 the frame 3; 20 to the right, B2 = 2 the frame 1, 3 the frame 0.
 	void draw_ports(const SaveGame& save, TextRenderer* text, int camera_x, int camera_y) {
 		const GlobalMemory& g = save.globals;
@@ -4649,11 +4705,13 @@ private:
 				const int x = g.s32(row + 0x18) - camera_x;
 				const int y = g.s32(row + 0x1C) - camera_y + 4;
 				if (d[t]) {
-					text->draw(std::to_string(std::min(d[t], 9)), x + 10, y, SDL_Color{0, 0, 0, 255});
+					const std::string n = std::to_string(std::min(d[t], 9));
+					text->draw(n, x + 10 - text->measure(n) / 2, y, SDL_Color{0, 0, 0, 255});
 				}
 				if (e[t]) {
 					const std::string n = std::to_string(std::min(e[t], 9));
-					text->draw(n, x + anchor_w - text->measure(n) - 10, y, SDL_Color{0, 0, 0, 255});
+					const int w = text->measure(n);
+					text->draw(n, x + anchor_w - w - 10 - w / 2, y, SDL_Color{0, 0, 0, 255});
 				}
 			}
 		}
@@ -4721,7 +4779,7 @@ private:
 					++count;
 				}
 				const std::string n = std::to_string(count & 0xFF);
-				text->draw(n, mx + 8 - text->measure(n) / 2, b.y + 3, SDL_Color{uint8_t(text_colour >> 16),
+				text->draw(n, mx + 7 - text->measure(n) / 2, b.y + 3, SDL_Color{uint8_t(text_colour >> 16),
 					uint8_t(text_colour >> 8), uint8_t(text_colour), uint8_t(f.alpha)});
 			}
 			if (ship.heading() < 16) {
@@ -24219,14 +24277,28 @@ int main(int argc, char** argv) {
 	std::vector<MapPoint> sea_route;
 	// The ship whose route the finger went down on (lit, then taken: SeaMapLife::grab_route); -1 none.
 	int sea_drag_ship = -1;
+	// The game (0x4562BC..): a point on water (0x4474D0) or at a town (0x446D50; elsewhere its points mode sends the
+	// ships straight to the water near it, 0x4565B4 with 0x446E80: a tap on land does nothing here); 8 points at most
+	// ([+0x291C]); each with its cross drawn once (0x4563A1); the operation for a ship whose point isn't frozen
+	// (0x45BDC0: never, without the fixes; with them a frozen point would leave the ship's points short and the next
+	// step past them frees them, 0x538DE0, so the point is refused whole).
 	auto add_route_point = [&](int x, int y) {
 		const int index = fleet_ship();
-		if (!sailing || index < 0) {
+		if (!sailing || index < 0 || sea_route.size() >= 8) {
+			return;
+		}
+		if (!p3::app::SeaMapLife::on_water(sailing->nav(), x, y) && sailing->town_at({int16_t(x), int16_t(y)}) < 0) {
+			return;
+		}
+		if (p3::data::fix_game_bugs() && !p3::app::SeaMapLife::point_not_frozen(save, *sailing, x, y)) {
 			return;
 		}
 		run_operations(save, sailing.get(),
 			{route_point_operation(uint32_t(index), uint32_t(sea_route.size()), x, y)});
 		sea_route.push_back({int16_t(x), int16_t(y)});
+		if (sea) {
+			sea->life().mark_point(x, y, app_ticks());
+		}
 	};
 	// Why a ship in port can't set sail (Sailing::sail_check, 0x519BA0), as the game tells it; empty if it can.
 	auto sail_problem = [&](const SavedShip& ship, Sailing::SailCheck check) -> std::string {
@@ -24284,7 +24356,14 @@ int main(int argc, char** argv) {
 		const Sailing::SailCheck check = ship.status() < 4 ? sailing->sail_check(ship) : Sailing::SailCheck::Ok;
 		if ((ship.status() == kShipDocked || ship.status() == kShipWaiting) && ship.town() == town) {
 			notify(ship.name() + tr(" ya está en ", " is already in ") + there + ".");
-		} else if (check != Sailing::SailCheck::Ok) {
+			return;
+		}
+		// The game's sending (0x4566AA): the cross drawn once at where they go (the town's AnfahrtPos, 0x446D50).
+		if (sea && town >= 0 && size_t(town) < save.towns.size()) {
+			const MapPoint at = sailing->approach(town);
+			sea->life().mark_point(at.x, at.y, app_ticks());
+		}
+		if (check != Sailing::SailCheck::Ok) {
 			notify(sail_problem(ship, check));
 		} else if (!sailing->set_sail(index, town)) {
 			notify(ship.name() + tr(" no puede zarpar ahora.", " can't set sail now."));
@@ -32236,7 +32315,6 @@ int main(int argc, char** argv) {
 
 		SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 		SDL_RenderClear(renderer);
-		const int course_ship = fleet_ship();
 		if (in_battle) {
 			// The sea battle the player directs: the water, the ships, the balls and the clouds; over each ship
 			// its label (its name; its sailors, hull and guns).
@@ -32363,13 +32441,12 @@ int main(int argc, char** argv) {
 				life.drop_route();
 			}
 			life.light_route(sea_drag_ship >= 0 && !life.dragging_route());
-			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index, chosen);
-			if (course_ship >= 0 && !sea_route.empty()) {
-				sea->draw_route_points(save, save.ships[size_t(course_ship)], sea_route, camera_x, camera_y);
-			}
+			std::vector<SDL_Point> battles;
 			for (const SeaBattleIcon& icon : battle_icons) {
-				sea->draw_battle(icon.x, icon.y, camera_x, camera_y);
+				battles.push_back({icon.x, icon.y});
 			}
+			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index, chosen, battles,
+				sea_route);
 			sea->draw_over(camera_x, camera_y);
 			if (panel_shown) {
 				// The side panel on the sea map: the sea's minimap, the icons, the ship buttons and the

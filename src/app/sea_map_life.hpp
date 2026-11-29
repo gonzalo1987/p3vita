@@ -85,11 +85,29 @@ public:
 	// The paint's drag point (0x44ACE5: DragPointID's picture, white at the alpha 0x64, centred where the route was
 	// taken), right over the map.
 	void draw_drag_point(int camera_x, int camera_y);
+	// Whether the map point (x, y) is on water (0x4474D0 at the point less 68, the navigation's grid).
+	static bool on_water(const p3::data::NavData& nav, int x, int y);
 	// @fn 0x45BCF0: whether a ship of `type` may go to the map point (x, y).
 	static bool point_for_type(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y,
 		int type);
 	// @fn 0x45BDC0: whether the map point (x, y) isn't frozen.
 	static bool point_not_frozen(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y);
+	// A point of the route by points set at the map point (x, y), or a ship sent there (0x4563A1, 0x4566AA): the cross
+	// ([ANIM18], KreuzTP.bmp: 8 frames of 70 ms, once) drawn there, its left top 9 pixels left and up ([+0x29D4],
+	// [+0x29D8]; the frame's 0x4592A4 keeps it there as the map scrolls).
+	void mark_point(int x, int y, uint32_t now) {
+		cross_.x = x - 9;
+		cross_.y = y - 9;
+		start(cross_, false, now);
+	}
+	// Whether that cross is still drawn (0x4AD900): the route's last point's own cross waits for it.
+	bool marking_point() const { return cross_.running; }
+	// The paint's cross (0x44AE3D, after the routes), while it runs.
+	void draw_mark(int camera_x, int camera_y) {
+		if (cross_.running) {
+			draw_anim(cross_, camera_x, camera_y, now_);
+		}
+	}
 	// The paint's icebergs (0x44B630's drawing: under the ships).
 	void draw_icebergs(int camera_x, int camera_y, int width, int height) const;
 	// The paint's animals over the ships (0x44AB70: the 2 whales, the 4 fish, the gull, the 2 roebucks).
@@ -220,6 +238,8 @@ private:
 	std::array<Anim, 8> gulls_;  // +0x10E0 ..
 	std::array<Anim, 2> roebucks_;  // +0x17A0, +0x1878
 	std::array<Anim, 3> floes_;  // +0x1A28 + 0xD8 k: the ice floes
+	AnimDef cross_def_;  // [ANIM18]
+	Anim cross_;  // +0x1950: the last point's cross
 	float gull_x_ = 0.0f;  // [+0x29CC]
 	float gull_y_ = 0.0f;  // [+0x29D0]
 	uint32_t gull_turn_at_ = 0;  // [+0x2910]

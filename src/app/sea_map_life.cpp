@@ -135,8 +135,10 @@ SeaMapLife::SeaMapLife(SDL_Renderer* renderer, const p3::data::CprArchive& archi
 	bob_wait_ = p3::data::ini_int(scrollmaps, "Navmap0", "WippGeschwindigkeit", 50);
 	drag_point_tex_ = p3::data::ini_int(scrollmaps, "Navmap0", "DragPointID", 30022);  // [+0xC0] (0x44A3B3)
 	// 0x44A6C4..0x44A9CB: [ANIM0] the whales, [ANIM2] the glints, [ANIM3..6] the fish, [ANIM7] the waves, [ANIM8..15]
-	// the gull, [ANIM16], [ANIM17] the roebucks, [ANIM19] the ice floes (and [ANIM18] the route's cross: later).
+	// the gull, [ANIM16], [ANIM17] the roebucks, [ANIM18] the route's cross, [ANIM19] the ice floes.
 	load_anim(scrollmaps, 0, whale_def_);
+	load_anim(scrollmaps, 18, cross_def_);
+	cross_.def = &cross_def_;
 	load_anim(scrollmaps, 2, glint_def_);
 	for (int k = 0; k < 4; ++k) {
 		load_anim(scrollmaps, 3 + k, fish_defs_[size_t(k)]);
@@ -956,6 +958,10 @@ int convoy_type(const p3::data::SaveGame& save, const p3::data::SavedShip& ship)
 }
 
 }  // namespace
+
+bool SeaMapLife::on_water(const p3::data::NavData& nav, int x, int y) {
+	return water_at(&nav, int16_t(x - kMapBorder), int16_t(y - kMapBorder));
+}
 
 // The small ships (types 0 and 1) anywhere; the others not in the 3 river areas (0x66D76C: the Rhine's, the Vistula's
 // and Novgorod's river), but at a town there (0x446D50) whose StadtDaten row's byte [+0x2F] is 0.

@@ -419,11 +419,15 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     como el ratón encima, y quieto lo que dura una pulsación larga la toma; arrastrado, la ruta nueva pasa por el dedo
     dentro del círculo de 50 píxeles del juego, `DragPoint.bmp`, sobre el agua; al soltarlo, el barco navega la ruta por
     puntos de tres: su sitio, ese punto y el final de la ruta de antes, como el juego; fuera del mapa se suelta sin
-    nada). Queda:
-    - Las cruces numeradas de la ruta por puntos, con la última animada ([ANIM18]), en vez de los cuadrados del visor
-      (como mucho 8 puntos, 0x4562D4; cada punto mirado con 0x45BDC0 y, al enviar sin puntos, el tipo del barco con
-      0x45BCF0, que el visor aún no mira); los nombres de las ciudades con la fuente 3 del juego, amarillo claro con
-      contorno (0x452600), y los números de los puertos con la fuente 0.
+    nada); la ruta por puntos como la del juego (29-11-2026: cada punto con su cruz, `KreuzTP.bmp`, y su número en la
+    fuente 0, la última trazándose una vez, [ANIM18], también donde se manda un barco con ✕; como mucho 8 puntos, solo
+    sobre agua o en una ciudad); las ciudades como las del juego (0x44BCC0: roja, azul la natal, roja con el centro azul
+    con oficina; la guarida pirata encontrada para el encargo del Gobernador marcada en negro; 0x452600: los nombres en
+    la fuente 3, amarillo claro con contorno negro, alineados como dice la tabla) y los números de los puertos y de los
+    convoyes en la fuente 0, centrados. Queda:
+    - Las órdenes del mapa como las del juego: un barco grande (Kogge, Holk) no puede ir a las ciudades de río (Colonia,
+      Torum, Nóvgorod: 0x45BCF0, con el mensaje de 0x45B9C0) y el visor lo deja con ✕; el juego manda a todos los barcos
+      elegidos (0x456758.., 0x4563D0.., 0x45A6B0) y el visor solo al suyo (`fleet_ship`).
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
@@ -433,9 +437,9 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   sucesos (con los vídeos, apartado 5), los barcos de los convoyes y el guardado automático.
 - [ ] **Los gráficos**: decidir la transparencia del motor (magenta, alfa 0 de los `_TP`, sombras con alfa 100); subir
   los DXT3 a la Vita como texturas BC2 sin descomprimir.
-- [ ] **Detalles del mapa del mar**: los nombres de las ciudades se ven blandos (stb_truetype sin ajuste a los píxeles,
-  marrón oscuro sin contorno: igualarlo con una captura del juego); una franja en los bordes de arriba y abajo de
-  `Vollansichtskarte.bmp`, que el juego seguramente tapa: parar la cámara antes.
+- [ ] **Detalles del mapa del mar**: una franja en los bordes de arriba y abajo de `Vollansichtskarte.bmp`, que el
+  juego seguramente tapa: parar la cámara antes. (Los nombres de las ciudades, ya con la fuente, el color y el contorno
+  del juego: 29-11-2026, 0x452600.)
 - [ ] **Las estadísticas en una partida nueva**: hasta la primera carga el juego nombra bien las ciudades (su tabla va
   por índice); sin el ajuste, el visor las saca de su lista por número (UTF-8) y no de `SaveOpaque::town_name_table`
   (Latin-1), como ya hacen las cartas y la crónica.
