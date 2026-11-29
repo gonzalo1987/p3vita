@@ -1,5 +1,7 @@
 #include "p3data/tile_anims.hpp"
 
+#include "p3data/game_options.hpp"
+
 #include <algorithm>
 
 namespace p3::data {
@@ -772,8 +774,9 @@ std::vector<TileAnimFrame> tile_anim_frames(const TileAnims& a, int over) {
 }
 
 bool tree_sways(const TileAnims& a, int atlas_width, int atlas_height) {
-	// 0x5834C0: the size the graphics library gives (0x4BBB20) against the first frame's width and height.
-	if (!a.sway || a.sway->frames.empty()) {
+	// 0x5834C0: only with the animations' option *0x6E4778 (0x599E40's fifth switch: P2.cfg's DETAILS from 2,
+	// 0x599FF6), the size the graphics library gives (0x4BBB20) against the first frame's width and height.
+	if (!a.sway || a.sway->frames.empty() || game_options().details < 2) {
 		return false;
 	}
 	const TileSlice& f = a.sway->frames[0];

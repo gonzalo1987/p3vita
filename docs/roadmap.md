@@ -441,6 +441,10 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
       que ahora revisa los barcos elegidos como el juego antes de encender la ruta.) Del rincón de la expedición sale
       una pieza nueva, abajo: la ventana de la expedición.
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
+  - [ ] **Las ondas del agua de la ciudad** (encontradas el 29-11-2026 con las opciones de detalle): con P2.cfg's
+    DETAILS desde 2 el juego deforma el agua de la vista con un mapa de ondas del tamaño de la pantalla ([view+0x5A0],
+    0x59DA40, 0x59EDF0, 0x59E8E0), que levantan las proas de los barcos del puerto; el visor no las tiene en la ciudad
+    (la vista de batalla tiene unas hechas a ojo). Sin leer aún entera.
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
     arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.
@@ -455,8 +459,9 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   el guardado automático. (Hechas el 29-11-2026, con los flecos de la ciudad viva: «Detalles», «Efectos del clima» y
   «Barcos en convoy», los DETAILS, WEATHER y ORLOGONLY de P2.cfg, en `p3data/game_options` y el fichero de ajustes; el
   tiempo como el juego, apagado por debajo de 2, al momento por debajo de 3, los bancos de niebla con 3 y la nieve desde
-  1; los barcos de un convoy en el puerto, solo el guía con 1. Del detalle quedan sus interruptores de la vista y sus
-  otras lecturas, en las tandas siguientes de los flecos. El volumen de los vídeos y los vídeos de sucesos ya iban.)
+  1; los barcos de un convoy en el puerto, solo el guía con 1. Del detalle hechos el oleaje (con 3) y el vaivén de los
+  árboles (desde 2); quedan los interruptores del detalle 0 (edificios activos, sombras, animaciones...) y sus otras
+  lecturas, en la tanda siguiente de los flecos. El volumen de los vídeos y los vídeos de sucesos ya iban.)
 - [ ] **Los gráficos**: decidir la transparencia del motor (magenta, alfa 0 de los `_TP`, sombras con alfa 100); subir
   los DXT3 a la Vita como texturas BC2 sin descomprimir.
 - [ ] **Detalles del mapa del mar**: una franja en los bordes de arriba y abajo de `Vollansichtskarte.bmp`, que el

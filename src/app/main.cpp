@@ -955,8 +955,14 @@ public:
 	// milliseconds since the last frame, `camera_x`, `camera_y` and `width` the view.
 	// The siege view's writes into the army since the last call (p3::data::apply_siege_writes puts them in the engine).
 	p3::data::TownLife::SiegeWrites take_siege_writes() { return life_.take_siege_writes(); }
-	// The game's options changed (0x599E10 after the options screen): the living town's weather at once.
-	void options_set() { life_.options_set(); }
+	// The game's options changed (0x599E10 after the options screen): the living town's weather at once, and each tree
+	// type's sway again (0x59A008: 0x5834C0 for every tile type, by the animations' option).
+	void options_set() {
+		life_.options_set();
+		for (size_t k = 0; k < trees_.size(); ++k) {
+			update_tree_sway(tree_tiles_[k], *trees_[k]);
+		}
+	}
 	void step_life(const SaveGame& save, size_t index, uint32_t now, int camera_x, int camera_y, int width,
 		uint32_t ms_per_tick, bool battle_time) {
 		if (int(index) != life_town_ || life_serial_ != show_serial_) {
@@ -1604,8 +1610,17 @@ public:
 	// step goes on, at most 3 slices a frame, as many as 142 ms spread over the list allow since the last; once the whole
 	// list is redrawn and 142 ms passed since the last step, the next step (of 14, then round), and the list made again
 	// if the view moved (here at once: the coast's slices in view, in the drawing's order, as the class's +0x38 0x581BC0
-	// lists them from the cells' step). (The game takes P2.cfg's DETAILS, 3 in its files: the surf on.)
+	// lists them from the cells' step). Only with the surf on (*0x6E3374, 0x581AA0: 0x599E40's seventh switch, P2.cfg's
+	// DETAILS 3): off, both steps 6 (the coast alone, kFade[6]) and the list emptied, nothing stepped (0x58189E).
 	void step_surf(uint32_t now, int camera_x, int camera_y, int width) {
+		if (p3::data::game_options().details < 3) {
+			surf_step_ = surf_last_step_ = 6;
+			surf_cells_.clear();
+			surf_place_.clear();
+			surf_cursor_ = 0;
+			surf_dirty_ = true;
+			return;
+		}
 		load_surf();
 		if (camera_x != surf_camera_x_ || camera_y != surf_camera_y_) {
 			surf_dirty_ = true;
