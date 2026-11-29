@@ -838,7 +838,9 @@ uint16_t TownLife::siege_effect(uint32_t number, int32_t x16, int32_t y16, uint8
 	c.alpha = 0xFF;
 	c.frame = anim_start(c, 2);
 	c.frame_due = now_ + effect_ms(*look);
-	place(c);
+	if (c.mode != 13) {
+		place(c);  // (One of the water list has no cells: drawn there alone, not among the strips too.)
+	}
 	made_.push_back(std::move(c));
 	return made_.back().id;
 }
