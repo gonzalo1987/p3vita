@@ -446,8 +446,13 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     con P2.cfg's DETAILS desde 1); el visor lo hace con las casillas. Sin leer aún entero.
   - [ ] **Las ondas del agua de la ciudad** (encontradas el 29-11-2026 con las opciones de detalle): con P2.cfg's
     DETAILS desde 2 el juego deforma el agua de la vista con un mapa de ondas del tamaño de la pantalla ([view+0x5A0],
-    0x59DA40, 0x59EDF0, 0x59E8E0), que levantan las proas de los barcos del puerto; el visor no las tiene en la ciudad
-    (la vista de batalla tiene unas hechas a ojo). Sin leer aún entera.
+    0x59DA40, 0x59EDF0, 0x59E8E0), que levantan los barcos del puerto al moverse. Hecho el 29-11-2026 (README de la
+    sesión 50, «The ripples, batch 1..3»): la clase leída entera y reescrita (`p3data/ripples`, 0 diferencias con el
+    juego en Unicorn), las ondas en la ciudad como el juego, curvando el agua por GPU (la SDL de la Vita no deja leer lo
+    que se está dibujando ni restar: oscurecer se aproxima con el color medio del agua), y la fila nueva «Ondas del agua»
+    de la pantalla de opciones para cambiarlas por las sencillas (las de la batalla, hechas a ojo; `simple_ripples` en el
+    fichero de ajustes). Queda: las de la vista de batalla como las del juego (con la misma opción) y probarlas en la
+    Vita.
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
     arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.

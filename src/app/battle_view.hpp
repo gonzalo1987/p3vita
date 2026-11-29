@@ -31,6 +31,7 @@
 #include "p3data/sailing.hpp"
 #include "p3data/savegame.hpp"
 #include "p3data/town.hpp"
+#include "simple_ripples.hpp"
 
 namespace p3::app {
 
@@ -213,13 +214,6 @@ private:
 	void draw_towers(const p3::data::SaveGame& save, size_t battle, int camera_x, int camera_y, int top, uint32_t now);
 	void add_splinters(float x, float y, int count, uint32_t now);
 	void draw_splinters(int camera_x, int camera_y, int top, uint32_t now);
-	// The ripples (the town view's [+0x5A0]: a height map of the screen, 0x59EDF0 drops a point of 0xFF that spreads
-	// and bends the water): here a cell each kRippleCell pixels over the screen's part and a margin, moved with the
-	// camera; drops at the area's screen pixels; stepped at a steady pace; drawn as light and shade on the crests,
-	// at a town only on its water.
-	void ripple_drop(int x, int y, int strength);
-	void ripple_step(int camera_x, int camera_y, int view_width, int view_height, uint32_t now, const BattleTownLayer* town);
-	void ripple_draw(int camera_x, int camera_y, int top);
 	uint32_t next_random();
 
 	SDL_Renderer* renderer_;
@@ -259,19 +253,9 @@ private:
 	std::array<std::vector<SDL_Point>, 4> pennant_offsets_{};  // By type: each direction's pennant from the anchor.
 	std::array<SDL_Texture*, 2> splinter_images_{};
 	std::vector<Splinter> splinters_;
-	static constexpr int kRippleCell = 4;
-	static constexpr int kRippleMargin = 8;  // Cells beyond the screen's part each way.
-	int ripple_w_ = 0;
-	int ripple_h_ = 0;
-	int ripple_x_ = 0;  // The field's first cell (the area's screen pixels / kRippleCell).
-	int ripple_y_ = 0;
-	std::vector<int16_t> ripple_now_;
-	std::vector<int16_t> ripple_last_;
-	std::vector<uint8_t> ripple_water_;  // 1 where the field may move (the water).
-	std::vector<uint32_t> ripple_pixels_;
-	SDL_Texture* ripple_texture_ = nullptr;
-	uint32_t ripple_time_ = 0;
-	bool ripple_masked_ = false;  // ripple_water_ made for the field's place.
+	// The ripples (the town view's [+0x5A0]: the game's drops a point of 0xFF that spreads and bends the water; here
+	// the simple way, by eye: simple_ripples.hpp), at a town only on its water.
+	SimpleRipples ripples_;
 	std::map<size_t, SDL_FPoint> last_place_;  // By the scene's ship: where it was at the last draw (its bow's drops).
 	std::map<size_t, int> sink_frame_;  // By the scene's ship: the upper part's frame that dropped last.
 	bool bow_side_ = false;  // The bow's drop goes to one side, then the other (0x56DA48: the clock's parity).

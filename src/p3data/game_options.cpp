@@ -17,6 +17,7 @@ void set_game_options(const GameOptions& options) {
 	g_options.details = std::clamp(options.details, 0, 3);
 	g_options.weather = std::clamp(options.weather, 0, 3);
 	g_options.orlogonly = std::clamp(options.orlogonly, 0, 1);
+	g_options.simple_ripples = options.simple_ripples;
 }
 
 }  // namespace p3::data

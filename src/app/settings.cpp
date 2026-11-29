@@ -22,6 +22,7 @@ constexpr const char* kEventVideos = "event_videos";
 constexpr const char* kOptionDetails = "details";
 constexpr const char* kWeather = "weather";
 constexpr const char* kOrLogoOnly = "orlogonly";
+constexpr const char* kSimpleRipples = "simple_ripples";
 // The new game window's choices, as P2.CFG's [SPIELEINST] keys (the names in UTF-8).
 constexpr const char* kFirstName = "new_game_first_name";
 constexpr const char* kFamilyName = "new_game_family_name";
@@ -115,6 +116,8 @@ AppSettings load_settings(const std::string& path) {
 			if (end != value.c_str() && v >= 0 && v <= (key == kOrLogoOnly ? 1 : 3)) {
 				(key == kOptionDetails ? settings.details : key == kWeather ? settings.weather : settings.orlogonly) = int(v);
 			}
+		} else if (key == kSimpleRipples) {
+			parse_bool(value, settings.simple_ripples);
 		} else if (key == kLanguage && (value == "es" || value == "en")) {
 			settings.spanish = value == "es";
 		} else if (key == kFirstName) {
@@ -177,6 +180,8 @@ bool save_settings(const std::string& path, const AppSettings& settings) {
 	std::fprintf(file, "%s = %d\n", kOptionDetails, settings.details);
 	std::fprintf(file, "%s = %d\n", kWeather, settings.weather);
 	std::fprintf(file, "%s = %d\n", kOrLogoOnly, settings.orlogonly);
+	std::fprintf(file, "# the water's ripples: 0 the game's, 1 the simple ones (cheaper)\n");
+	std::fprintf(file, "%s = %d\n", kSimpleRipples, settings.simple_ripples ? 1 : 0);
 	const p3::data::NewGameChoices& g = settings.new_game;
 	std::fprintf(file, "# the new game window's last choices\n");
 	std::fprintf(file, "%s = %s\n", kFirstName, p3::data::latin1_to_utf8(g.first_name).c_str());

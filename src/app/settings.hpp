@@ -35,6 +35,9 @@ struct AppSettings {
 	int details = 3;
 	int weather = 3;
 	int orlogonly = 1;
+	// «Water ripples» (the viewer's own): the town's and the battles' ripples the simple way (cheaper, by eye:
+	// simple_ripples.hpp) instead of the game's bend (p3data/ripples.hpp). Both only with DETAILS from 2.
+	bool simple_ripples = false;
 	// The new game window's last choices (the game keeps them in P2.CFG
 	// [SPIELEINST], new_game.hpp), with the game's defaults; read back with
 	// P2.CFG's limits (clamp_new_game_choices).

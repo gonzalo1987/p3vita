@@ -49,11 +49,6 @@ constexpr int kSplinterSize = 16;
 constexpr int kSplinterFrames = 8;
 constexpr uint32_t kSplinterFps = 15;
 constexpr size_t kMaxSplinters = 300;
-// The ripples' pace and strengths (by eye: the game's map is of bytes, a drop 0xFF).
-constexpr uint32_t kRippleStepMs = 30;
-constexpr int kSinkDrop = 2400;
-constexpr int kBowDrop = 900;
-
 // A sinking ship's parts (0x12/4..7 the upper one with its shadow, 0x12/0x40..0x43 the lower one; by type), in
 // 8 directions (the game's variant (d + 16) >> 5 & 7, plus 1: north, then clockwise).
 std::string sinking_path(int type, bool upper, int dir8) {
@@ -102,7 +97,7 @@ float sine256(int d) {
 }  // namespace
 
 BattleView::BattleView(SDL_Renderer* renderer, const p3::data::CprArchive& archive, const p3::data::TileSet& tiles)
-	: renderer_(renderer), archive_(archive), tiles_(tiles) {
+	: renderer_(renderer), archive_(archive), tiles_(tiles), ripples_(renderer) {
 	for (const auto& [id, tile] : tiles_) {
 		tile_ids_[id] = &tile;
 		if (tile.cols > 1 && (tile.type == 0x12 || tile.type == 0x13)) {
@@ -151,17 +146,7 @@ void BattleView::clear() {
 	towers_ = {};
 	splinter_images_.fill(nullptr);
 	splinters_.clear();
-	if (ripple_texture_) {
-		SDL_DestroyTexture(ripple_texture_);
-		ripple_texture_ = nullptr;
-	}
-	ripple_w_ = 0;
-	ripple_h_ = 0;
-	ripple_now_.clear();
-	ripple_last_.clear();
-	ripple_water_.clear();
-	ripple_pixels_.clear();
-	ripple_masked_ = false;
+	ripples_.reset();
 	last_place_.clear();
 	sink_frame_.clear();
 }
@@ -997,7 +982,8 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 				if (moved > 0.05f) {
 					const float fx = sine256(dir), fy = -sine256(dir + 0x40) * 11.0f / 17.0f;
 					const float side = (bow_side_ ? 1.0f : -1.0f) * (5.0f + std::min(moved * 6.0f, 8.0f));
-					ripple_drop(int(ax + fx * 22.0f - fy * side), int(ay + fy * 22.0f + fx * side), kBowDrop);
+					ripples_.drop(int(ax + fx * 22.0f - fy * side), int(ay + fy * 22.0f + fx * side),
+						SimpleRipples::kBowDrop);
 				}
 			}
 			last_place_[e] = {ax, ay};
@@ -1022,8 +1008,9 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 	for (auto it = last_place_.begin(); it != last_place_.end();) {
 		it = present.count(it->first) ? std::next(it) : last_place_.erase(it);
 	}
-	ripple_step(camera_x, camera_y, view_width, view_height, now, town);
-	ripple_draw(camera_x, camera_y, top);
+	ripples_.step(camera_x, camera_y, view_width, view_height, now,
+		town ? town->water : std::function<bool(int, int)>());
+	ripples_.draw(camera_x, camera_y, top);
 	for (const Drawn& d : ships) {
 		if (d.sinking) {
 			if (const Anim* upper = anim(d.sinking->upper)) {
@@ -1062,12 +1049,12 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 					(drop_frame == sink_frame_.end() || drop_frame->second != int(frame))) {
 					sink_frame_[d.entry] = int(frame);
 					if (frame == 0) {
-						ripple_drop(int(d.ax), int(d.ay), kSinkDrop);
+						ripples_.drop(int(d.ax), int(d.ay), SimpleRipples::kSinkDrop);
 					} else {
 						const float r = 4.0f + 4.0f * float(frame);
 						for (int k = 0; k < 0x40; k += 2) {
-							ripple_drop(int(d.ax + r * sine256(k * 4)), int(d.ay - r * sine256(k * 4 + 0x40) * 11.0f / 17.0f),
-								kSinkDrop / 2);
+							ripples_.drop(int(d.ax + r * sine256(k * 4)), int(d.ay - r * sine256(k * 4 + 0x40) * 11.0f / 17.0f),
+								SimpleRipples::kSinkDrop / 2);
 						}
 					}
 				}
@@ -1338,143 +1325,6 @@ void BattleView::draw_splinters(int camera_x, int camera_y, int top, uint32_t no
 		}
 		++it;
 	}
-}
-
-void BattleView::ripple_drop(int x, int y, int strength) {
-	const int cx = x / kRippleCell - ripple_x_;
-	const int cy = y / kRippleCell - ripple_y_;
-	if (cx < 1 || cy < 1 || cx >= ripple_w_ - 1 || cy >= ripple_h_ - 1) {
-		return;
-	}
-	const size_t i = size_t(cy) * size_t(ripple_w_) + size_t(cx);
-	if (!ripple_water_.empty() && !ripple_water_[i]) {
-		return;
-	}
-	ripple_now_[i] = int16_t(std::clamp(int(ripple_now_[i]) + strength, -12000, 12000));
-}
-
-void BattleView::ripple_step(int camera_x, int camera_y, int view_width, int view_height, uint32_t now,
-	const BattleTownLayer* town) {
-	const int w = view_width / kRippleCell + 2 * kRippleMargin + 1;
-	const int h = view_height / kRippleCell + 2 * kRippleMargin + 1;
-	const int fx = camera_x / kRippleCell - kRippleMargin;
-	const int fy = camera_y / kRippleCell - kRippleMargin;
-	if (w != ripple_w_ || h != ripple_h_) {
-		ripple_w_ = w;
-		ripple_h_ = h;
-		ripple_x_ = fx;
-		ripple_y_ = fy;
-		ripple_now_.assign(size_t(w) * size_t(h), 0);
-		ripple_last_.assign(size_t(w) * size_t(h), 0);
-		ripple_pixels_.assign(size_t(w) * size_t(h), 0);
-		ripple_masked_ = false;
-		if (ripple_texture_) {
-			SDL_DestroyTexture(ripple_texture_);
-		}
-		ripple_texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, w, h);
-		if (ripple_texture_) {
-			SDL_SetTextureBlendMode(ripple_texture_, SDL_BLENDMODE_BLEND);
-			SDL_SetTextureScaleMode(ripple_texture_, SDL_ScaleModeLinear);
-		}
-		ripple_time_ = now;
-	}
-	if (fx != ripple_x_ || fy != ripple_y_) {
-		// The camera moved: the field goes with the area (what leaves it is lost).
-		const int dx = fx - ripple_x_, dy = fy - ripple_y_;
-		for (std::vector<int16_t>* f : {&ripple_now_, &ripple_last_}) {
-			std::vector<int16_t> moved(f->size(), 0);
-			for (int y = 0; y < h; ++y) {
-				const int sy = y + dy;
-				if (sy < 0 || sy >= h) {
-					continue;
-				}
-				for (int x = 0; x < w; ++x) {
-					const int sx = x + dx;
-					if (sx >= 0 && sx < w) {
-						moved[size_t(y) * size_t(w) + size_t(x)] = (*f)[size_t(sy) * size_t(w) + size_t(sx)];
-					}
-				}
-			}
-			f->swap(moved);
-		}
-		ripple_x_ = fx;
-		ripple_y_ = fy;
-		ripple_masked_ = false;
-	}
-	if (!ripple_masked_) {
-		ripple_water_.clear();
-		if (town && town->water) {
-			ripple_water_.assign(size_t(w) * size_t(h), 0);
-			for (int y = 0; y < h; ++y) {
-				for (int x = 0; x < w; ++x) {
-					ripple_water_[size_t(y) * size_t(w) + size_t(x)] = town->water(
-						(ripple_x_ + x) * kRippleCell + kRippleCell / 2, (ripple_y_ + y) * kRippleCell + kRippleCell / 2)
-						? 1
-						: 0;
-				}
-			}
-		}
-		ripple_masked_ = true;
-	}
-	// The classic spread: each cell the half of its four neighbours' sum less its value of the step before, a
-	// sixteenth lost each step; nothing on the land.
-	int steps = 0;
-	while (now - ripple_time_ >= kRippleStepMs && steps < 4) {
-		ripple_time_ += kRippleStepMs;
-		++steps;
-		for (int y = 1; y < h - 1; ++y) {
-			for (int x = 1; x < w - 1; ++x) {
-				const size_t i = size_t(y) * size_t(w) + size_t(x);
-				if (!ripple_water_.empty() && !ripple_water_[i]) {
-					ripple_last_[i] = 0;
-					continue;
-				}
-				int v = ((int(ripple_now_[i - 1]) + ripple_now_[i + 1] + ripple_now_[i - size_t(w)] +
-							 ripple_now_[i + size_t(w)]) >>
-							1) -
-					ripple_last_[i];
-				v -= v >> 4;
-				ripple_last_[i] = int16_t(std::clamp(v, -12000, 12000));
-			}
-		}
-		ripple_now_.swap(ripple_last_);
-	}
-	if (now - ripple_time_ > 4 * kRippleStepMs) {
-		ripple_time_ = now;  // Far behind (a slow frame): it doesn't catch up.
-	}
-}
-
-void BattleView::ripple_draw(int camera_x, int camera_y, int top) {
-	if (!ripple_texture_ || ripple_w_ < 3 || ripple_h_ < 3) {
-		return;
-	}
-	// The slope towards the light (up and left): light on a crest's near side, shade on its far one.
-	const int w = ripple_w_, h = ripple_h_;
-	bool any = false;
-	for (int y = 0; y < h; ++y) {
-		for (int x = 0; x < w; ++x) {
-			const size_t i = size_t(y) * size_t(w) + size_t(x);
-			uint32_t px = 0;
-			if (x > 0 && y > 0 && x < w - 1 && y < h - 1) {
-				const int d = (int(ripple_now_[i - 1]) - ripple_now_[i + 1]) + (int(ripple_now_[i - size_t(w)]) - ripple_now_[i + size_t(w)]);
-				if (d > 12) {
-					px = uint32_t(std::min(170, d / 3)) << 24 | 0xFFFFFF;  // RGBA32 words: alpha high, white.
-					any = true;
-				} else if (d < -12) {
-					px = uint32_t(std::min(90, -d / 5)) << 24 | 0x302010;
-					any = true;
-				}
-			}
-			ripple_pixels_[i] = px;
-		}
-	}
-	if (!any) {
-		return;
-	}
-	SDL_UpdateTexture(ripple_texture_, nullptr, ripple_pixels_.data(), w * 4);
-	const SDL_Rect dst = {ripple_x_ * kRippleCell - camera_x + kRippleCell / 2, top + ripple_y_ * kRippleCell - camera_y +
-		kRippleCell / 2, w * kRippleCell, h * kRippleCell};
-	SDL_RenderCopy(renderer_, ripple_texture_, nullptr, &dst);
 }
 
 // The clouds (battle_clouds.hpp): made once for the battle (@fn 0x6107B9 fills its empty slots: 56 at a town, 224 at

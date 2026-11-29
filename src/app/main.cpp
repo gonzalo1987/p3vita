@@ -80,6 +80,7 @@
 #include "p3data/wares.hpp"
 #include "audio.hpp"
 #include "battle_view.hpp"
+#include "simple_ripples.hpp"
 #include "music_director.hpp"
 #include "sea_map_life.hpp"
 #include "sea_sounds.hpp"
@@ -991,6 +992,9 @@ public:
 				port_tick_ = save.tick();
 				sync_port_figures(save);
 				ripples_.clear();  // (0x58A39B: a town shown.)
+				if (simple_ripples_) {
+					simple_ripples_->reset();
+				}
 				// Its creatures gone, the fisherman's huts as made (their fisherman made again when they work).
 				for (auto& [tile, a] : anims_) {
 					if (tile->type == 0x57) {
@@ -1078,14 +1082,39 @@ public:
 	// place ([+0x4]'s +0x2C, 0x5586B0) by the distance · 65536 / the steps left (16.16) and, if it moved, a drop of 0xFF
 	// there on the screen (within 0..the view's width and its top..the screen's bottom), with the game faster than 200 ms
 	// a tick one more a pixel to its right.
+	// With the options' «Water ripples: simple» the same drops (900 each) go into the simple ripples instead (stepped at
+	// their own pace, only on the water; simple_ripples.hpp), the game's left alone.
 	void step_ripples(uint32_t now, int camera_x, int camera_y, int width, uint32_t ms_per_tick) {
 		if (!ripples_on()) {
 			ripple_camera_ = {camera_x, camera_y};  // (The view's moves meanwhile lost, as the game's.)
 			return;
 		}
-		ripples_.resize(kScreenWidth, kScreenHeight);  // (0x599F7F: the screen's size as they come on.)
-		ripples_.scroll(camera_x - ripple_camera_.x, camera_y - ripple_camera_.y);
+		const bool simple = p3::data::game_options().simple_ripples;
+		if (simple != ripple_simple_) {
+			ripple_simple_ = simple;
+			ripples_.clear();
+			if (simple_ripples_) {
+				simple_ripples_->reset();
+			}
+		}
+		if (simple) {
+			if (!simple_ripples_) {
+				simple_ripples_ = std::make_unique<p3::app::SimpleRipples>(renderer_);
+			}
+			simple_ripples_->step(camera_x, camera_y, width, kScreenHeight, now,
+				[this](int x, int y) { return water_at(x, y); });
+		} else {
+			ripples_.resize(kScreenWidth, kScreenHeight);  // (0x599F7F: the screen's size as they come on.)
+			ripples_.scroll(camera_x - ripple_camera_.x, camera_y - ripple_camera_.y);
+		}
 		ripple_camera_ = {camera_x, camera_y};
+		auto drop = [&](int x, int y) {
+			if (simple) {
+				simple_ripples_->drop(x + camera_x, y + camera_y, p3::app::SimpleRipples::kBowDrop);
+			} else {
+				ripples_.drop(x, y, 0xFF);
+			}
+		};
 		const uint32_t interval = std::max<uint32_t>(20, ms_per_tick / 6);
 		if (now <= ripple_last_ + interval) {
 			return;
@@ -1114,14 +1143,16 @@ public:
 				}
 				const int x = int(uint16_t(p.ripple_x)) - camera_x;
 				if (x >= 0 && x <= width) {
-					ripples_.drop(x, y, 0xFF);
+					drop(x, y);
 				}
 				const int x1 = int(uint16_t(p.ripple_x + 1)) - camera_x;
 				if (ms_per_tick < 200 && x1 >= 0 && x1 <= width) {
-					ripples_.drop(x1, y, 0xFF);
+					drop(x1, y);
 				}
 			}
-			ripples_.step();
+			if (!simple) {
+				ripples_.step();
+			}
 		}
 	}
 	// 0x56B8C0 for each port figure along the list, before the bend (0x5889CB..0x5889D7, with the ripples on): its
@@ -2656,8 +2687,10 @@ public:
 				draw_item_anims(item, camera_x, camera_y, rival, over);
 			}
 		};
-		// With the ripples on and some of them under way, the water is drawn into a texture to be bent (draw_bent).
-		const bool ripples = ripples_on();
+		// With the game's ripples on and some of them under way, the water is drawn into a texture to be bent
+		// (draw_bent); the simple ones are drawn over it.
+		const bool simple = p3::data::game_options().simple_ripples;
+		const bool ripples = ripples_on() && !simple;
 		SDL_Texture* const screen_target = SDL_GetRenderTarget(renderer_);
 		SDL_Texture* layer = ripples && ripples_.active() ? water_layer() : nullptr;
 		if (layer && SDL_SetRenderTarget(renderer_, layer) != 0) {
@@ -2689,6 +2722,9 @@ public:
 		if (layer) {
 			SDL_SetRenderTarget(renderer_, screen_target);
 			draw_bent(layer);  // (0x5889D9..0x588A31.)
+		}
+		if (simple && ripples_on() && simple_ripples_) {
+			simple_ripples_->draw(camera_x, camera_y, 0);
 		}
 		if (first_object_ < items_.size()) {
 			// Then the water's list (0x588A36: 0x59A320): its fish (the game masks them to the water: here under the
@@ -3690,6 +3726,8 @@ private:
 	// The water's ripples (step_ripples, draw_bent): the maps, their last step's time ([view+0xC170]), the camera at the
 	// last frame (their scroll), the texture the water is drawn into and its average colour, the bend's quads.
 	p3::data::RippleMap ripples_;
+	std::unique_ptr<p3::app::SimpleRipples> simple_ripples_;  // With «Water ripples: simple».
+	bool ripple_simple_ = false;  // Which ones were stepped last.
 	uint32_t ripple_last_ = 0;
 	SDL_Point ripple_camera_{};
 	SDL_Texture* water_layer_ = nullptr;
@@ -23076,7 +23114,9 @@ enum class MenuAsk { None, Overwrite, Delete, Quit };
 // over the first at 488. The Vita's screen is lower: the screen drawn at its size into a texture and fitted to the
 // height, in the middle (as the start screen's book).
 // Adapted: the game's first two rows (its screen's resolution and colours) are the viewer's language and its fixes of
-// the game's bugs; the row the viewer doesn't do yet (autosave) shows its value with its buttons off. «Details»,
+// the game's bugs; a row of the viewer's own after «Weather effects», «Water ripples» (the game's or the simple ones,
+// settings.simple_ripples; the user's choice, 2026-11-29), the rows a little closer for it (from 104, 30 apart, the
+// sliders 28); the row the viewer doesn't do yet (autosave) shows its value with its buttons off. «Details»,
 // «Weather effects» (0..3: 0 «off» 0x69AE24, else 0x69ADF8[v]) and «Convoy ships» (0x6B024C - 4 · v; ← 1, → 0:
 // 0x45F81A, 0x45F85E) are P2.CFG's DETAILS, WEATHER and ORLOGONLY (p3data/game_options). «Event videos» says whether the event videos' window plays them (settings.event_videos). Its buttons and arrows click when pressed
 // (options.ini's PSoundID=1: alleButtons.WAV of the interface's sounds), not the sliders' ends. The values chosen apply with «OK». The music's
@@ -23090,6 +23130,7 @@ enum class OptionRow {
 	Fixes,
 	Details,
 	Weather,
+	Ripples,
 	MusicVolume,
 	SoundVolume,
 	VideoVolume,
@@ -23108,11 +23149,11 @@ struct OptionPlace {
 	OptionKind kind;
 	bool live;  // The viewer does it.
 };
-constexpr OptionPlace kOptionPlaces[kOptionRows] = {{110, OptionKind::Steps, true}, {142, OptionKind::Steps, true},
-	{174, OptionKind::Steps, true}, {206, OptionKind::Steps, true}, {242, OptionKind::Slider, true},
-	{272, OptionKind::Slider, true}, {302, OptionKind::Slider, true}, {329, OptionKind::Switch, true},
-	{365, OptionKind::Steps, true}, {397, OptionKind::Switch, true}, {429, OptionKind::Switch, true},
-	{461, OptionKind::Switch, true}, {493, OptionKind::Steps, false}};
+constexpr OptionPlace kOptionPlaces[kOptionRows] = {{104, OptionKind::Steps, true}, {134, OptionKind::Steps, true},
+	{164, OptionKind::Steps, true}, {194, OptionKind::Steps, true}, {224, OptionKind::Switch, true},
+	{258, OptionKind::Slider, true}, {286, OptionKind::Slider, true}, {314, OptionKind::Slider, true},
+	{340, OptionKind::Switch, true}, {372, OptionKind::Steps, true}, {402, OptionKind::Switch, true},
+	{432, OptionKind::Switch, true}, {462, OptionKind::Switch, true}, {492, OptionKind::Steps, false}};
 constexpr int kOptionLabelX = 494;
 constexpr int kOptionValueX = 628;
 constexpr int kOptionLeftX = 510;
@@ -23132,7 +23173,7 @@ constexpr int kScreenButtonW = 149;
 constexpr int kScreenButtonH = 36;
 // The pad's stops on the screen: the live rows, then «Quit» and the bottom line's buttons.
 constexpr OptionRow kOptionLiveRows[] = {OptionRow::Language, OptionRow::Fixes, OptionRow::Details, OptionRow::Weather,
-	OptionRow::MusicVolume, OptionRow::SoundVolume, OptionRow::VideoVolume, OptionRow::InvertStereo, OptionRow::GameSpeed,
+	OptionRow::Ripples, OptionRow::MusicVolume, OptionRow::SoundVolume, OptionRow::VideoVolume, OptionRow::InvertStereo, OptionRow::GameSpeed,
 	OptionRow::EventVideos, OptionRow::Tooltips, OptionRow::ConvoyShips};
 constexpr int kOptionLiveCount = int(sizeof(kOptionLiveRows) / sizeof(kOptionLiveRows[0]));
 constexpr OptionButton kOptionStopButtons[] = {OptionButton::Quit, OptionButton::Load, OptionButton::Save,
@@ -23174,6 +23215,7 @@ struct MenuUi {
 	int details = 3;  // P2.CFG's DETAILS, WEATHER and ORLOGONLY (p3data/game_options).
 	int weather = 3;
 	int orlogonly = 1;
+	bool simple_ripples = false;  // «Water ripples» (settings.simple_ripples).
 
 	bool open() const { return screen != MenuScreen::Closed; }
 	bool slot_screen() const { return screen == MenuScreen::Save || screen == MenuScreen::Load; }
@@ -23210,6 +23252,8 @@ std::string option_label(OptionRow row) {
 		return exe_text(0x6B2CDC, "Detalles", "Details");
 	case OptionRow::Weather:
 		return exe_text(0x6B0250, "Efectos del clima", "Weather effects");
+	case OptionRow::Ripples:
+		return tr("Ondas del agua", "Water ripples");
 	case OptionRow::MusicVolume:
 		return volume + exe_text(0x69AE0C, "Música", "Music");
 	case OptionRow::SoundVolume:
@@ -23254,6 +23298,8 @@ std::string option_value(const MenuUi& menu, OptionRow row) {
 		return level(menu.details);
 	case OptionRow::Weather:
 		return level(menu.weather);
+	case OptionRow::Ripples:
+		return menu.simple_ripples ? tr("Sencillas", "simple") : tr("Como el juego", "the game's");
 	case OptionRow::InvertStereo:
 		return menu.swap_stereo ? on : off;
 	case OptionRow::GameSpeed:
@@ -24458,7 +24504,7 @@ int main(int argc, char** argv) {
 		settings.fix_game_bugs = std::string(options.fix_game_bugs) == "on";
 	}
 	p3::data::set_fix_game_bugs(settings.fix_game_bugs);
-	p3::data::set_game_options({settings.details, settings.weather, settings.orlogonly});
+	p3::data::set_game_options({settings.details, settings.weather, settings.orlogonly, settings.simple_ripples});
 	g_tooltips = settings.tooltips;
 	g_spanish = settings.spanish;
 
@@ -25795,6 +25841,7 @@ int main(int argc, char** argv) {
 		menu.details = settings.details;
 		menu.weather = settings.weather;
 		menu.orlogonly = settings.orlogonly;
+		menu.simple_ripples = settings.simple_ripples;
 	};
 	const auto menu_game = [&]() { return has_save && save.player >= 0; };
 	// «OK»: the values chosen applied (the fixes, the tooltips, the speed and the volumes at once, the language at the
@@ -25815,7 +25862,8 @@ int main(int argc, char** argv) {
 			menu.music != settings.music_volume || menu.sound != settings.sound_volume ||
 			menu.video != settings.video_volume || menu.swap_stereo != settings.swap_stereo ||
 			menu.event_videos != settings.event_videos || menu.details != settings.details ||
-			menu.weather != settings.weather || menu.orlogonly != settings.orlogonly) {
+			menu.weather != settings.weather || menu.orlogonly != settings.orlogonly ||
+			menu.simple_ripples != settings.simple_ripples) {
 			settings.fix_game_bugs = menu.fixes;
 			settings.tooltips = menu.tooltips;
 			settings.music_volume = menu.music;
@@ -25826,8 +25874,9 @@ int main(int argc, char** argv) {
 			settings.details = menu.details;
 			settings.weather = menu.weather;
 			settings.orlogonly = menu.orlogonly;
+			settings.simple_ripples = menu.simple_ripples;
 			// The game's display options, then the view's set again with them (0x425EFA: 0x599E10 by DETAILS).
-			p3::data::set_game_options({settings.details, settings.weather, settings.orlogonly});
+			p3::data::set_game_options({settings.details, settings.weather, settings.orlogonly, settings.simple_ripples});
 			if (view) {
 				view->options_set();
 			}
@@ -25880,6 +25929,9 @@ int main(int argc, char** argv) {
 			break;
 		case OptionRow::ConvoyShips:
 			menu.orlogonly = step < 0 ? 1 : 0;  // (← 1, 0x45F82A; → 0, 0x45F86E.)
+			break;
+		case OptionRow::Ripples:
+			menu.simple_ripples = step > 0;  // (← the game's, → the simple ones.)
 			break;
 		case OptionRow::GameSpeed:
 			// The game's six speeds (slowed down .. very fast); the viewer's fast forward, which has no name, goes down to

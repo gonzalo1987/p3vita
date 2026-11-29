@@ -12,6 +12,9 @@ struct GameOptions {
 	int details = 3;
 	int weather = 3;
 	int orlogonly = 1;
+	// The viewer's own (not P2.CFG's; its options screen's «Water ripples»): the water's ripples the simple way, by
+	// eye (app/simple_ripples.hpp), instead of the game's (p3data/ripples.hpp).
+	bool simple_ripples = false;
 };
 
 const GameOptions& game_options();
