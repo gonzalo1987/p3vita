@@ -1760,7 +1760,8 @@ Creature TownLife::make_walker(int group, int32_t x, int32_t y, uint8_t dir, uin
 		c.look = nullptr;
 		return c;
 	}
-	c.look = looks[size_t(rand()) % looks.size()];
+	// (0x567C89..: without the view's animations its class's first look.)
+	c.look = animations() ? looks[size_t(rand()) % looks.size()] : looks[0];
 	c.id = next_id_++;
 	if (next_id_ == 0) {
 		next_id_ = 1;
@@ -1815,23 +1816,10 @@ void TownLife::start(const LifeMap& map, const LifeTown& town, uint32_t now) {
 	update_weather(true);
 	// 0x58EF26: every path of the tag 4 free for a fisherman.
 	fisher_free_.assign(town.nodes.size() > 4 ? town.nodes[4].size() : 0, 1);
-	// 0x58A8A0 (the view's animations on): 0x58A920, 20 birds anywhere over the map, facing one of the eight
-	// directions (kept by their height: drawn so); 0x58B1B0, the town's dogs and cats, then the wild animals.
-	for (int i = 0; i < 20; ++i) {
-		const uint8_t dir = uint8_t((rand() % 8) * 32);
-		const uint32_t h = map_pixels_y(map_);
-		const uint32_t w = map_pixels_x(map_);
-		const int32_t y = int32_t(h ? uint32_t(rand()) % h : 0);
-		const int32_t x = int32_t(w ? uint32_t(rand()) % w : 0);
-		spawn_bird(x << 16, y << 16, dir, nullptr, 0, 0);
-	}
-	if (town.spawn.size() >= 3 && !town.spawn[0].empty() && !town.spawn[1].empty() && !town.spawn[2].empty()) {
-		for (int i = 0; i < 10; ++i) {
-			spawn_animal(0x11, false, nullptr, 0);
-		}
-		for (int i = 0; i < 20; ++i) {
-			spawn_animal(0x10, false, nullptr, 0);
-		}
+	// 0x58A88E (the view's animations on): its birds and animals.
+	animations_on_ = animations();
+	if (animations_on_) {
+		make_view_creatures();
 	}
 	place_performers();
 	// 0x595CA0: for each group one walker for every 50 of its residents, each on a town's point, facing a
@@ -2326,7 +2314,7 @@ bool TownLife::warning_sign_step(Creature& c) {
 // from now when more than 100 ms behind, 50 ms from now without wind; more in this frame while still behind, never
 // more than 50 ms ahead. (In a sea battle's view, [view+0xC324] 0xFF, two by two in its quarters: not here.)
 void TownLife::spawn_waves() {
-	if (wave_due_ >= now_) {
+	if (wave_due_ >= now_ || !animations()) {  // (0x58C358: with the view's animations.)
 		return;
 	}
 	for (;;) {
@@ -2420,7 +2408,7 @@ void TownLife::spawn_floes() {
 			qy >>= 8;
 			qy += int32_t(uint32_t(qy) >> 31);
 			const uint16_t y = uint16_t(qy + 6);
-			const int size = rand() % 3 + 1;  // (The animations on: always in the viewer.)
+			const int size = animations() ? rand() % 3 + 1 : 1;  // (0x58C93B: 1 without the view's animations.)
 			bool clear = true;
 			for (int dx = -size; dx <= size && clear; ++dx) {
 				for (int dy = -2 * size; dy <= 2 * size; ++dy) {
@@ -2506,6 +2494,9 @@ bool TownLife::water_effect_step(Creature& c) {
 // a second at 18 a second (0x57AF40(1000, −18)). With its flag (a soldier on the town's walls, `on_walls`) the
 // effect + 0x460000, 13 pixels lower and drawn 70 up (the walls' 0xA0, 0xA1 among the strips), on any ground.
 void TownLife::footprint(uint8_t effect, int x, int y, uint8_t dir, bool on_walls) {
+	if (!animations()) {
+		return;  // (0x55B053: only with the view's animations.)
+	}
 	if (on_walls) {
 		// (0x55B069: on the town's walls, the effect + 0x460000 13 pixels lower: drawn 70 up, no ground's test.)
 		if (snow_mode_ <= 1 || snow_mode_ >= 6) {
@@ -2594,7 +2585,8 @@ bool TownLife::near_view(const Creature& c) const {
 // a child (class 3); at its place moved by (ox, oy) (a soldier's [+0x82], [+0x84]); a soldier on the town's walls
 // ([+0x59]) the walls' (0xA0, 0xA1) at its very place.
 void TownLife::walker_footprints(const Creature& c, bool on_walls, int ox, int oy) {
-	if (snow_mode_ <= 1 || snow_mode_ >= 6 || !c.look || !near_view(c)) {
+	// (0x55D0D5: only with the view's animations.)
+	if (snow_mode_ <= 1 || snow_mode_ >= 6 || !c.look || !near_view(c) || !animations()) {
 		return;
 	}
 	if (c.look->kind == 0x23) {
@@ -2980,6 +2972,71 @@ void TownLife::update_weather(bool at_once) {
 	t.colour = tint_move(t.colour, t.target, t.step);
 	t.rect = {0, 0, view_[2], view_[3]};
 	t.due = now_ + 200;
+}
+
+bool TownLife::animations() {
+	return game_options().details >= 1;
+}
+
+void TownLife::options_set() {
+	const bool on = animations();
+	if (on != animations_on_) {
+		animations_on_ = on;
+		if (on) {
+			make_view_creatures();
+		} else {
+			drop_view_creatures();
+		}
+	}
+	update_weather(true);
+}
+
+// @fn 0x58A920 and @fn 0x58B1B0 (the town shown or the view's animations turned on): 20 birds anywhere over the map,
+// facing one of the eight directions (kept by their height: drawn so); the town's dogs and cats, then the wild
+// animals.
+void TownLife::make_view_creatures() {
+	for (int i = 0; i < 20; ++i) {
+		const uint8_t dir = uint8_t((rand() % 8) * 32);
+		const uint32_t h = map_pixels_y(map_);
+		const uint32_t w = map_pixels_x(map_);
+		const int32_t y = int32_t(h ? uint32_t(rand()) % h : 0);
+		const int32_t x = int32_t(w ? uint32_t(rand()) % w : 0);
+		spawn_bird(x << 16, y << 16, dir, nullptr, 0, 0);
+	}
+	if (town_.spawn.size() >= 3 && !town_.spawn[0].empty() && !town_.spawn[1].empty() && !town_.spawn[2].empty()) {
+		for (int i = 0; i < 10; ++i) {
+			spawn_animal(0x11, false, nullptr, 0);
+		}
+		for (int i = 0; i < 20; ++i) {
+			spawn_animal(0x10, false, nullptr, 0);
+		}
+	}
+}
+
+// @fn 0x58B5F0 (the view's animations turned off): its 20 birds ([view+0xC4C4]) taken away, then the 20 of its
+// animals' list from [view+0xC514] (the 10 dogs and cats and the first 10 wild animals), then the first 10 of that list
+// again (a game slip: the last 10 wild animals, from [view+0xC564], stay, standing; fixed with the fixes: all taken).
+// The list's order is the game's slots; here the creatures' order, the last 10 wild ones kept.
+void TownLife::drop_view_creatures() {
+	size_t wild = 0;
+	for (const Creature& c : creatures_) {
+		wild += c.cls == 0x10;
+	}
+	size_t wild_left = fix_game_bugs() ? 0 : std::min<size_t>(wild, 10);
+	size_t wild_to_go = wild - wild_left;
+	for (size_t i = 0; i < creatures_.size();) {
+		const Creature& c = creatures_[i];
+		bool go = c.cls == 0x0F || c.cls == 0x11;
+		if (c.cls == 0x10 && wild_to_go > 0) {
+			go = true;
+			--wild_to_go;
+		}
+		if (go) {
+			erase_at(i);
+		} else {
+			++i;
+		}
+	}
 }
 
 // @fn 0x58B090: the rain's or snow's most ([+0xC7CC], at most 50) and the time between new ones ([+0xC7C4]: snow
@@ -3467,6 +3524,9 @@ bool TownLife::animal_has(const Creature& c, uint8_t id) const {
 // done at its sequence's end: sequence_end): walking, a turn, resting (3) or running, by what its look has. It goes
 // off the map or stuck. (As its frame changes, its feet leave footprints in the snow: animal_footprints.)
 bool TownLife::animal_walk(Creature& c) {
+	if (!animations()) {
+		return true;  // (0x57C24F, 0x57E84F: without the view's animations it stands, nothing moved.)
+	}
 	const bool wild = c.cls == 0x10;
 	int32_t nx = c.x;
 	int32_t ny = c.y;
@@ -3695,6 +3755,9 @@ TownCell2 TownLife::out_of_sight_point(int margin_x, int margin_y) {
 // of its class at random, 3 to 5 choices to make ([+0x3A]); where it may swim 0x55A290 (20, 0, 0, 0): the radius 10;
 // coming up from unseen ([+0x3B] 0, [+0x3C] 1), its swimming (2) from its first frame at once.
 void TownLife::spawn_fish() {
+	if (!animations()) {
+		return;  // (0x58C6CB: with the view's animations.)
+	}
 	const std::vector<const LcrAnim*>& looks = people[0x1B];
 	const uint32_t most = town_.index < 0 ? 40 : town_.fishing > 1000 ? 15 : town_.fishing > 500 ? 10 : 5;
 	uint32_t fish = 0;

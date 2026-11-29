@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "p3data/game_options.hpp"
 #include "p3data/aim.hpp"
 #include "p3data/battle/battles.hpp"
 #include "p3data/image.hpp"
@@ -78,9 +79,12 @@ void for_each_ship(const BattleGraph& g, size_t b, F f) {
 	}
 }
 
-// 0x56E000: the hull state shown (with the town view's damage looks, [0x6C4010] 1): the hull in percent,
-// one less unless 0, at most 99; 3 − that / 25.
+// 0x56E000: the hull state shown: with the damage looks (*0x6C4010: P2.cfg's DETAILS from 2, 0x59A075), the hull in
+// percent, one less unless 0, at most 99, 3 − that / 25; without them 0.
 int hull_state(const p3::data::SavedShip& ship) {
+	if (p3::data::game_options().details < 2) {
+		return 0;
+	}
 	const int32_t max = ship.max_health();
 	int p = max > 0 ? int(int64_t(ship.health()) * 100 / max) : 0;
 	if (p != 0) {
@@ -1486,7 +1490,7 @@ void BattleView::draw_clouds(const SaveGame& save, size_t battle, int camera_x, 
 	if (cloud_looks_.empty()) {
 		return;
 	}
-	constexpr int kDetails = 3;  // P2.cfg's DETAILS (the game's files').
+	const int kDetails = p3::data::game_options().details;  // P2.cfg's DETAILS (0x5802F8, 0x5803D0).
 	const p3::data::CloudRand rand = [this] { return int(next_random()); };
 	if (clouds_.empty()) {
 		std::vector<uint32_t> variants;

@@ -814,6 +814,9 @@ uint16_t TownLife::siege_effect(uint32_t number, int32_t x16, int32_t y16, uint8
 		++found;
 		if (found == 1 || uint32_t(rand()) % found == 0) {
 			look = l;
+			if (!animations()) {
+				break;  // (0x57A211: without the view's animations the first that fits.)
+			}
 		}
 	}
 	if (!look || look->directions.empty()) {
@@ -6419,7 +6422,7 @@ void TownLife::splinter_make(int32_t x16, int32_t y16, uint8_t dir) {
 	c.cls = 0x13;
 	c.mode = 22;
 	c.id = new_id();
-	c.look = looks[size_t(uint32_t(rand()) % looks.size())];
+	c.look = animations() ? looks[size_t(uint32_t(rand()) % looks.size())] : looks[0];  // (0x57B666: else the first.)
 	const auto& p = c.look->params;
 	const uint32_t r1 = uint32_t(rand());
 	c.arc = p.size() >= 2 && p[1] ? uint8_t(r1 % p[1] + p[0]) : 0;

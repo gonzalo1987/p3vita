@@ -413,8 +413,12 @@ public:
 		bool ammo_zeroed = false;
 		bool ransom_zeroed = false;
 	};
-	// The view's options set again (0x599E40, after the options screen: game_options): the weather at once (0x59A059).
-	void options_set() { update_weather(true); }
+	// The view's options set again (0x599E40, after the options screen: game_options): the animations switched
+	// ([view+0xC594], P2.cfg's DETAILS from 1: off 0x58B5F0, on 0x58A920 and 0x58B1B0), then the weather at once
+	// (0x59A059).
+	void options_set();
+	// [view+0xC594]: the view's animations (0x599E40's sixth switch: P2.cfg's DETAILS from 1).
+	static bool animations();
 	SiegeWrites take_siege_writes() {
 		const SiegeWrites w = siege_writes_;
 		siege_writes_ = SiegeWrites();
@@ -637,6 +641,9 @@ private:
 	// false); 0x59B410 (a town shown or left: the tint back to none, the fog banks gone); the fog banks (class 0x1C).
 	void update_weather(bool at_once);
 	void set_precip(int count, bool at_once);  // 0x58B090
+	void make_view_creatures();  // 0x58A920, 0x58B1B0
+	void drop_view_creatures();  // 0x58B5F0
+	bool animations_on_ = true;  // [view+0xC594] as the view last set it.
 	void reset_weather();
 	void make_fog_banks();
 	void remove_fog_banks();

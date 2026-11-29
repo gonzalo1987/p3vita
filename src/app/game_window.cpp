@@ -11,6 +11,7 @@
 
 #include "p3data/font.hpp"
 #include "p3data/game_fixes.hpp"
+#include "p3data/game_options.hpp"
 #include "p3data/image.hpp"
 #include "text_renderer.hpp"
 #include "ui_images.hpp"
@@ -498,7 +499,9 @@ void GameWindowArt::draw_portrait(Portrait p, uint32_t now) {
 	const int top = kFrameTop + kPortraitTop;
 	SDL_Rect dst = {left, top, portrait_frame_.w, portrait_frame_.h};
 	SDL_RenderCopy(renderer_, portrait_picture_, &portrait_frame_, &dst);
-	if (face_.animation >= 0 && kFaces[face_.animation].below_ten[0] != '\0') {
+	// (The talking face only with the session's DETAILS ([*0x6CC3E8 + 0x24]) above 0: 0x5CDD29, 0x5C993A, 0x46B6AB;
+	// the tavern window's update, 0x5CD56F.., sets none either: no face, so no sailor's spit.)
+	if (face_.animation >= 0 && kFaces[face_.animation].below_ten[0] != '\0' && p3::data::game_options().details > 0) {
 		const FaceFiles& files = kFaces[face_.animation];
 		// The next frames read (two a frame at most).
 		for (int k = 0; k < 2 && int(face_.frames.size()) < face_.count; ++k) {
@@ -883,6 +886,9 @@ void GameWindowArt::market_hall_tick(uint32_t now) {
 // statues with their candles, Status01..04, and the altar) on while the town's poor are fed over k (0x4FE360),
 // stopped otherwise; nothing at random.
 void GameWindowArt::church_tick(uint32_t now) {
+	if (p3::data::game_options().details == 0) {
+		return;  // (0x5C9576: the session's DETAILS 0, none of the window's update.)
+	}
 	for (int k = 0; k < 5; ++k) {
 		if (state_.church_level > k) {
 			start_animation(k, false, now);
@@ -905,6 +911,9 @@ void GameWindowArt::bath_tick(uint32_t /*now*/) {
 // The barn's window's update (0x5E9E77..0x5E9ED2; the land trade's, *0x6E55A0): the horse (0) once every 8 to 13 s
 // (rand() % 5000 more).
 void GameWindowArt::barn_tick(uint32_t now) {
+	if (p3::data::game_options().details == 0) {
+		return;  // (0x5E9E7D: the session's DETAILS 0.)
+	}
 	if (int32_t(now - timer_) >= 0) {
 		start_animation(0, false, now);
 		stop_at_loop_end(0);
@@ -916,6 +925,9 @@ void GameWindowArt::barn_tick(uint32_t now) {
 // armoured captain (3) alone, 0, 1 and 2 stopped; else the guard at the open gate (0) and, every 8 to 10 s
 // (rand() % 2000 more), one of his two gestures (1 with an odd rand(), else 2) once, and 3 stopped.
 void GameWindowArt::gate_tick(uint32_t now) {
+	if (p3::data::game_options().details == 0) {
+		return;  // (0x5EF82D: the session's DETAILS 0.)
+	}
 	if (state_.gate_closed) {
 		stop_animation(0);
 		stop_animation(1);
@@ -1011,7 +1023,12 @@ void GameWindowArt::tavern_tick(uint32_t now) {
 
 void GameWindowArt::begin(const SDL_Rect& on_screen, int parchment_top, uint32_t now, bool framed) {
 	tick(now);
-	update_animations(now);
+	// 0x466800: the interior's animations moved on with the session's DETAILS above 2, or 2 with the interior alone (no
+	// parchment: [+0xEC] 0 and [+0xFC] set); not below.
+	const int details = p3::data::game_options().details;
+	if (details > 2 || (details == 2 && parchment_top < 0)) {
+		update_animations(now);
+	}
 	on_screen_ = on_screen;
 	if (!target_ && !target_failed_) {
 		target_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, kWindowWidth, kWindowHeight);
@@ -1041,9 +1058,9 @@ void GameWindowArt::begin(const SDL_Rect& on_screen, int parchment_top, uint32_t
 		const SDL_Rect dst = {x, y, picture_frame_.w, picture_frame_.h};
 		SDL_RenderCopy(renderer_, picture_, &picture_frame_, &dst);
 	}
-	// The animations on it (0x465CC9: their frame at their place).
+	// The animations on it (0x465CC9: their frame at their place; 0x465CBF: only with the session's DETAILS above 1).
 	for (const Animation& a : animations_) {
-		if (a.on) {
+		if (a.on && details > 1) {
 			draw_strip(a.strip, a.frame, x + a.x, y + a.y);
 		}
 	}

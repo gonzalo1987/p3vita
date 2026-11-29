@@ -441,6 +441,9 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
       que ahora revisa los barcos elegidos como el juego antes de encender la ruta.) Del rincón de la expedición sale
       una pieza nueva, abajo: la ventana de la expedición.
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
+  - [ ] **El minimapa de la ciudad con el dibujo del juego** (encontrado el 29-11-2026 con las opciones de detalle):
+    el juego pinta el minimapa con `iso/towns/N.aim` (272 × 155) y sus versiones de invierno `N_winter_K.aim` (0x58F1B0,
+    con P2.cfg's DETAILS desde 1); el visor lo hace con las casillas. Sin leer aún entero.
   - [ ] **Las ondas del agua de la ciudad** (encontradas el 29-11-2026 con las opciones de detalle): con P2.cfg's
     DETAILS desde 2 el juego deforma el agua de la vista con un mapa de ondas del tamaño de la pantalla ([view+0x5A0],
     0x59DA40, 0x59EDF0, 0x59E8E0), que levantan las proas de los barcos del puerto; el visor no las tiene en la ciudad
@@ -459,9 +462,14 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   el guardado automático. (Hechas el 29-11-2026, con los flecos de la ciudad viva: «Detalles», «Efectos del clima» y
   «Barcos en convoy», los DETAILS, WEATHER y ORLOGONLY de P2.cfg, en `p3data/game_options` y el fichero de ajustes; el
   tiempo como el juego, apagado por debajo de 2, al momento por debajo de 3, los bancos de niebla con 3 y la nieve desde
-  1; los barcos de un convoy en el puerto, solo el guía con 1. Del detalle hechos el oleaje (con 3) y el vaivén de los
-  árboles (desde 2); quedan los interruptores del detalle 0 (edificios activos, sombras, animaciones...) y sus otras
-  lecturas, en la tanda siguiente de los flecos. El volumen de los vídeos y los vídeos de sucesos ya iban.)
+  1; los barcos de un convoy en el puerto, solo el guía con 1. Del detalle hecho todo lo que el visor tiene: el oleaje
+  (con 3); el vaivén de los árboles, el humo de los fuegos, el aspecto de los daños de los barcos (también en el puerto
+  de la ciudad, que antes los pintaba siempre enteros) y las sombras y el aspecto de las nubes de las batallas (desde 2);
+  con 0 los edificios quietos y callados, sin sombras, sin pájaros ni animales (un despiste del juego deja diez animales
+  salvajes al apagarlo: corregido con el ajuste), sin huellas, olas ni peces, los paseantes y efectos con su primer
+  aspecto; los interiores por niveles (sus animaciones desde 2, las caras y los gestos al azar desde 1). Quedan, apuntados
+  en el README de la sesión 50: el +0x50 de los paseantes, los cascos que se hunden en una batalla sin animaciones, y lo
+  que el visor no tiene: las ondas del agua y el dibujo del minimapa.) El volumen de los vídeos y los vídeos de sucesos ya iban.)
 - [ ] **Los gráficos**: decidir la transparencia del motor (magenta, alfa 0 de los `_TP`, sombras con alfa 100); subir
   los DXT3 a la Vita como texturas BC2 sin descomprimir.
 - [ ] **Detalles del mapa del mar**: una franja en los bordes de arriba y abajo de `Vollansichtskarte.bmp`, que el

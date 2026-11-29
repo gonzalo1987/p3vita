@@ -1088,9 +1088,13 @@ public:
 				return;
 			}
 			p3::data::TileAnimTown town;
+			// [view+0x4F0] (0x599E40's first switch: P2.cfg's DETAILS from 1): off, no class is active (0x54EA20 and
+			// each class's +0x80), so no building moves nor offers its sound.
+			town.shown = p3::data::game_options().details >= 1;
+			town.active = town.shown;
 			if (facility >= 0 && !all_active) {
 				const size_t cell = size_t(item.col) * size_t(map_rows_) + size_t(item.row);
-				town.active = item.owner < producing_.size() &&
+				town.active = town.shown && item.owner < producing_.size() &&
 					p3::data::workshop_active(producing_[item.owner], facility, siege_, cell < grid.size() ? grid[cell] : 0);
 			}
 			if (offers && town.active) {
@@ -1194,8 +1198,9 @@ public:
 		}
 	}
 	// The port's scene's ships as figures of the living town (class 0x0D: 0x620BD0 makes one, 0x56B140 moves it): the
-	// look of their type with their sails (the damage 0 of the class's 80, as the port shows them), at x and y · 22 / 34
-	// in the town's pixels, the heading kept while within 2 of their place's.
+	// look of their type with their sails and their hull's state (0x56E000 from 0x56CA19 and 0x56D170: with P2.cfg's
+	// DETAILS from 2, 3 − (the hull in percent, one less unless 0, at most 99) / 25; else 0), at x and y · 22 / 34 in
+	// the town's pixels, the heading kept while within 2 of their place's.
 	void sync_port_figures(const SaveGame& save) {
 		for (uint16_t id : port_.gone) {
 			life_.remove_creature(id);  // Its pennant with it (0x56CD50).
@@ -1207,8 +1212,18 @@ public:
 			if (p.ship >= save.ships.size()) {
 				continue;
 			}
-			const int type = save.ships[p.ship].memory.u8(0xE) & 3;
-			const p3::data::LcrAnim* look = ship_look(type, std::min<int>(p.place.sails, 4));
+			const SavedShip& ship = save.ships[p.ship];
+			const int type = ship.memory.u8(0xE) & 3;
+			int hull = 0;
+			if (p3::data::game_options().details >= 2) {
+				const int32_t max = ship.max_health();
+				int pct = max > 0 ? int(int64_t(ship.health()) * 100 / max) : 0;
+				if (pct != 0) {
+					--pct;
+				}
+				hull = 3 - std::clamp(pct, 0, 99) / 25;
+			}
+			const p3::data::LcrAnim* look = ship_look(type, std::min<int>(p.place.sails, 4), hull);
 			if (!look) {
 				continue;
 			}
@@ -1996,7 +2011,7 @@ public:
 			pennant_look_ = std::move(look);
 		}
 		for (int type = 0; type < 4; ++type) {
-			const p3::data::LcrAnim* hull = ship_look(type, 0);
+			const p3::data::LcrAnim* hull = ship_look(type, 0, 0);
 			pennant_offsets_[size_t(type)].clear();
 			if (!hull) {
 				continue;
@@ -2285,13 +2300,13 @@ public:
 		out.swap(port_.sounds);
 		return out;
 	}
-	// A ship's look in the port (its type's, damage 0, its sails: lcr_ship_path), read once.
-	const p3::data::LcrAnim* ship_look(int type, int sails) {
-		std::unique_ptr<p3::data::LcrAnim>& look = ship_looks_[size_t(type & 3)][size_t(sails % 5)];
+	// A ship's look in the port (its type's, its hull's state 0..3, its sails: lcr_ship_path), read once.
+	const p3::data::LcrAnim* ship_look(int type, int sails, int hull) {
+		std::unique_ptr<p3::data::LcrAnim>& look = ship_looks_[size_t(type & 3)][size_t(hull & 3)][size_t(sails % 5)];
 		if (!look) {
 			look = std::make_unique<p3::data::LcrAnim>();
 			std::vector<uint8_t> data;
-			const CprEntry* entry = archive_.find(p3::data::lcr_ship_path(type, 0, sails));
+			const CprEntry* entry = archive_.find(p3::data::lcr_ship_path(type, hull & 3, sails));
 			if (!entry || !archive_.read(*entry, data) || !p3::data::parse_lcr(data.data(), data.size(), *look) ||
 				look->directions.empty()) {
 				look->directions.clear();
@@ -2434,8 +2449,12 @@ public:
 			draw_fish(screen);  // In the water (0x59A320; the game masks them to it: here under the objects).
 			draw_waves(screen);  // The water list's waves after its fish (0x59A371..).
 			draw_floes(screen);  // Then its other effects: the ice floes (0x59A3C3..).
-			draw_shadows(screen);  // After the ground, before the objects (0x588900: 0x590F30, 0x591C50).
-			draw_people_shadows(screen);
+			// After the ground, before the objects (0x588900: 0x590F30, then 0x591C50 with [view+0x4EC], 0x58899E:
+			// 0x599E40's second switch, P2.cfg's DETAILS from 1).
+			if (p3::data::game_options().details >= 1) {
+				draw_shadows(screen);
+				draw_people_shadows(screen);
+			}
 		}
 		for_cells(true, r0, r1, c0, c1, [&](size_t i) {
 			// The walkers' strips of the rows above this object's, after those rows' objects.
@@ -2806,7 +2825,9 @@ private:
 			const int px = item.dst.x - s.x + picture->x + int(point >> 16) + (quarter ? puff.r % quarter : 0) -
 				(f.width >> 3);
 			const int py = item.dst.y - s.y + picture->y + int(point & 0xFFFF) - (tenth ? puff.r % tenth : 0);
-			life_.smoke(px << 16, py << 16, uint16_t((f.height & 0xFC) >> 2), 0x20);
+			if (p3::data::game_options().details >= 2) {
+				life_.smoke(px << 16, py << 16, uint16_t((f.height & 0xFC) >> 2), 0x20);  // (0x550C2F: DETAILS from 2.)
+			}
 		}
 		sound_offers_.push_back({x, y, 0});
 	}
@@ -3425,7 +3446,7 @@ private:
 	// The port's scene (port_scene.hpp), the tick it was last told, the ships' looks by type and sails.
 	p3::data::PortScene port_;
 	uint32_t port_tick_ = 0xFFFFFFFF;
-	std::unique_ptr<p3::data::LcrAnim> ship_looks_[4][5];
+	std::unique_ptr<p3::data::LcrAnim> ship_looks_[4][4][5];
 	// The pennants' look (class 0x1E, `faehnchen.lcr`), where each ship type's pennant stands in each direction of its
 	// looks (*0x6E1860 + 24 · type + 4, 0x56B052: from its look of damage 0 and sails 0).
 	std::unique_ptr<p3::data::LcrAnim> pennant_look_;
@@ -25118,6 +25139,13 @@ int main(int argc, char** argv) {
 		forget_game();
 	};
 	// Replaces the game in play with the slot's (use_loaded_game). On a failure the game in play stays.
+	// The display bytes a game's load writes into its settings (0x433752..0x43378B): the options' resolution and colours
+	// (P2.CFG's 1 and 1) and DETAILS ([+0x24], game_options).
+	auto load_options = [&]() {
+		p3::data::LoadOptions o;
+		o.details = uint8_t(p3::data::game_options().details);
+		return o;
+	};
 	auto load_game = [&](const std::string& path) {
 		show_loading_text(renderer, text.get(), game_text(GameText::LoadingGame, tr("Iniciando partida...", "Loading game...")));
 		SaveGame loaded;
@@ -25132,12 +25160,12 @@ int main(int argc, char** argv) {
 		}
 		// The saved games' screen's load (0x4335B0 from 0x432B35: a single player game's, the mode 3, Save\Ein; the
 		// game saves a campaign's game there too, its mode 5 becoming 3 here as in the game).
-		p3::data::after_game_load(loaded, 3, true, p3::data::LoadOptions{});
+		p3::data::after_game_load(loaded, 3, true, load_options());
 		use_loaded_game(std::move(loaded));
 		return true;
 	};
 	// A campaign's start (the campaign screen's «Start», p3data/campaigns.hpp): its save missav/<n>.pat loaded in the
-	// mode 4 (after_game_load with the options' display bytes: P2.CFG's 1, 1 and 3), then start_campaign with the
+	// mode 4 (after_game_load with the options' display bytes: P2.CFG's 1 and 1, and DETAILS), then start_campaign with the
 	// speed of the settings before (0x430947: the game in play's, or the start's). On a failure the game in play
 	// stays.
 	auto start_campaign_game = [&](int n) {
@@ -25152,7 +25180,7 @@ int main(int argc, char** argv) {
 			return false;
 		}
 		const uint32_t speed = has_save ? save.settings.u32(0x4) : p3::data::initial_game_settings().u32(0x4);
-		p3::data::after_game_load(loaded, 4, true, p3::data::LoadOptions{});
+		p3::data::after_game_load(loaded, 4, true, load_options());
 		p3::data::start_campaign(loaded, uint8_t(n), speed);
 		use_loaded_game(std::move(loaded));
 		return true;
@@ -25198,7 +25226,7 @@ int main(int argc, char** argv) {
 			notify(tr("No se puede empezar la partida.", "The game can't be started."));
 			return;
 		}
-		p3::data::after_game_load(loaded, 4, true, p3::data::LoadOptions{});
+		p3::data::after_game_load(loaded, 4, true, load_options());
 		std::vector<p3::data::TutorialChapter> chapters = std::move(tutorial.chapters);
 		use_loaded_game(std::move(loaded));
 		sound.set_tutorial(true);  // (The same tutorial object: its [+0x1DE] on.)
@@ -25235,7 +25263,7 @@ int main(int argc, char** argv) {
 			notify(tr("No se puede empezar la partida.", "The game can't be started."));
 			return false;
 		}
-		p3::data::after_game_load(loaded, 4, true, p3::data::LoadOptions{});
+		p3::data::after_game_load(loaded, 4, true, load_options());
 		p3::data::start_tutorial(loaded);
 		use_loaded_game(std::move(loaded));
 		// The tutorial object made (0x4ABE7D → 0x6369B0: the sound object's [+0x1DE] on, SpeechDelayMS read), its
@@ -25560,6 +25588,7 @@ int main(int argc, char** argv) {
 		// engine (open_event_window) read.
 		if (has_save) {
 			save.settings.u8(0x26) = settings.event_videos ? 1 : 0;
+			save.settings.u8(0x24) = uint8_t(settings.details);  // (0x4604A4: DETAILS into the session's settings.)
 		}
 		if (menu.spanish != settings.spanish) {
 			language_change = menu.spanish ? 1 : 0;
