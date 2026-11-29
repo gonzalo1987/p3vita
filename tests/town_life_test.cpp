@@ -1094,8 +1094,8 @@ void test_port_scene() {
 }
 
 // The siege view's writes into the besieging army given back to the engine (apply_siege_writes): each kind's troops
-// one less as many times while any (never below 0), the ammunition and the ransom's countdown zeroed; nothing without
-// an army or out of the towns.
+// one less as many times while any (never below 0), the trebuchets the same, the ammunition and the ransom's countdown
+// zeroed; nothing without an army or out of the towns.
 void test_siege_writes() {
 	SaveGame save;
 	save.siege_extras.resize(3);
@@ -1104,20 +1104,25 @@ void test_siege_writes() {
 	army.u16(0x222) = 5;
 	army.u32(0x4) = 9;
 	army.u16(0x3C) = 7;
+	army.u16(0x22E) = 2;
 	save.siege_extras[1].army = army;
 	TownLife::SiegeWrites w;
 	w.troops_off = {3, 1, 0, 0};
 	w.ammo_zeroed = true;
+	w.trebuchets_off = 1;
 	apply_siege_writes(save, 1, w);
 	const SiegeArmyMemory& a = *save.siege_extras[1].army;
 	check(a.u16(0x21E) == 0, "siege writes: troops of kind 0 down to 0, not below");
 	check(a.u16(0x222) == 4, "siege writes: troops of kind 1 one less");
 	check(a.u32(0x4) == 0, "siege writes: the ammunition zeroed");
 	check(a.u16(0x3C) == 7, "siege writes: the ransom's countdown kept without its write");
+	check(a.u16(0x22E) == 1, "siege writes: one trebuchet less");
 	TownLife::SiegeWrites r;
 	r.ransom_zeroed = true;
+	r.trebuchets_off = 3;
 	apply_siege_writes(save, 1, r);
 	check(save.siege_extras[1].army->u16(0x3C) == 0, "siege writes: the ransom's countdown zeroed");
+	check(save.siege_extras[1].army->u16(0x22E) == 0, "siege writes: the trebuchets down to 0, not below");
 	apply_siege_writes(save, 0, w);  // no army there
 	apply_siege_writes(save, 7, w);  // out of the towns
 	check(!save.siege_extras[0].army, "siege writes: nothing without an army");

@@ -4,7 +4,7 @@
 // fields are read from the engine's (siege_w_.army: the world the frame or the army's tick point gives). The engine
 // never sees what the view does: the game's view writes some fields the simulation reads too (the troops [+0x21E] of
 // a soldier gone off the map in a retreat, 0x55F5C4; [+0x3C] while arriving, 0x62C927; the ammunition zeroed with the
-// ram wrecked, 0x577E77), which the viewer gives back to the engine (TownLife::take_siege_writes, apply_siege_writes:
+// ram wrecked, 0x577E77; the trebuchets [+0x22E] of one gone off the map, 0x565A12), which the viewer gives back to the engine (TownLife::take_siege_writes, apply_siege_writes:
 // the user's choice, 2026-11-28; the view's rand() stays its own: roadmap, section 8).
 //
 // The army's view methods (`this` the army): 0x631A50 each frame, 0x62C730 the scene built, 0x62F5A0 taken away;
@@ -112,6 +112,9 @@ void apply_siege_writes(SaveGame& save, size_t town, const TownLife::SiegeWrites
 		for (uint16_t n = w.troops_off[k]; n > 0 && a.u16(0x21E + 4 * uint32_t(k)) != 0; --n) {
 			--a.u16(0x21E + 4 * uint32_t(k));
 		}
+	}
+	for (uint16_t n = w.trebuchets_off; n > 0 && a.u16(0x22E) != 0; --n) {
+		--a.u16(0x22E);
 	}
 	if (w.ammo_zeroed) {
 		a.u32(0x4) = 0;
@@ -2337,8 +2340,8 @@ void TownLife::siege_hit(int px, int py) {
 		}
 	}
 	const uint16_t shown = scene_.u16(0x20);
-	if (int(a.u16(0x22E)) - int(trebuchets_gone_) + scene_.u16(0x2A) >= int(shown)) {
-		return;  // (The army's [+0x22E] less those the view took off it, 0x565A12.)
+	if (int(a.u16(0x22E)) + scene_.u16(0x2A) >= int(shown)) {
+		return;
 	}
 	for (uint16_t i = 0; i < shown && i < 8; ++i) {
 		Creature* t = creature(uint16_t(scene_.u32(0x1F8 + 4 * uint32_t(i))));
@@ -2433,7 +2436,6 @@ void TownLife::siege_frame(const SiegeWorld& w) {
 		}
 		siege_w_ = w;
 		walls_grid_ok_ = false;
-		trebuchets_gone_ = 0;
 		// 0x5960E9: a town just shown without an army, its soldiers on duty.
 		if (guards_due_) {
 			guards_due_ = false;
@@ -2457,7 +2459,7 @@ void TownLife::siege_frame(const SiegeWorld& w) {
 	}
 	// The trebuchets (0x631AE1): while the ram is there and fewer than the army's [+0x22E], one a frame at the road's
 	// start, but not while a soldier stands on the start's cell or its next two to the south.
-	if (scene_.u32(0x574) != 0 && scene_.u16(0x20) < uint16_t(a.u16(0x22E) - trebuchets_gone_)) {
+	if (scene_.u32(0x574) != 0 && scene_.u16(0x20) < a.u16(0x22E)) {
 		int x0 = scene_.u16(0x36);
 		int y0 = scene_.u16(0x38) + 2;
 		bool make = true;
@@ -5848,7 +5850,7 @@ bool effect_moved(Creature& e, int px, int py, uint8_t dir) {
 // (0xC1) and its cells out of the army's grid. Else once a frame (255 times while it catches up its [+0x60], hidden,
 // with no time after the first): with the army retreating or collecting, back the way it came (its phase + 3); at its
 // goal (either way past it) the next point of its road in, at its place standing (2) and aiming, back along its road
-// down to its first point and gone (off the army's [+0x22E]: the viewer counts those apart, trebuchets_gone_), at its
+// down to its first point and gone (one off the army's [+0x22E], 0x565A12, given back to the engine), at its
 // goal's pixel; its step's time on, its [+0x60] caught up to its step's end; on its road at each step's end, within
 // 420 of an aim or 20 of the gate, a place to stand on either side (0x565F50) to go to (phase 1); moving on (walking,
 // not standing) its step · the ms. Into a new cell walking: its four cells taken there (in phase 0 not from within 15
@@ -5984,10 +5986,12 @@ bool TownLife::trebuchet_step(Creature& c) {
 			case 4:
 				c.phase = 3;
 				if (c.road_point == 0) {
-					// 0x565983: gone off the map (its cells out of the grid, one off the army's [+0x22E], its fire out).
+					// 0x565983: gone off the map (its cells out of the grid, one off the army's [+0x22E] while any,
+					// 0x565A12: given back to the engine, take_siege_writes; its fire out).
 					engine_marks(c.cell_x, c.cell_y, 8, false);
-					if (a.u16(0x22E) > trebuchets_gone_) {
-						++trebuchets_gone_;
+					if (siege_w_.army.u16(0x22E) != 0) {
+						--siege_w_.army.u16(0x22E);
+						++siege_writes_.trebuchets_off;
 					}
 					if (c.fire != 0) {
 						doomed_.push_back(c.fire);

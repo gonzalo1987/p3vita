@@ -286,7 +286,7 @@ sala, el arranque 0xC1 del bucle de tiempo real: apartado 8), que va con ella.
   que solo pone a 1 el 0xC1, y el 0xC1 solo lo encola la sala de la partida en red al empezar (0x43D030 → 0x43E040;
   la partida nueva de un jugador encola 0xC0, 0xC6 y 0xC8, y cargar lo vuelve a 0, 0x54772C). Pasan a la partida en
   red (apartado 8).
-- [x] **El asedio con la vista de la ciudad abierta** (28-11-2026, a elección del usuario: como el juego): los tres
+- [x] **El asedio con la vista de la ciudad abierta** (28-11-2026, a elección del usuario: como el juego): los
   sitios donde la vista del juego cambia el ejército que sitia, que la ciudad viva ya dibujaba, se los pasa ahora al
   motor tras cada fotograma con la ciudad sitiada en pantalla (`TownLife::take_siege_writes`, `apply_siege_writes`):
   un soldado que sale del mapa al principio de la carretera quita uno de las tropas de su tipo, mientras quede alguno
@@ -300,6 +300,11 @@ sala, el arranque 0xC1 del bucle de tiempo real: apartado 8), que va con ella.
   `siege` (llegando, partida 5) la cuenta del rescate pasa a 0; el asedio se dibuja como antes. El ariete destrozado
   no se ha podido forzar: los espadachines de la ciudad solo van a por él cuando no queda en pantalla ningún soldado
   del ejército mientras ataca, y el ejército se retira en cuanto se queda sin espadachines.
+  El cuarto sitio, que se había quedado fuera (29-11-2026, con los flecos de la ciudad viva): una catapulta que sale
+  del mapa al principio de su carretera en la retirada quita una de las del ejército ([+0x22E], 0x565A12; la ciudad
+  viva las contaba aparte). Ahora también se pasa al motor; probado con la prueba y en el visor (`siege-engines` con
+  la retirada forzada: las tres catapultas vuelven por su carretera, despacio y en fila, y al salir la cuenta del motor
+  baja de 3 a 0).
 - [x] **Lo que hacen las dos llamadas de la simulación a la interfaz** (28-11-2026, leído en el código;
   `re/emu/sesion54/README.md`, «Part 4»): ninguna encola operaciones ni toca el mundo. Las operaciones que se
   apuntaron aquí (0x08, 0x09, 0x0A, 0x2F, 0x39, 0x52, 0x56–0x59, 0x61, 0x93; 0x33, 0x34, 0x36, 0x37, 0x98) salían del

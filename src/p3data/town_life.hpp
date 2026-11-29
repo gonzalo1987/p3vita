@@ -404,10 +404,12 @@ public:
 	// user's choice, 2026-11-28: as the game with the besieged town on screen; the moments are the viewer's, whose
 	// creatures take a random of their own): each kind's soldiers gone off the map at the road's start in a retreat
 	// (0x55F5C4: its troops [+0x21E + 4·k] one less each, while any), the ammunition [+0x4] zeroed by a town's
-	// swordsman wrecking the ram (0x577E77) and the ransom's countdown [+0x3C] zeroed by the scene built while the army
-	// arrives (0x62C927). Taken after each frame (apply_siege_writes, below the class).
+	// swordsman wrecking the ram (0x577E77), the ransom's countdown [+0x3C] zeroed by the scene built while the army
+	// arrives (0x62C927) and its trebuchets [+0x22E] one less each, while any, for one gone off the map at its road's
+	// start in a retreat (0x565A12). Taken after each frame (apply_siege_writes, below the class).
 	struct SiegeWrites {
 		std::array<uint16_t, 4> troops_off{};
+		uint16_t trebuchets_off = 0;
 		bool ammo_zeroed = false;
 		bool ransom_zeroed = false;
 	};
@@ -511,7 +513,6 @@ public:
 		fog_banks_.fill(0);
 		made_.clear();
 		doomed_.clear();
-		trebuchets_gone_ = 0;
 	}
 	// The weather's tint (0x58F4E0) and the fog banks ([view+0xC334]: 20 rows of 5 columns, their numbers; 0 none).
 	const WeatherTint& tint() const { return tint_; }
@@ -767,7 +768,6 @@ private:
 	bool army_mark_at(int x, int y, uint8_t v) const;
 	void army_mark(int x, int y, uint8_t v, bool add);
 	uint16_t army_gate_distance(int x, int y) const;  // 0x630760
-	uint16_t trebuchets_gone_ = 0;  // The trebuchets gone off the map (0x565A12 takes them off the army's [+0x22E]).
 	bool siege_effect_step(Creature& c);  // a siege's effect (class 0x12 among the strips): mode 20
 	// The town's soldiers (the defenders): its swordsmen round a cell (0x6307B0), its shooters along the walls from
 	// the gates (0x6311E0), the gates' lists linked again (0x631120 / 0x630DC0), the shooters out of the gates
