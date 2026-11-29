@@ -69,6 +69,7 @@ add_library(p3data STATIC
 	statistics_window.cpp
 	letter_window.cpp
 	lz_compress.cpp
+	sea_orders.cpp
 	seamap.cpp
 	simulation.cpp
 	sks_video.cpp

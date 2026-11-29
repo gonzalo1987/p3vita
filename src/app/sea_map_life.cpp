@@ -14,6 +14,7 @@
 #include "p3data/navigation.hpp"
 #include "p3data/sailing.hpp"
 #include "p3data/savegame.hpp"
+#include "p3data/sea_orders.hpp"
 #include "p3data/seamap.hpp"
 #include "p3data/sound.hpp"
 #include "sea_sounds.hpp"
@@ -890,17 +891,6 @@ void SeaMapLife::draw_routes(const p3::data::SaveGame& save, const std::vector<u
 
 namespace {
 
-// The town table's row of the town t (StadtDaten: 0x6DDB90 + 0x34 · 0x6DE4B8[t], in the globals).
-uint32_t town_row(const p3::data::GlobalMemory& g, uint32_t t) {
-	return 0x6DDB90 + 0x34 * uint32_t(g.u8(0x6DE4B8 + t));
-}
-
-// Whether (x, y) is inside the river area k (0x66D76C, the floes': the edges out).
-bool in_river(int k, int x, int y) {
-	const int16_t* a = kFloeAreas[k];
-	return y < a[3] && x > a[0] && x < a[2] && y > a[1];
-}
-
 // MSVC's __ftol (0x639C28): truncated; NaN or out of range 0x80000000.
 int32_t ftol(double v) {
 	return v > -2147483649.0 && v < 2147483648.0 ? int32_t(v) : INT32_MIN;
@@ -941,76 +931,20 @@ bool on_route(const std::vector<p3::data::MapPoint>& route, size_t from, int px,
 	return false;
 }
 
-// The largest type ([+0xE]) of the ship and its convoy's ships (0x451F6A..0x451FD0).
-int convoy_type(const p3::data::SaveGame& save, const p3::data::SavedShip& ship) {
-	int type = ship.memory.u8(0xE);
-	const uint16_t convoy = ship.memory.u16(0x8);
-	if (convoy < save.convoy_count() && convoy < save.convoys.size()) {
-		const uint32_t ships = std::min<uint32_t>(save.globals.u16(p3::data::global::kShipCount),
-			uint32_t(save.ships.size()));
-		int guard = 0;
-		for (uint32_t s = save.convoys[convoy].u16(0xA); s < ships && guard < 0x400; s = save.ships[s].memory.u16(0x6)) {
-			type = std::max(type, int(save.ships[s].memory.u8(0xE)));
-			++guard;
-		}
-	}
-	return type;
-}
-
 }  // namespace
 
 bool SeaMapLife::on_water(const p3::data::NavData& nav, int x, int y) {
 	return water_at(&nav, int16_t(x - kMapBorder), int16_t(y - kMapBorder));
 }
 
-// The small ships (types 0 and 1) anywhere; the others not in the 3 river areas (0x66D76C: the Rhine's, the Vistula's
-// and Novgorod's river), but at a town there (0x446D50) whose StadtDaten row's byte [+0x2F] is 0.
+// (0x45BCF0 and 0x45BDC0: the sea map's orders' rules, p3data/sea_orders.)
 bool SeaMapLife::point_for_type(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y,
 	int type) {
-	const int town = sailing.town_at({int16_t(x), int16_t(y)});
-	if (type <= 1) {
-		return true;
-	}
-	const p3::data::GlobalMemory& g = save.globals;
-	const uint32_t towns = g.u32(p3::data::global::kWorldTownCount);
-	for (int k = 0; k < 3; ++k) {
-		if (!in_river(k, x, y)) {
-			continue;
-		}
-		if (town < 0 || uint32_t(town) >= towns || g.u8(town_row(g, uint32_t(town)) + 0x2F) != 0) {
-			return false;
-		}
-	}
-	return true;
+	return p3::data::sea_point_for_type(save, sailing, x, y, type);
 }
 
-// At a town (0x446D50): its StadtDaten row's word [+0x2C] without 0x4000000. Elsewhere: not in a river area (0x66D76C)
-// holding the symbol of a town so marked. The word is SituationDerStadtAmFluss (16 bits): never marked, the slip of
-// the ice floes (part 11, batch 4); with the fixes, as theirs, the town's own frozen bit [+0x2C8] (the roadmap's
-// «Corregidos con el ajuste»).
 bool SeaMapLife::point_not_frozen(const p3::data::SaveGame& save, const p3::data::Sailing& sailing, int x, int y) {
-	const p3::data::GlobalMemory& g = save.globals;
-	const uint32_t towns = std::min<uint32_t>(g.u32(p3::data::global::kWorldTownCount), uint32_t(save.towns.size()));
-	const bool fix = p3::data::fix_game_bugs();
-	auto frozen = [&](uint32_t t) {
-		const uint32_t bits = fix ? save.towns[t].memory.u32(0x2C8) : uint32_t(g.u16(town_row(g, t) + 0x2C));
-		return (bits & kFrozen) != 0;
-	};
-	const int town = sailing.town_at({int16_t(x), int16_t(y)});
-	if (town >= 0 && uint32_t(town) < towns) {
-		return !frozen(uint32_t(town));
-	}
-	for (int k = 0; k < 3; ++k) {
-		if (!in_river(k, x, y)) {
-			continue;
-		}
-		for (uint32_t t = 0; t < towns; ++t) {
-			if (frozen(t) && in_river(k, g.s32(town_row(g, t)), g.s32(town_row(g, t) + 4))) {
-				return false;
-			}
-		}
-	}
-	return true;
+	return p3::data::sea_point_not_frozen(save, sailing, x, y);
 }
 
 // The tests of the mouse handler's left button down (0x449C57..0x449EB2, not adding points: [+0x2B1E] 0) and of the
@@ -1065,7 +999,7 @@ void SeaMapLife::bend_route(const p3::data::SaveGame& save, const p3::data::Sail
 	const p3::data::SavedShip& ship = save.ships[size_t(drag_ship_)];
 	const p3::data::NavData* nav = &sailing.nav();
 	auto water = [&](int px, int py) { return water_at(nav, int16_t(px - kMapBorder), int16_t(py - kMapBorder)); };
-	const int type = convoy_type(save, ship);
+	const int type = p3::data::sea_convoy_type(save, ship);
 	auto allowed = [&](int px, int py) {
 		return point_for_type(save, sailing, px, py, type) && point_not_frozen(save, sailing, px, py);
 	};

@@ -64,6 +64,7 @@
 #include "p3data/statistics_window.hpp"
 #include "p3data/savegame.hpp"
 #include "p3data/savegame_write.hpp"
+#include "p3data/sea_orders.hpp"
 #include "p3data/seamap.hpp"
 #include "p3data/sound.hpp"
 #include "p3data/town.hpp"
@@ -18927,6 +18928,172 @@ GameMessage convoy_question(const SaveGame& save, int ship) {
 	return game_message_layout(raw, {yes, no}, false, 20, 0.4f, kScreenWidth, kScreenHeight);
 }
 
+// @fn 0x456F80: the sea map's first group of replies (p3data/sea_orders: SeaReplies) in the game's message window, not
+// official, by its case; `asks` whether it has two buttons (the first the «yes», value 1; its answer 0x45AF00). The texts
+// the game's (0x6A1238 + 4 · code and the rest, by their slots), the ships' types 0x6C0CB4 + 4 · type, the towns' names.
+//   0 «leave the convoy?» (one ship: *0x6A12F8 with its name, else *0x6A12FC) after a line, «Yes» / «No», ratio 0.5;
+//   1 can't sail: one ship «\f0\n<type> <name>\n\n\f1» and the code's text (8: *0x6A129C), ratio 0.4; several, «\f0\n\n»
+//     *0x6A1250 «\n\n\f1» and a line each («<type> "<name>" » and 0x6A1254[code], 8 *0x6AF4E4, 7 *0x6A1294), the
+//     window as wide as the widest line in the font 1 and 50;
+//   2 as 1 with «Should the convoy still set sail?» (*0x6A1274; several: each line after *0x6A126C «Convoy leader» for
+//     a guide, then a line), «Sail» *0x6A1270 / «Cancel» *0x69B2A8;
+//   3 the convoy's guide (the first guide among them): «\f0\n» *0x6A126C « <type> <name>\n\n\f1» and 0x6A1238[code] (0:
+//     *0x6A12A8); the code 4 (repairs) also «\n\n\f1» *0x6A1288 with «Sail» / «Cancel»; ratio 0.4;
+//   4 repairs stopped: one ship «\f0\n<type> <name>\n\n\f1» *0x6A1288; several «\f0_\n\n» *0x6A1250 «\n\n\f1_», a line
+//     each, «\n\n» *0x6A128C, the width the widest line; «Sail» / «Repair» *0x6B29CC;
+//   6 the convoy waits (the group's key's): *0x6A2698 with its guide's name and its sailing date (0x5311D0 of its
+//     [+0x16] past the day [0x6DE4B4]) and destination ([+0x1F]); under way ([+0x12] 0xF) *0x6A12A0 with it;
+//   7 an outrigger (one ship): *0x6A1290 with the type's words (0x6A172C + 4 · type) and its name, «Sail» / «Cancel»;
+//   8 too large for rivers: *0x6A1298 «convoy %s» with its name, or «\f0_\n\n<type>\n\n», and *0x6A129C;
+//   9 *0x6A12A4 with its name (a blockade); 0xA *0x6AF4D8 with its town (the Hansa blockades it); 0xB *0x6AF4DC (the
+//     Hanseatic fleet); 0xC *0x6AF4E0 with its town (frozen). The case 5 sets nothing (no group gets it).
+GameMessage sea_reply_message(const SaveGame& save, const p3::data::SeaReply& r, bool& asks) {
+	asks = false;
+	auto raw = [](uint32_t a) { return g_texts ? g_texts->raw_at(a) : std::string(); };
+	auto ship_at = [&](size_t k) -> const SavedShip* {
+		return k < r.ships.size() && r.ships[k] < save.ships.size() ? &save.ships[r.ships[k]] : nullptr;
+	};
+	auto type_of = [&](const SavedShip& s) { return raw(0x6C0CB4 + 4 * uint32_t(s.memory.u8(0xE) & 3)); };
+	auto name_of = [&](const SavedShip& s) { return utf8_to_latin1(s.name()); };
+	auto town_of = [&](uint32_t t) { return statistics_town_name(save, stats_town_names(), t); };
+	auto code_at = [&](size_t k) { return k < r.codes.size() ? uint32_t(r.codes[k]) : 0u; };
+	TextRenderer* font1 = g_game_art ? g_game_art->page_text() : nullptr;
+	auto width = [&](const std::string& line) { return font1 ? font1->measure(clean_game_text(line)) : 0; };
+	auto button = [](const std::string& label, int value) {
+		PlaceView::PageButton b{{0, 0, 0, 18}, label, value ? PlaceView::PageAction::Act : PlaceView::PageAction::Back,
+			true};
+		b.value = value;
+		return b;
+	};
+	const SavedShip* first = ship_at(0);
+	std::string text;
+	std::vector<PlaceView::PageButton> buttons;
+	float ratio = 0.4f;
+	int fixed = 0;
+	auto lines = [&](bool leaders) {
+		for (size_t k = 0; k < r.ships.size(); ++k) {
+			const SavedShip* s = ship_at(k);
+			if (!s) {
+				continue;
+			}
+			std::string line;
+			if (leaders && s->convoy() < save.convoy_count() && save.convoys[s->convoy()].u16(0x10) == r.ships[k]) {
+				line += raw(0x6A126C) + " ";
+			}
+			line += type_of(*s) + " \"" + name_of(*s) + "\" ";
+			const uint32_t code = code_at(k);
+			line += !leaders && code == 8 ? raw(0x6AF4E4) : !leaders && code == 7 ? raw(0x6A1294) : raw(0x6A1254 + 4 * code);
+			line += "\n";
+			text += line;
+			fixed = std::max(fixed, width(line));
+		}
+	};
+	const std::string sail = raw(0x6A1270);
+	switch (r.kind) {
+	case 0:
+		text = "\n" + (r.ships.size() == 1 && first ? GameTexts::sprintf_raw(raw(0x6A12F8), {name_of(*first)}) : raw(0x6A12FC));
+		buttons = {button(exe_text(0x699948, "Sí", "Yes"), 1), button(exe_text(0x699950, "No", "No"), 0)};
+		ratio = 0.5f;
+		break;
+	case 1:
+		if (r.ships.size() == 1 && first) {
+			text = "\\f0\n" + type_of(*first) + " " + name_of(*first) + "\n\n\\f1" +
+				(code_at(0) == 8 ? raw(0x6A129C) : raw(0x6A1238 + 4 * code_at(0)));
+		} else {
+			text = "\\f0\n\n" + raw(0x6A1250) + "\n\n\\f1";
+			lines(false);
+			fixed += 50;
+		}
+		break;
+	case 2:
+		if (r.ships.size() == 1 && first) {
+			text = "\\f0\n" + type_of(*first) + " " + name_of(*first) + "\n\n\\f1" + raw(0x6A1238 + 4 * code_at(0)) +
+				"\n\n" + raw(0x6A1274);
+		} else {
+			text = "\\f0\n\n" + raw(0x6A1250) + "\n\n\\f1";
+			lines(true);
+			text += "\n" + raw(0x6A1274);
+			fixed += 50;
+		}
+		buttons = {button(sail, 1), button(raw(0x69B2A8), 0)};
+		break;
+	case 3: {
+		size_t j = 0;
+		while (j < r.ships.size() && !(ship_at(j) && ship_at(j)->convoy() < save.convoy_count() &&
+										 save.convoys[ship_at(j)->convoy()].u16(0x10) == r.ships[j])) {
+			++j;
+		}
+		const SavedShip* s = ship_at(j);
+		text = "\\f0\n" + raw(0x6A126C) + " " + (s ? type_of(*s) + " " + name_of(*s) : std::string(" ")) + "\n\n\\f1" +
+			(code_at(j) != 0 ? raw(0x6A1238 + 4 * code_at(j)) : raw(0x6A12A8));
+		if (code_at(j) == 4) {
+			text += "\n\n\\f1" + raw(0x6A1288);
+			buttons = {button(sail, 1), button(raw(0x69B2A8), 0)};
+		}
+		break;
+	}
+	case 4:
+		if (r.ships.size() == 1 && first) {
+			text = "\\f0\n" + type_of(*first) + " " + name_of(*first) + "\n\n\\f1" + raw(0x6A1288);
+		} else {
+			text = "\\f0_\n\n" + raw(0x6A1250) + "\n\n\\f1_";
+			lines(false);
+			text += "\n\n" + raw(0x6A128C);
+		}
+		buttons = {button(sail, 1), button(raw(0x6B29CC), 0)};
+		break;
+	case 6: {
+		const SavedShip* key = r.key < save.ships.size() ? &save.ships[r.key] : nullptr;
+		if (key && key->convoy() < save.convoys.size()) {
+			const auto& cv = save.convoys[key->convoy()];
+			const uint32_t to = cv.u8(0x1F);
+			if (cv.u16(0x12) == 0xF) {
+				text = GameTexts::sprintf_raw(raw(0x6A12A0), {town_of(to)});
+			} else {
+				uint8_t day = 0, month = 0;
+				uint16_t year = 0;
+				p3::data::sea_convoy_date(save, key->convoy(), day, month, year);
+				const uint16_t guide = cv.u16(0x10);
+				const std::string guide_name = guide < save.ships.size() ? name_of(save.ships[guide]) : std::string();
+				text = GameTexts::sprintf_raw(raw(0x6A2698), {guide_name, std::to_string(day), raw(0x6C0D00 + 4 * month),
+																 std::to_string(year), town_of(to)});
+			}
+		}
+		break;
+	}
+	case 7:
+		if (first) {
+			text = GameTexts::sprintf_raw(raw(0x6A1290), {raw(0x6A172C + 4 * uint32_t(first->memory.u8(0xE) & 3)),
+															  name_of(*first)});
+		}
+		buttons = {button(sail, 1), button(raw(0x69B2A8), 0)};
+		break;
+	case 8:
+		if (first && first->convoy() < save.convoy_count()) {
+			text = GameTexts::sprintf_raw(raw(0x6A1298), {name_of(*first), raw(0x6A129C)});
+		} else if (first) {
+			text = GameTexts::sprintf_raw("\\f0_\n\n%s\n\n%s", {type_of(*first), raw(0x6A129C)});
+		}
+		break;
+	case 9:
+		text = first ? GameTexts::sprintf_raw(raw(0x6A12A4), {name_of(*first)}) : std::string();
+		break;
+	case 0xA:
+		text = first ? GameTexts::sprintf_raw(raw(0x6AF4D8), {town_of(first->memory.u8(0x39))}) : std::string();
+		break;
+	case 0xB:
+		text = raw(0x6AF4DC);
+		break;
+	case 0xC:
+		text = first ? GameTexts::sprintf_raw(raw(0x6AF4E0), {town_of(first->memory.u8(0x39))}) : std::string();
+		break;
+	default:
+		break;
+	}
+	asks = buttons.size() == 2;
+	return game_message_layout(text, buttons, false, 23, ratio, kScreenWidth, kScreenHeight, fixed);
+}
+
 // The panel's «form convoy» button opens the convoy window (0x40C470, its slot 0x120) unless 0x40C170 finds nothing to
 // choose: then the game's message 0x699B48 («Convoy cannot be formed», with konvoi_min.tga: what a guide needs), not
 // official, no buttons, the ratio 1.375 (0x3FB00000), centred on the screen, and the window stays shut.
@@ -24178,9 +24345,21 @@ int main(int argc, char** argv) {
 		GameMessage m;
 		int ship = -1;  // The convoy question's ship.
 		int route_question = 0;  // The route files' question (route_file_message).
-		bool asks() const { return ship >= 0 || route_question != 0; }
+		int sea_reply = 0;  // The sea map's replies' first group (sea_reply_message): 1 a note, 2 a question.
+		bool asks() const { return ship >= 0 || route_question != 0 || sea_reply == 2; }
 	};
 	std::optional<ScreenMessage> screen_message;
+	// The sea map's captains' replies (p3data/sea_orders, the window's [+0x2880]): shown a group at a time.
+	p3::data::SeaReplies sea_replies;
+	auto show_sea_reply = [&]() {
+		if (screen_message || sea_replies.groups.empty() || !has_save) {
+			return;
+		}
+		bool asks = false;
+		ScreenMessage m{sea_reply_message(save, sea_replies.groups.front(), asks)};
+		m.sea_reply = asks ? 2 : 1;
+		screen_message = m;
+	};
 	// The window of a sea map battle icon (battle_info_box: its battle's slot, or -1); and the sea map's battle icons
 	// (Sailing::take_sea_map_icons, each with its battle's block: it goes when its battle goes, as the game's
 	// destructor drops it, 0x457DF0).
@@ -24343,31 +24522,43 @@ int main(int argc, char** argv) {
 			notify(tr("No hay paso por mar entre esos puntos.", "There's no way by sea through those points."));
 		}
 	};
-	// X en el mapa del mar: el barco elegido zarpa hacia la ciudad elegida (operación 0x00).
+	// X on the sea map: the game's direct send (0x4565B4..0x456F54) to the town chosen, its AnfahrtPos (0x446D50) the
+	// point: the ships chosen (chosen_ships; with none of the player's, the viewer's fleet ship: the game does nothing
+	// then); one ship docked in that very town (its state 3 or under 2: 0x456654, the game's 0x492430 on the side panel)
+	// a notice of the viewer's; else the cross (0x4566AA), sea_send's operations 0x00 and the captains' replies shown
+	// (0x454F80 → 0x456F80), in place of the viewer's own notices of before.
 	auto order_sail = [&]() {
-		const int index = fleet_ship();
-		if (!sailing || index < 0) {
-			notify(tr("No tienes ningún barco.", "You have no ship."));
+		if (!sailing || save.player < 0) {
 			return;
 		}
-		const SavedShip& ship = save.ships[size_t(index)];
+		std::vector<uint16_t> chosen = chosen_ships(save, side);
+		if (std::none_of(chosen.begin(), chosen.end(), [&](uint16_t c) {
+				return c < save.ships.size() && int(save.ships[c].owner()) == save.player;
+			})) {
+			const int index = fleet_ship();
+			if (index < 0) {
+				notify(tr("No tienes ningún barco.", "You have no ship."));
+				return;
+			}
+			chosen = {uint16_t(index)};
+		}
 		const int town = int(selection.saved_index);
-		const std::string there = town_name(save, town_names, town);
-		const Sailing::SailCheck check = ship.status() < 4 ? sailing->sail_check(ship) : Sailing::SailCheck::Ok;
-		if ((ship.status() == kShipDocked || ship.status() == kShipWaiting) && ship.town() == town) {
-			notify(ship.name() + tr(" ya está en ", " is already in ") + there + ".");
+		if (town < 0 || size_t(town) >= save.towns.size()) {
 			return;
 		}
-		// The game's sending (0x4566AA): the cross drawn once at where they go (the town's AnfahrtPos, 0x446D50).
-		if (sea && town >= 0 && size_t(town) < save.towns.size()) {
-			const MapPoint at = sailing->approach(town);
+		if (chosen.size() == 1) {
+			const SavedShip& ship = save.ships[chosen[0]];
+			if ((ship.status() == 3 || ship.status() < 2) && ship.town() == town) {
+				notify(ship.name() + tr(" ya está en ", " is already in ") + town_name(save, town_names, town) + ".");
+				return;
+			}
+		}
+		const MapPoint at = sailing->approach(town);
+		if (sea) {
 			sea->life().mark_point(at.x, at.y, app_ticks());
 		}
-		if (check != Sailing::SailCheck::Ok) {
-			notify(sail_problem(ship, check));
-		} else if (!sailing->set_sail(index, town)) {
-			notify(ship.name() + tr(" no puede zarpar ahora.", " can't set sail now."));
-		}
+		run_operations(save, sailing.get(), p3::data::sea_send(save, *sailing, sea_replies, chosen, uint8_t(town), at));
+		show_sea_reply();
 	};
 
 	// The battles' window: open in the engine (the question, an end, a boarding), its box, and its buttons.
@@ -28804,7 +28995,18 @@ int main(int argc, char** argv) {
 		auto screen_message_answer = [&](bool yes) {
 			const int ship = screen_message ? screen_message->ship : -1;
 			const bool route = screen_message && screen_message->route_question != 0;
+			const bool reply = screen_message && screen_message->sea_reply != 0;
 			screen_message.reset();
+			if (reply) {
+				// The sea map's replies' window closed (0x45AF00): its answer's operations, then the next group.
+				if (sailing) {
+					run_operations(save, sailing.get(), p3::data::sea_answer(save, *sailing, sea_replies, yes));
+				} else {
+					sea_replies.groups.clear();
+				}
+				show_sea_reply();
+				return;
+			}
 			if (route) {
 				route_file_answer(yes);
 				return;
