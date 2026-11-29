@@ -319,7 +319,7 @@ SDL_Texture* SeaMapLife::tex_frame(int tex, int frame, SDL_Rect& rect) {
 	return p->texture;
 }
 
-void SeaMapLife::lose(const p3::data::SaveGame& save, uint16_t ship) {
+void SeaMapLife::lose(const p3::data::SaveGame& save, uint16_t ship, int64_t tick) {
 	if (save.settings.u8(0xD) == 0) {
 		return;
 	}
@@ -328,7 +328,7 @@ void SeaMapLife::lose(const p3::data::SaveGame& save, uint16_t ship) {
 			return;
 		}
 	}
-	fading_.push_back({ship, 0xFF, save.globals.u32(p3::data::global::kWorldTick)});
+	fading_.push_back({ship, 0xFF, tick >= 0 ? uint32_t(tick) : save.globals.u32(p3::data::global::kWorldTick)});
 }
 
 namespace {

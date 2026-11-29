@@ -133,8 +133,10 @@ public:
 
 	// @fn 0x452F60: a ship dropped from a ship's sight (the engine's SaveGame::take_sea_lost, 0x50D2B0): in a game
 	// not hotseat (the settings' mode [+0xD] not 0; and not on the network's screen) and not in the list yet, added
-	// with the alpha 0xFF ([+0x28AC]) and the world's tick ([+0x28B0]). 0x4530B0 draws them fading out.
-	void lose(const p3::data::SaveGame& save, uint16_t ship);
+	// with the alpha 0xFF ([+0x28AC]) and the world's tick ([+0x28B0]). 0x4530B0 draws them fading out. `tick`: the
+	// world's tick it was lost at, when told late (lost before the viewer made the sea map: the game's window lives
+	// the whole game); else now.
+	void lose(const p3::data::SaveGame& save, uint16_t ship, int64_t tick = -1);
 	struct Fading {
 		uint16_t ship = 0;  // [+0x28A8]
 		int32_t alpha = 0xFF;  // [+0x28AC]

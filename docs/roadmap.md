@@ -94,7 +94,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo, los animales, los témpanos, los barcos y el minimapa; queda la ruta (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo, los animales, los témpanos, los barcos, el minimapa, las rutas y las órdenes; quedan restos pequeños y los flecos de cada parte (apartado 4) |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -427,8 +427,12 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     convoyes en la fuente 0, centrados. Queda:
     - (Hecho el 29-11-2026: las órdenes del mapa como las del juego, `p3data/sea_orders`: ✕ y la ruta por puntos mandan
       a todos los barcos elegidos, revisados como el juego, con las respuestas y preguntas de los capitanes en la ventana
-      de mensajes y sus textos.) Quedan los restos pequeños del encargo (el modo 0x4BB7A0(3) de los marcos, la ciudad
-      bajo el ratón del minimapa, un barco perdido de vista antes de abrir el mapa).
+      de mensajes y sus textos.) (Hecho el 29-11-2026: el marco del minimapa sumado como el del juego, el modo 3 de
+      0x4BB7A0; la ciudad bajo el dedo pulsada en el mapa y amarilla en el minimapa; los toques del minimapa como los
+      clics del juego, 0x46D2F0, también en el minimapa del mar de la ciudad; los barcos perdidos de vista antes de
+      abrir el mapa, con un fallo del juego corregido con el ajuste.) Quedan los restos pequeños del encargo: ver en
+      pantalla la pregunta de dejar el convoy, quién usa la marca [+0x2B2C] de las respuestas y el rincón de la
+      expedición del mapa.
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
@@ -1078,6 +1082,13 @@ rechaza un punto de ruta en una ciudad helada o en la zona de un río (las de lo
 pero mira la helada en la misma palabra de 16 bits que los témpanos: nunca rechaza nada. Reproducido; corregido detrás
 de `fix_game_bugs()` con la situación de la ciudad, como los témpanos (`SeaMapLife::point_not_frozen`; hoy lo mira el
 arrastre de una ruta; los puntos tocados, con las cruces de la ruta por puntos).
+
+**Los barcos que se pierden de vista** (0x4530B0; 29-11-2026, seguro, leído en el código): el mapa del mar apaga en 10
+ticks cada barco que deja de verse, pero le baja el alfa después de dibujarlo y por los ticks pasados desde la última
+vez que se pintó; si esos 10 ticks pasan sin pintarse el mapa (en la ciudad, antes de abrir el mapa la primera vez, o a
+mucha velocidad), al pintarse sale una vez con todo su alfa, aunque ya no se ve, y luego se quita. Solo es la vista.
+Reproducido; corregido detrás de `fix_game_bugs()`: con el ajuste, un barco cuyos 10 ticks pasaron entre dos pintadas
+se quita sin dibujarlo (`SeaMapView::draw_fading`).
 
 **El punto de un arrastre de ruta anterior** (0x451EB0; 29-11-2026, seguro, leído en el código): al soltar una ruta
 arrastrada, el barco navega por el último punto aceptado (0x6CBDD0), que el juego solo borra cuando un punto nuevo pasa

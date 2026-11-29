@@ -4224,8 +4224,24 @@ public:
 	}
 	// A target taken (the operation 0x0E): its arrow flashes (0x4501B8).
 	void flash_target(uint16_t ship) { life_->flash(ship); }
-	// A ship dropped from a ship's sight (the engine's take_sea_lost): it fades out (0x452F60).
-	void lose(const SaveGame& save, uint16_t ship) { life_->lose(save, ship); }
+	// The town symbol a finger is held on (the game's [+0x2B06], the button down on the town under the mouse: 0x449B89;
+	// kPressedNest the pirate nest's, its 39), drawn pressed; -1 none.
+	static constexpr int kPressedNest = 0x27;
+	void set_pressed(int town) { pressed_ = town; }
+	// The pirate nest's symbol (the player's [+0xE1] under 40, the Alderman's task) under the map point (x, y): inside
+	// its 22-pixel box, edges out (0x44EA5B..0x44EAED, the mouse's move).
+	bool nest_at(const SaveGame& save, int x, int y) const {
+		const bool merchant = save.player >= 0 && size_t(save.player) < save.merchants.size();
+		const uint8_t nest = merchant ? save.merchants[size_t(save.player)].memory.u8(0xE1) : 0xFF;
+		if (nest >= 0x28) {
+			return false;
+		}
+		const uint32_t row = 0x6DDB90 + 0x34 * uint32_t(nest);
+		const int sx = save.globals.s32(row), sy = save.globals.s32(row + 4);
+		return x > sx && x < sx + 0x16 && y > sy && y < sy + 0x16;
+	}
+	// A ship dropped from a ship's sight (the engine's take_sea_lost): it fades out (0x452F60); `tick` when told late.
+	void lose(const SaveGame& save, uint16_t ship, int64_t tick = -1) { life_->lose(save, ship, tick); }
 	// The animations' and the minimap's state (the minimap's paint reads it), and the route drag's.
 	const p3::app::SeaMapLife& life() const { return *life_; }
 	p3::app::SeaMapLife& life() { return *life_; }
@@ -4359,11 +4375,11 @@ public:
 
 	// @fn 0x44BCC0 (the paint at 0x44AE7A): each town's symbol (ButtonID's picture, TEX30021 p_global_stadt01.tga: 3 × 3
 	// of 26²) at its StadtSymbol place, white. Its row: the local player's home town ([+0x19]) 1, the blue one; a town
-	// with an office of his ([+0x28CC]) 2, red round blue; else 0, red. Its column: 1 under the mouse ([+0x2B04]; here
-	// the town chosen for X, lit as the mouse over it), 2 pressed ([+0x2B06], the button down on it: no such state for a
-	// finger here), else 0. Then, the player's [+0xE1] under 40 (the pirate nest he found for the Alderman's task, a row of
-	// the town table, not a town), that row's symbol place gets the frame 3 tinted black (4 under the mouse and 5 pressed:
-	// its number 39 in [+0x2B04]).
+	// with an office of his ([+0x28CC]) 2, red round blue; else 0, red. Its column: 2 pressed ([+0x2B06], the button down
+	// on it: here a finger held on it, set_pressed), else 1 under the mouse ([+0x2B04]; here the town chosen for X, lit as
+	// the mouse over it), else 0. Then, the player's [+0xE1] under 40 (the pirate nest he found for the Alderman's task, a
+	// row of the town table, not a town), that row's symbol place gets the frame 3 tinted black (5 pressed, its number 39
+	// in [+0x2B06]; 4 under the mouse, which no finger is).
 	void draw_town_symbols(const SaveGame& save, int camera_x, int camera_y, size_t selected) {
 		if (!symbols_) {
 			return;
@@ -4376,14 +4392,14 @@ public:
 		for (size_t i = 0; i < save.towns.size(); ++i) {
 			const SeaMapTown& t = towns_[size_t(save.towns[i].town_id())];
 			const int kind = int(i) == home ? 1 : player_office(save, int(i)) >= 0 ? 2 : 0;
-			const SDL_Rect src = frame_rect(kind * 3 + (i == selected ? 1 : 0));
+			const SDL_Rect src = frame_rect(kind * 3 + (int(i) == pressed_ ? 2 : i == selected ? 1 : 0));
 			const SDL_Rect dst = {t.symbol_x - camera_x, t.symbol_y - camera_y, kTownSymbolSize, kTownSymbolSize};
 			SDL_RenderCopy(renderer_, symbols_, &src, &dst);
 		}
 		const uint8_t nest = merchant ? save.merchants[size_t(save.player)].memory.u8(0xE1) : 0xFF;
 		if (nest < 0x28) {
 			const uint32_t row = 0x6DDB90 + 0x34 * uint32_t(nest);
-			const SDL_Rect src = frame_rect(3);
+			const SDL_Rect src = frame_rect(pressed_ == kPressedNest ? 5 : 3);
 			const SDL_Rect dst = {save.globals.s32(row) - camera_x, save.globals.s32(row + 4) - camera_y,
 				kTownSymbolSize, kTownSymbolSize};
 			SDL_SetTextureColorMod(symbols_, 0, 0, 0);
@@ -4761,6 +4777,14 @@ private:
 				continue;
 			}
 			const SavedShip& ship = save.ships[f.ship];
+			// A game slip, fixed with the fixes: the alpha goes down after the drawing, by the ticks since the last
+			// paint, so a ship whose ten ticks of fading passed while the map wasn't painted (shown again, a ship lost
+			// before the map was first shown, or a high speed) is drawn once at its full alpha, then dropped; with the
+			// fixes it is dropped undrawn (roadmap «Los barcos que se pierden de vista»).
+			if (p3::data::fix_game_bugs() && int64_t(tick) - int64_t(f.tick) >= 10) {
+				list.erase(list.begin() + std::ptrdiff_t(k));
+				continue;
+			}
 			const SDL_Rect b = box(ship);
 			const uint32_t alpha = uint32_t(uint8_t(f.alpha)) << 24;
 			uint32_t colour = 0, text_colour = 0;
@@ -4907,6 +4931,7 @@ private:
 	int battle_width_ = 45;
 	int battle_height_ = 45;
 	std::unique_ptr<p3::app::SeaMapLife> life_;  // The weather's objects (and the animals to come).
+	int pressed_ = -1;  // The town symbol a finger is held on (set_pressed).
 };
 
 // Qué se ve: una ciudad de la partida de inicio, el mapa del mar, o una
@@ -16268,8 +16293,10 @@ struct SidePanel {
 	// buttons: the ware button [+0x214]).
 	StatisticsTownChoices stats_towns;
 	// The minimap's arrow (screenGame.ini BUTTON10, «Change map»; off on the sea map, 0x42A709): in a town, the
-	// sea's minimap instead of the town's (only shown, as the game's: 0x66EAB0 handles no touch).
+	// sea's minimap instead of the town's (its window 0x66EAB0 takes the mouse as on the sea map: 0x46D2F0).
 	bool sea_minimap = false;
+	// The sea minimap's town under a finger held on it ([+0xDF], drawn lit; sea_minimap_town), -1 none.
+	int minimap_town = -1;
 	// The top bar's house (BUTTON14, «Own buildings»; 0x59A1E0 toggles the town view's [+0x564]): the competition's
 	// buildings shaded in the town (the manual's figure 4-4).
 	bool shade_rivals = false;
@@ -16621,6 +16648,56 @@ bool minimap_sea_point(const PanelLayout& layout, const SeaMapView& sea, int x, 
 	return true;
 }
 
+// The town of the sea minimap under a finger (the minimap window's mouse, below).
+struct SeaMinimapTown {
+	int town = -1;      // The town hit, -1 none.
+	bool own = false;   // An office of the player's there, or a ship of his whose town ([+0x39]) it is.
+	bool hover = false; // Drawn lit ([+0xDF]): `own`, or a ship of his chosen.
+};
+
+// @fn 0x46D2F0 (the minimap window's mouse, vtable 0x66EAB0 [+0x10], in the town view's sea minimap too; its towns'
+// part, 0x46D308..0x46D510): the first town (in the table's order) whose minimap point is within 4 pixels of the
+// pointer, edges out; `own` with an office of the player's (0x5308A0) or one of his ships whose town [+0x39] it is
+// (any state); [+0xDF] gets it only when `own` or one of the ships chosen (0x4885A0) is his. The finger's box at least
+// 6 screen pixels round the point (the panel's minimap is smaller than the game's 260 × 227). Its buttons (the
+// callers): 1, the left one down, off his town, centres the sea map on the point (0x44F490) and shows it; −2, let go,
+// on his town opens its town view (0x58A4F0 (town, 0, 1, 1, 1)), else as 1; −3, the right one, with ships of his
+// chosen the direct send to the point or the town's AnfahrtPos (0x455B50, the town's minimap flash), with none and an
+// office there the trade window (0x4A9690(2, player, town)) — no right button on the Vita: the sea map's X sends.
+SeaMinimapTown sea_minimap_town(const PanelLayout& layout, const SeaMapView& sea, const SaveGame& save,
+	const std::vector<uint16_t>& chosen, int x, int y) {
+	SeaMinimapTown hit;
+	SDL_Rect dst;
+	double scale = 0;
+	if (!sea_minimap_place(layout, sea, dst, scale) || !inside(layout.map, x, y) || dst.w <= 0 || dst.h <= 0 ||
+		save.player < 0 || size_t(save.player) >= save.merchants.size()) {
+		return hit;
+	}
+	const double gx = double(x - dst.x) * 260.0 / dst.w, gy = double(y - dst.y) * 227.0 / dst.h;
+	const double rx = std::max(4.0, 6.0 * 260.0 / dst.w), ry = std::max(4.0, 6.0 * 227.0 / dst.h);
+	const std::vector<p3::app::SeaMapLife::MinimapFlash>& towns = sea.life().minimap_towns();
+	for (size_t t = 0; t < towns.size(); ++t) {
+		if (towns[t].x - rx < gx && gx < towns[t].x + rx && towns[t].y - ry < gy && gy < towns[t].y + ry) {
+			hit.town = int(t);
+			break;
+		}
+	}
+	if (hit.town < 0) {
+		return hit;
+	}
+	hit.own = player_office(save, hit.town) >= 0;
+	const uint16_t past = std::min<uint16_t>(save.globals.u16(global::kShipCount), uint16_t(save.ships.size()));
+	for (uint16_t s = save.merchants[size_t(save.player)].first_ship(); !hit.own && s < past;
+		 s = save.ships[s].next_of_owner()) {
+		hit.own = save.ships[s].memory.u8(0x39) == uint32_t(hit.town);
+	}
+	hit.hover = hit.own;
+	for (const uint16_t c : chosen) {
+		hit.hover = hit.hover || (c < save.ships.size() && int(save.ships[c].memory.u8(0x0)) == save.player);
+	}
+	return hit;
+}
+
 // @fn 0x46DA60 (the minimap window's paint, *0x6CC940; 260 × 227 in the game, fitted to the panel here: its points
 // the game's, scaled) with @fn 0x46E1D0 (its towns) and @fn 0x46EDF0 / @fn 0x46EB50 / @fn 0x46EAA0 (its lists of
 // ships, made here): the map; each town a diamond of radius 3 (dark red 0xFFB40000, blue with an office of the
@@ -16630,9 +16707,10 @@ bool minimap_sea_point(const PanelLayout& layout, const SeaMapView& sea, int x, 
 // ships sailing (and those 0x11 chosen) 5 × 5 blue; those in the state 0x14 a cross; each chosen one of his (not 0xE,
 // 0x13 nor past 0x14) a 5 × 5 square at sea, or a diamond of radius 2 on its town, in grey at the pulse's level and
 // half alpha; the towns' and the alarms' flashes diamonds of radius 2 fading from white (SeaMapLife::minimap_frame);
-// the sea map's view framed grey (0xFF646464). (The town under the mouse, [+0xDF], has no touch.)
+// the sea map's view framed (0xFF646464 added); the town under the mouse ([+0xDF], here under a finger held on the
+// minimap: sea_minimap_town) in 0xFFFFFF64 (0x46E25D).
 void draw_sea_minimap(SDL_Renderer* renderer, const PanelLayout& layout, const SeaMapView& sea, const SaveGame& save,
-	const SDL_Rect& camera, const std::vector<uint16_t>& chosen, int shown_town) {
+	const SDL_Rect& camera, const std::vector<uint16_t>& chosen, int shown_town, int hover_town) {
 	SDL_Rect dst;
 	double px = 0;
 	if (!sea_minimap_place(layout, sea, dst, px)) {
@@ -16664,7 +16742,7 @@ void draw_sea_minimap(SDL_Renderer* renderer, const PanelLayout& layout, const S
 	const std::vector<uint8_t>& docked = life.minimap_docked();
 	for (size_t t = 0; t < towns.size(); ++t) {
 		const SDL_Point p = at(towns[t].x, towns[t].y);
-		colour(player_office(save, int(t)) >= 0 ? 0xFF0000FF : 0xFFB40000);
+		colour(int(t) == hover_town ? 0xFFFFFF64 : player_office(save, int(t)) >= 0 ? 0xFF0000FF : 0xFFB40000);
 		diamond(p, 3);
 		if (t < docked.size() && docked[t]) {
 			colour(0xFFBFBFFF);
@@ -16767,12 +16845,22 @@ void draw_sea_minimap(SDL_Renderer* renderer, const PanelLayout& layout, const S
 	if (camera.w <= 0) {
 		return;  // In a town (the minimap's arrow): no part of the sea map on the screen.
 	}
-	// 0x46E0DE: the sea map's view (0x46EBF0's corners), grey.
+	// 0x46E0DE: the sea map's view (0x46EBF0's corners), its four lines 0x4BD680 (sgl_FillSolidRect, 0x4BB430) under
+	// the colour 0xFF646464 and the blend mode 3 (sgl_SetBlendMode, 0x4BB7A0): ddraw_Dll.dll's fill in that mode
+	// (0x5092679) adds each channel times the colour's alpha >> 8 (99) to the screen's, saturated: a frame that lightens
+	// what is under it. The sides leave out the corners, added once (top, left, bottom, right as the game's).
 	const SDL_Point a = at(int(camera.x / (2400.0 / 260.0)), int(camera.y / (1800.0 / 227.0)));
 	const SDL_Point b = at(int((camera.x + camera.w) / (2400.0 / 260.0)), int((camera.y + camera.h) / (1800.0 / 227.0)));
-	colour(0xFF646464);
-	const SDL_Rect frame = {a.x, a.y, std::max(2, b.x - a.x), std::max(2, b.y - a.y)};
-	SDL_RenderDrawRect(renderer, &frame);
+	const int x1 = std::max(a.x + 1, b.x), y1 = std::max(a.y + 1, b.y);
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+	SDL_SetRenderDrawColor(renderer, 99, 99, 99, 255);
+	line(a.x, a.y, x1, a.y);
+	if (y1 - 1 >= a.y + 1) {
+		line(a.x, a.y + 1, a.x, y1 - 1);
+		line(x1, a.y + 1, x1, y1 - 1);
+	}
+	line(a.x, y1, x1, y1);
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 }
 
 // The town's pixel under a point of the minimap.
@@ -16824,7 +16912,7 @@ void draw_side_panel(SDL_Renderer* renderer, TextRenderer& text, const PanelArt&
 	double px = 0;  // Minimap pixels per town pixel.
 	if (sea && save && (!view || ui.sea_minimap)) {
 		draw_sea_minimap(renderer, layout, *sea, *save, view ? SDL_Rect{0, 0, 0, 0} : camera, chosen_ships(*save, ui),
-			state.shown_town);
+			state.shown_town, ui.minimap_town);
 	} else if (view && minimap_place(layout, *view, dst, px)) {
 		SDL_RenderCopy(renderer, view->minimap(), nullptr, &dst);
 		if (ui.menu == PanelMenu::Build && ui.build_type >= 0 && !ui.marks.empty()) {
@@ -24214,6 +24302,8 @@ int main(int argc, char** argv) {
 	int look_ship_town = -1;
 	Uint32 look_ship_until = 0;
 	std::optional<SDL_Point> sea_look;
+	// The ships dropped from a ship's sight before the sea map was made, with the world's tick (SeaMapView::lose).
+	std::vector<std::pair<uint16_t, uint32_t>> sea_lost_early;
 	std::unique_ptr<SeaMapView> sea;  // Se carga la primera vez que se abre.
 	// The sea battle the player directs, on the screen (made the first time; it reads the archive and the town
 	// view's tiles), the block of the battle it shows (-1: none), and the camera it took over.
@@ -27258,11 +27348,22 @@ int main(int argc, char** argv) {
 				sea->minimap_frame(save, app_ticks());
 			}
 			// And the ships it dropped from a ship's sight: the sea map draws them fading out (0x452F60), the map made
-			// or not (the game's window lives the whole game).
+			// or not (the game's window lives the whole game: those lost before the viewer makes it are kept with their
+			// tick and given to it once made).
+			const uint32_t tick_now = save.globals.u32(global::kWorldTick);
 			for (const uint16_t ship : save.take_sea_lost()) {
 				if (sea) {
 					sea->lose(save, ship);
+				} else if (std::none_of(sea_lost_early.begin(), sea_lost_early.end(),
+							   [&](const std::pair<uint16_t, uint32_t>& l) { return l.first == ship; })) {
+					sea_lost_early.push_back({ship, tick_now});
 				}
+			}
+			if (sea) {
+				for (const std::pair<uint16_t, uint32_t>& l : sea_lost_early) {
+					sea->lose(save, l.first, l.second);
+				}
+				sea_lost_early.clear();
 			}
 		}
 		if (has_save && save.player >= 0 && !end_screen_shown &&
@@ -27422,6 +27523,14 @@ int main(int argc, char** argv) {
 			side.menu = PanelMenu::None;
 		}
 		const PanelLayout panel_layout(side.folded);
+		// A finger held on the sea minimap: the town under it lit, as the mouse over it (0x46D2F0's [+0xDF]).
+		side.minimap_town = -1;
+		if (panel_shown && finger_down && !side.folded && (sea_panel || side.sea_minimap) && sea && sea->ready() &&
+			inside(panel_layout.map, touch_start.x, touch_start.y)) {
+			const SeaMinimapTown hit = sea_minimap_town(panel_layout, *sea, save, chosen_ships(save, side), touch_now.x,
+				touch_now.y);
+			side.minimap_town = hit.hover ? hit.town : -1;
+		}
 		if (!panel_shown) {
 			ship_list.open = false;
 			convoy_window.open = false;
@@ -31889,8 +31998,30 @@ int main(int argc, char** argv) {
 					} else if ((side.menu == PanelMenu::Ships || (side.menu == PanelMenu::Ship && side.ship >= 0)) &&
 						inside(panel_layout.room, x, y)) {
 						ship_room_tap(x, y);
-					} else if (sea_panel ? minimap_sea_point(panel_layout, *sea, x, y, at)
-										 : !side.sea_minimap && minimap_town_point(panel_layout, *view, x, y, at)) {
+					} else if ((sea_panel || side.sea_minimap) && sea && sea->ready() &&
+						minimap_sea_point(panel_layout, *sea, x, y, at)) {
+						// The sea minimap (0x46D2F0, its left button let go): on a town of the player's (an office, or a
+						// ship of his whose town it is) its town view; else the sea map centred on the point, shown from a
+						// town's minimap.
+						const SeaMinimapTown hit = sea_minimap_town(panel_layout, *sea, save, chosen_ships(save, side), x, y);
+						if (hit.town >= 0 && hit.own) {
+							if (selection.mode != Mode::Saved || selection.saved_index != size_t(hit.town)) {
+								selection.saved_index = size_t(hit.town);
+								selection.mode = Mode::Saved;
+								market.ship = 0;
+								place.open = Place::None;
+								reload = true;
+							}
+						} else if (sea_panel) {
+							camera_x = at.x - town_width / 2;
+							camera_y = at.y - kScreenHeight / 2;
+						} else {
+							sea_look = at;
+							place.open = Place::None;
+							selection.mode = Mode::Sea;
+							reload = true;
+						}
+					} else if (!sea_panel && !side.sea_minimap && minimap_town_point(panel_layout, *view, x, y, at)) {
 						camera_x = at.x - town_width / 2;
 						camera_y = at.y - kScreenHeight / 2;
 					}
@@ -32622,6 +32753,19 @@ int main(int argc, char** argv) {
 				life.drop_route();
 			}
 			life.light_route(sea_drag_ship >= 0 && !life.dragging_route());
+			// A finger held still on a town's symbol (or the pirate nest's) draws it pressed, as the game's button down on
+			// it (0x449B89): the tap that chooses it, before it is let go.
+			int pressed_town = -1;
+			if (finger_down && touch_moved < kTapDistance && !life.dragging_route() && !screen_message && !touch_on_panel &&
+				!touch_on_convoy && !in_menu && !in_mail && !messages.open && !event_window.shown && !stats_open &&
+				touch_start.x < town_width && touch_start.y >= kBarHeight && has_save) {
+				const int mx = camera_x + touch_start.x, my = camera_y + touch_start.y;
+				pressed_town = sea->town_at(save, mx, my);
+				if (pressed_town < 0 && sea->nest_at(save, mx, my)) {
+					pressed_town = SeaMapView::kPressedNest;
+				}
+			}
+			sea->set_pressed(pressed_town);
 			std::vector<SDL_Point> battles;
 			for (const SeaBattleIcon& icon : battle_icons) {
 				battles.push_back({icon.x, icon.y});
