@@ -327,6 +327,10 @@ struct Creature {
 	// in cell_x, cell_y ([+0x20], [+0x24]), its next frame due in frame_due ([+0x2C]).
 	uint8_t level = 0xFF;
 	bool stepped = false;
+	// A port figure's bob (the class 0x0D's [+0x3C], [+0x40]: 0x56D5D9..), added only where it is drawn (its place,
+	// which the ripples and the drawing's order read, without it).
+	int8_t bob_x = 0;
+	int8_t bob_y = 0;
 
 	int px() const { return int(x >> 16); }
 	int py() const { return int(y >> 16); }
@@ -504,6 +508,15 @@ public:
 	int count(int group, uint8_t mode) const;
 	const std::vector<Creature>& creatures() const { return creatures_; }
 	// The creature of the number `id` (the view's [+0x3FC][id]), null if none.
+	// A port figure's bob (Creature::bob_x, bob_y).
+	void set_bob(uint16_t id, int x, int y) {
+		for (Creature& c : creatures_) {
+			if (c.id == id) {
+				c.bob_x = int8_t(x);
+				c.bob_y = int8_t(y);
+			}
+		}
+	}
 	const Creature* find(uint16_t id) const {
 		for (const Creature& c : creatures_) {
 			if (c.id == id) {

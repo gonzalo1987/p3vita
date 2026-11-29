@@ -974,8 +974,9 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 			}
 		}
 		if (!sinking && !(flags & 0x4)) {
-			// 0x56DA6F: a ship that moves drops a ripple by its bow each frame, to one side and then the other (by
-			// the clock's parity), farther out the faster it goes.
+			// (By eye: a ship that moves drops a ripple by its bow each frame, to one side and then the other, farther
+			// out the faster it goes. The game's 0x56DA6F is a docked ship's bob's, TownView::bob_port_figures; its
+			// ships' ripples come from their figures' moves, 0x58C1B0.)
 			const auto last = last_place_.find(e);
 			if (last != last_place_.end()) {
 				const float moved = std::hypot(ax - last->second.x, ay - last->second.y);

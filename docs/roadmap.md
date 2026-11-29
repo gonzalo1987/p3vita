@@ -451,8 +451,9 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     juego en Unicorn), las ondas en la ciudad como el juego, curvando el agua por GPU (la SDL de la Vita no deja leer lo
     que se está dibujando ni restar: oscurecer se aproxima con el color medio del agua), y la fila nueva «Ondas del agua»
     de la pantalla de opciones para cambiarlas por las sencillas (las de la batalla, hechas a ojo; `simple_ripples` en el
-    fichero de ajustes). Queda: las de la vista de batalla como las del juego (con la misma opción) y probarlas en la
-    Vita.
+    fichero de ajustes). El 30-11-2026, el balanceo de los barcos atracados, que faltaba en el puerto (0x56D3CC..0x56DA87:
+    se mecen uno o dos píxeles a ratos al azar, con su banderín, marca, icono y nombre, y dejan caer una onda junto al
+    casco). Queda: las de la vista de batalla como las del juego (con la misma opción) y probarlas en la Vita.
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
     arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.

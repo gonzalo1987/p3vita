@@ -97,6 +97,11 @@ struct PortShip {
 	// the water's ripples at a time, dropping one where it moved (0x58C1B0..: the viewer's step_ripples).
 	int32_t ripple_x = 0;
 	int32_t ripple_y = 0;
+	// Its figure's bob while its ship is in port ([+0x3C], [+0x40]: -2..2 and -1..1, added wherever the figure and its
+	// pennant, mark, icon and name are drawn) and when it bobs next ([+0x44]; 0 as it starts: at once).
+	int8_t bob_x = 0;
+	int8_t bob_y = 0;
+	uint32_t bob_due = 0;
 };
 
 // A sound the scene plays (0x59A090: the sound's session's TownSounds::ship_in_out), at a ship's place in the town's

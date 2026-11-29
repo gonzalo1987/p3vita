@@ -1046,6 +1046,7 @@ public:
 			life_.warning_signs(warning_signs_);
 		}
 		step_ripples(now, camera_x, camera_y, width, ms_per_tick);  // (0x58C108.., before the port's frame.)
+		bob_port_figures(save, now, camera_x, camera_y, width);  // (The creatures' step, 0x56D060, also before it.)
 		// The port's ships (0x58CBD5): a tick told (0x613DA0 from the world's tick, 0x531029), each frame placed.
 		port_.set_ms_per_tick(ms_per_tick);
 		if (save.tick() != port_tick_) {
@@ -1108,13 +1109,6 @@ public:
 			ripples_.scroll(camera_x - ripple_camera_.x, camera_y - ripple_camera_.y);
 		}
 		ripple_camera_ = {camera_x, camera_y};
-		auto drop = [&](int x, int y) {
-			if (simple) {
-				simple_ripples_->drop(x + camera_x, y + camera_y, p3::app::SimpleRipples::kBowDrop);
-			} else {
-				ripples_.drop(x, y, 0xFF);
-			}
-		};
 		const uint32_t interval = std::max<uint32_t>(20, ms_per_tick / 6);
 		if (now <= ripple_last_ + interval) {
 			return;
@@ -1137,23 +1131,85 @@ public:
 				}
 				p.ripple_x += ix;
 				p.ripple_y += iy;
-				const int y = int(uint16_t(p.ripple_y)) - camera_y;
-				if (y < 0 || y >= kScreenHeight) {
-					continue;
-				}
-				const int x = int(uint16_t(p.ripple_x)) - camera_x;
-				if (x >= 0 && x <= width) {
-					drop(x, y);
-				}
-				const int x1 = int(uint16_t(p.ripple_x + 1)) - camera_x;
-				if (ms_per_tick < 200 && x1 >= 0 && x1 <= width) {
-					drop(x1, y);
+				ripple_drop_at(uint16_t(p.ripple_x), uint16_t(p.ripple_y), camera_x, camera_y, width);
+				if (ms_per_tick < 200) {
+					ripple_drop_at(uint16_t(p.ripple_x + 1), uint16_t(p.ripple_y), camera_x, camera_y, width);
 				}
 			}
 			if (!simple) {
 				ripples_.step();
 			}
 		}
+	}
+	// 0x5986A0: a drop of 0xFF at the town's pixel (x, y) (its 16 bits) with the ripples on, if on the screen within 0..the
+	// view's width and its top..the screen's bottom (the simple ones take it at the town's pixel, 900).
+	void ripple_drop_at(uint16_t tx, uint16_t ty, int camera_x, int camera_y, int width) {
+		const int x = int(tx) - camera_x;
+		const int y = int(ty) - camera_y;
+		if (!ripples_on() || x < 0 || x > width || y < 0 || y >= kScreenHeight) {
+			return;
+		}
+		if (!p3::data::game_options().simple_ripples) {
+			ripples_.drop(x, y, 0xFF);
+		} else if (simple_ripples_) {
+			simple_ripples_->drop(int(tx), int(ty), p3::app::SimpleRipples::kBowDrop);
+		}
+	}
+	// The game's sine in 16.16 for a quarter turn of 64 steps (*0x675788, mirrored for the rest: 0x56D93B..0x56D987).
+	static int32_t sine16(uint8_t d) {
+		static constexpr int32_t kQuarter[65] = {0, 1608, 3216, 4821, 6424, 8022, 9616, 11204, 12785, 14359, 15924,
+			17479, 19024, 20557, 22078, 23586, 25080, 26558, 28020, 29466, 30893, 32303, 33692, 35062, 36410, 37736, 39040,
+			40320, 41576, 42806, 44011, 45190, 46341, 47464, 48559, 49624, 50660, 51665, 52639, 53581, 54491, 55368, 56212,
+			57022, 57798, 58538, 59244, 59914, 60547, 61145, 61705, 62228, 62714, 63162, 63572, 63944, 64277, 64571, 64827,
+			65043, 65220, 65358, 65457, 65516, 65536};
+		if (d < 0x80) {
+			return d <= 0x40 ? kQuarter[d] : kQuarter[0x80 - d];
+		}
+		return -(d - 0x80 <= 0x40 ? kQuarter[d - 0x80] : kQuarter[0x100 - d]);
+	}
+	// 0x56D3CC..0x56DA87 (each frame of a port figure, its step 0x56D060): while its ship is in port (its [+0x134] 0, 1,
+	// 6, 7, 8, 9 or 0xC) and its time [+0x44] has come, its bob moved by rand() % 3 - 1 across, then up and down, and
+	// held to -2..2 and -1..1 (its pennant with it); then a ripple dropped by its side (0x56D903..0x56DA6F): r =
+	// rand() % its type's 52, 60, 40 or 46 (*0x6C4000), dx = sin(dir) · r · 0.8 / -65536 and dy = cos(dir) · r · 22/34
+	// · 0.8 / 65536 (each truncated), at its place and bob, x ± (r's rand() % 10 - dx - 5) and y ∓ dy (the signs by
+	// the clock's parity, 16 bits); then its next time rand() % 4000 ms on. The world's rand() in the game: the
+	// viewer's own here (port_rand). (The mark's fade before it, 0x56D069.., which shares its time, needs a [+0x3A] of
+	// 2 or 3 that the viewer's marks never take.)
+	void bob_port_figures(const SaveGame& save, uint32_t now, int camera_x, int camera_y, int width) {
+		static constexpr int kHalfLength[4] = {52, 60, 40, 46};
+		for (const p3::data::PortShip* q : port_figures()) {
+			p3::data::PortShip& p = const_cast<p3::data::PortShip&>(*q);
+			if (p.ship >= save.ships.size() || now < p.bob_due) {
+				continue;
+			}
+			const SavedShip& ship = save.ships[p.ship];
+			const uint16_t state = ship.memory.u16(0x134);
+			if (state != 0 && state != 1 && state != 0xC && state != 6 && state != 7 && state != 9 && state != 8) {
+				continue;
+			}
+			const int bob_x = p.bob_x + port_rand() % 3 - 1;
+			const int bob_y = p.bob_y + port_rand() % 3 - 1;
+			p.bob_x = int8_t(std::clamp(bob_x, -2, 2));
+			p.bob_y = int8_t(std::clamp(bob_y, -1, 1));
+			const int r1 = port_rand();
+			const int r = r1 % kHalfLength[ship.memory.u8(0xE) & 3];
+			const int dx = int(double(float(sine16(p.figure_dir) * r)) * double(0.8f) / -65536.0);
+			const int across = r1 % 10 - dx - 5;
+			const int dy = int(double(float(sine16(uint8_t(p.figure_dir + 0x40)) * r)) * double(22.0f / 34.0f) *
+				double(0.8f) / 65536.0);
+			const int x = p.place.x;
+			const int y = int(p.place.y) * 22 / 34;
+			const bool odd = (now & 1) != 0;
+			const uint16_t tx = uint16_t(x + (odd ? across : -across) + p.bob_x);
+			const uint16_t ty = uint16_t(y + (odd ? -dy : dy) + p.bob_y);
+			ripple_drop_at(tx, ty, camera_x, camera_y, width);
+			p.bob_due = now + uint32_t(port_rand() % 4000);
+		}
+	}
+	// The port figures' random (the game's world rand(): the viewer's own, as the CRT's).
+	int port_rand() {
+		port_rand_ = port_rand_ * 1103515245u + 12345u;
+		return int((port_rand_ >> 16) & 0x7FFF);
 	}
 	// 0x56B8C0 for each port figure along the list, before the bend (0x5889CB..0x5889D7, with the ripples on): its
 	// look's main frame at its place in white (the colour 0xFFFFFFFF), into the water the ripples bend.
@@ -1477,12 +1533,16 @@ public:
 				p.figure = life_.add_figure(0x0D, look, x, y, p.figure_dir);
 				p.ripple_x = x >> 16;  // (0x56C8A5: its ripple point where it starts.)
 				p.ripple_y = y >> 16;
+				p.bob_x = 0;  // (0x56AE64..0x56AE75.)
+				p.bob_y = 0;
+				p.bob_due = 0;
 			} else {
 				if (int(p.place.dir) - int(p.figure_dir) >= 3 || int(p.figure_dir) - int(p.place.dir) >= 3) {
 					p.figure_dir = p.place.dir;
 				}
 				life_.move_figure(p.figure, look, x, y, p.figure_dir);
 			}
+			life_.set_bob(p.figure, p.bob_x, p.bob_y);
 			// Its pennant (0x56C998 as it starts, 0x56B6B0 as it moves): at its place moved by its type's pennant
 			// point of the direction it shows.
 			const std::vector<SDL_Point>& offsets = pennant_offsets_[size_t(type)];
@@ -1490,8 +1550,8 @@ public:
 				const size_t dirs = look->directions.size();
 				const size_t d = ((size_t(p.figure_dir) * dirs + 0x80) >> 8) & (dirs - 1);
 				const SDL_Point o = d < offsets.size() ? offsets[d] : SDL_Point{0, 0};
-				const int32_t px = (int32_t(p.place.x) + o.x) << 16;
-				const int32_t py = (int32_t(p.place.y) * 22 / 34 + o.y) << 16;
+				const int32_t px = (int32_t(p.place.x) + o.x + p.bob_x) << 16;  // (With its bob: 0x56B6B0, 0x56D900.)
+				const int32_t py = (int32_t(p.place.y) * 22 / 34 + o.y + p.bob_y) << 16;
 				if (made || p.pennant == 0) {
 					p.pennant = life_.add_pennant(pennant_look_.get(), p.figure, px, py);
 				} else {
@@ -2427,14 +2487,16 @@ public:
 			if (p->icon >= 0) {
 				if (const p3::data::LcrPage* page = ship_pages_[size_t(p->icon)]; page && !page->frames.empty()) {
 					const p3::data::LcrRect& f = page->frames[0];
-					draw_page(*page, {c->px() - f.w / 2, c->py() - height + f.h, f.w, f.h}, 0xFFFFFFFF, screen);
+					draw_page(*page, {c->px() + c->bob_x - f.w / 2, c->py() + c->bob_y - height + f.h, f.w, f.h},
+						0xFFFFFFFF, screen);
 				}
 			}
 			if (p->chosen) {
 				if (const p3::data::LcrPage* page = ship_pages_[0]; page && !page->frames.empty()) {
 					const p3::data::LcrRect& f = page->frames[0];
-					draw_page(*page, {c->px() - f.w / 2, c->py() - height - mark_bob_ - f.h, f.w, f.h},
-						(p->colour & 0xFFFFFF) | uint32_t(p->mark_alpha) << 24, screen);
+					const SDL_Rect at = {c->px() + c->bob_x - f.w / 2, c->py() + c->bob_y - height - mark_bob_ - f.h,
+						f.w, f.h};
+					draw_page(*page, at, (p->colour & 0xFFFFFF) | uint32_t(p->mark_alpha) << 24, screen);
 				}
 			}
 		}
@@ -2455,8 +2517,8 @@ public:
 			}
 			const int w = font->measure(p->label);
 			const int h = font->line_height();
-			const int x = c->px() - w / 2 - screen.x;
-			const int y = c->py() - int(c->look->params[2]) - screen.y;
+			const int x = c->px() + c->bob_x - w / 2 - screen.x;
+			const int y = c->py() + c->bob_y - int(c->look->params[2]) - screen.y;
 			if (x + w + 2 < 0 || y + h + 2 < 0 || x - 2 > screen.w || y - 2 > screen.h) {
 				continue;
 			}
@@ -3727,6 +3789,7 @@ private:
 	// last frame (their scroll), the texture the water is drawn into and its average colour, the bend's quads.
 	p3::data::RippleMap ripples_;
 	std::unique_ptr<p3::app::SimpleRipples> simple_ripples_;  // With «Water ripples: simple».
+	uint32_t port_rand_ = 12345;  // port_rand's.
 	bool ripple_simple_ = false;  // Which ones were stepped last.
 	uint32_t ripple_last_ = 0;
 	SDL_Point ripple_camera_{};
@@ -3957,8 +4020,8 @@ private:
 			if (!f || c.cells.size() != f->strips.size() || !life_.soldier_shown(c)) {
 				continue;
 			}
-			const SDL_Rect body = {c.px() + p3::data::TownLife::soldier_shift(c) - (f->anchor_x - f->body.x),
-				c.py() - (f->anchor_y - f->body.y) - strip_lift(c), f->body.w, f->body.h};
+			const SDL_Rect body = {c.px() + c.bob_x + p3::data::TownLife::soldier_shift(c) - (f->anchor_x - f->body.x),
+				c.py() + c.bob_y - (f->anchor_y - f->body.y) - strip_lift(c), f->body.w, f->body.h};
 			if (!SDL_HasIntersection(&body, &screen)) {
 				continue;
 			}
@@ -3978,8 +4041,8 @@ private:
 		}
 		const p3::data::LcrRect& r = f->strips[s.index];
 		const SDL_Rect src = {r.x, r.y, r.w, r.h};
-		const SDL_Rect dst = {c.px() + p3::data::TownLife::soldier_shift(c) + r.x - f->anchor_x - camera_x,
-			c.py() + r.y - f->anchor_y - strip_lift(c) - camera_y, r.w, r.h};
+		const SDL_Rect dst = {c.px() + c.bob_x + p3::data::TownLife::soldier_shift(c) + r.x - f->anchor_x - camera_x,
+			c.py() + c.bob_y + r.y - f->anchor_y - strip_lift(c) - camera_y, r.w, r.h};
 		// (0x579D66: the smoke with its [+0x30] below 0xFF in a grey that dark, opaque; a siege's other effects at
 		// their alpha, fading in and out.)
 		const bool grey = (c.mode == 17 || c.mode == 20) && c.effect == 0x24 && c.alpha != 0xFF;
@@ -4039,8 +4102,8 @@ private:
 			}
 			// (0x55E070: an army's soldier's shadow by its place's offset; one on the walls' at its feet's cell, not up.)
 			const int sdy = c.mode == 18 && !c.town_side ? int(c.off_y) : 0;
-			const SDL_Rect dst = {c.px() + p3::data::TownLife::soldier_shift(c) + f->shadow_x - f->anchor_x,
-				c.py() + sdy + f->shadow_y - f->anchor_y, f->shadow.w, f->shadow.h};
+			const SDL_Rect dst = {c.px() + c.bob_x + p3::data::TownLife::soldier_shift(c) + f->shadow_x - f->anchor_x,
+				c.py() + c.bob_y + sdy + f->shadow_y - f->anchor_y, f->shadow.w, f->shadow.h};
 			if (!SDL_HasIntersection(&dst, &screen)) {
 				continue;
 			}
@@ -4177,8 +4240,8 @@ private:
 		if (!texture) {
 			return;
 		}
-		const SDL_Rect dst = {c.px() - (f->anchor_x - f->body.x) + dx, c.py() - (f->anchor_y - f->body.y) + dy, f->body.w,
-			f->body.h};
+		const SDL_Rect dst = {c.px() + c.bob_x - (f->anchor_x - f->body.x) + dx,
+			c.py() + c.bob_y - (f->anchor_y - f->body.y) + dy, f->body.w, f->body.h};
 		if (!SDL_HasIntersection(&dst, &screen)) {
 			return;
 		}
