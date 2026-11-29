@@ -57,7 +57,8 @@ void sea_convoy_date(const SaveGame& save, uint16_t convoy, uint8_t& day, uint8_
 // The largest type ([+0xE]) of a ship and its convoy's ships (0x451F6A..0x451FD0, 0x456DF0..0x456E4C).
 int sea_convoy_type(const SaveGame& save, const SavedShip& ship);
 
-// @fn 0x454F80 (from the direct send: the destination `town`, 0x28 for none; `flag` into [+0x2B2C]): the chosen ships
+// @fn 0x454F80 (from the direct send and the route by points with `flag` 0, the destination `town`, 0x28 for none; from
+// the trade route page's «Activa», 0x48CE2D, with 1 and the route ship's town; `flag` into [+0x2B2C]): the chosen ships
 // checked, each problem a reply (its code, SeaReplies::add); then each group added gets its case. False with no ship
 // of the local player chosen or with a problem; true clears the flag. (The caller shows the replies if any.)
 bool check_sea_order(SaveGame& save, SeaReplies& replies, const std::vector<uint16_t>& chosen, uint8_t town, bool flag);

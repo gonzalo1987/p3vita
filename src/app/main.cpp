@@ -29183,6 +29183,17 @@ int main(int argc, char** argv) {
 			const int stops = int(rows.size());
 			if (row < 0) {
 				if (column == 1) {
+					// «Activa» (0x48CD31): off at once; turned on, the ships chosen are checked first as for a sailing
+					// order (0x48CE21: 0x454F80 with the flag [+0x2B2C], the town the route ship's [+0x39], the convoy's
+					// guide's for a convoy): a problem shows the captains' replies, whose «yes» starts the route anyway
+					// (0x45AF2F, sea_answer); none, the route on with a captain or in a convoy.
+					if (!route_active(save, side.ship) && sailing) {
+						const uint8_t town = save.ships[size_t(route_ship(save, side.ship))].memory.u8(0x39);
+						if (!p3::data::check_sea_order(save, sea_replies, chosen_ships(save, side), town, true)) {
+							show_sea_reply();
+							return;
+						}
+					}
 					route_run(route_active_operation(save, side.ship));
 				} else {
 					route_files_open();

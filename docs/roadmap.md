@@ -430,13 +430,22 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
       de mensajes y sus textos.) (Hecho el 29-11-2026: el marco del minimapa sumado como el del juego, el modo 3 de
       0x4BB7A0; la ciudad bajo el dedo pulsada en el mapa y amarilla en el minimapa; los toques del minimapa como los
       clics del juego, 0x46D2F0, también en el minimapa del mar de la ciudad; los barcos perdidos de vista antes de
-      abrir el mapa, con un fallo del juego corregido con el ajuste.) Quedan los restos pequeños del encargo: ver en
-      pantalla la pregunta de dejar el convoy, quién usa la marca [+0x2B2C] de las respuestas y el rincón de la
-      expedición del mapa.
+      abrir el mapa, con un fallo del juego corregido con el ajuste.) (Hecho el 29-11-2026: las preguntas de los
+      capitanes vistas en pantalla, dejar el convoy, el convoy con un barco sin tripulación y la reparación que se
+      suspende, con sus dos respuestas; la marca [+0x2B2C] es la del botón «Activa» de la ruta comercial, 0x48CE2D,
+      que ahora revisa los barcos elegidos como el juego antes de encender la ruta.) Del rincón de la expedición sale
+      una pieza nueva, abajo: la ventana de la expedición.
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
     arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.
+- [ ] **La expedición** (encontrada el 29-11-2026 con los restos del mapa del mar): en el juego se empieza mandando
+  barcos, con el clic derecho, al rincón de abajo a la izquierda del mapa del mar (x 0x45..0x75, y 0x5CC..0x6C7;
+  0x455CD3 en el envío a un punto 0x455B50, con sus comprobaciones y avisos hasta 0x4562BC; y desde la respuesta de los
+  capitanes, 0x45B2A7), que abre la ventana de la expedición (*0x6E5544, construida por 0x5B8180, con
+  `parchment.ini`; su método +0x120 con el convoy en [+0x94]). El visor no tiene ni el envío a ese rincón ni la ventana:
+  hoy no se puede empezar una expedición (el motor sí las lleva: el suceso 0x12 y su informe). Sin leer aún: la
+  ventana entera y la operación que manda.
 - [ ] **Las filas de la pantalla de opciones que el visor aún no hace** (salen con su valor y sus botones apagados): el
   detalle y el tiempo (los de P2.cfg: con los flecos de la ciudad viva), el volumen de los vídeos y los vídeos de
   sucesos (con los vídeos, apartado 5), los barcos de los convoyes y el guardado automático.

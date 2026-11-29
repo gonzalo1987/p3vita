@@ -47,7 +47,8 @@ std::optional<OperationBytes> route_mode_operation(const SaveGame& save, int shi
 // (−1: on top, it becomes the first). Nothing when it stays.
 std::optional<OperationBytes> route_move_operation(const SaveGame& save, int ship, int row, int target);
 // «Activa» (0x48CD31): the route on → off; off → on with a captain or in a
-// convoy. Nothing otherwise.
+// convoy (once the caller has checked the ships chosen, 0x48CE21's 0x454F80).
+// Nothing otherwise.
 std::optional<OperationBytes> route_active_operation(const SaveGame& save, int ship);
 bool route_active(const SaveGame& save, int ship);
 // The stop whose route «File» saves (0x48C9A0): the ship's, or its convoy's

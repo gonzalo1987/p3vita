@@ -315,7 +315,8 @@ std::optional<OperationBytes> route_active_operation(const SaveGame& save, int s
 	if (s.u8(0x136) & 1) {
 		return operation(0x68, uint32_t(ship), 0, 0, 0);
 	}
-	// (The game first checks the selected ships with its interface, 0x454F80, which shows its own messages.)
+	// (The game first checks the selected ships as a sailing order, 0x454F80 with its flag, which shows the captains'
+	// replies: the viewer's caller, with sea_orders' check_sea_order.)
 	if (s.u16(0x42) < save.captain_count() || s.u16(0x8) < save.convoy_count()) {
 		return operation(0x68, uint32_t(r), 1, 0, 0);
 	}
