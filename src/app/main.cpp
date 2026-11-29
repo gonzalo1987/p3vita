@@ -24456,71 +24456,56 @@ int main(int argc, char** argv) {
 	std::vector<MapPoint> sea_route;
 	// The ship whose route the finger went down on (lit, then taken: SeaMapLife::grab_route); -1 none.
 	int sea_drag_ship = -1;
-	// The game (0x4562BC..): a point on water (0x4474D0) or at a town (0x446D50; elsewhere its points mode sends the
-	// ships straight to the water near it, 0x4565B4 with 0x446E80: a tap on land does nothing here); 8 points at most
-	// ([+0x291C]); each with its cross drawn once (0x4563A1); the operation for a ship whose point isn't frozen
-	// (0x45BDC0: never, without the fixes; with them a frozen point would leave the ship's points short and the next
-	// step past them frees them, 0x538DE0, so the point is refused whole).
+	// The ships an order of the sea map goes to: the chosen ones (chosen_ships, the game's 0x4885A0) or, with none of the
+	// player's, the viewer's fleet ship (the game does nothing then).
+	auto order_ships = [&]() {
+		std::vector<uint16_t> chosen = chosen_ships(save, side);
+		if (std::none_of(chosen.begin(), chosen.end(), [&](uint16_t c) {
+				return c < save.ships.size() && int(save.ships[c].owner()) == save.player;
+			})) {
+			const int index = fleet_ship();
+			chosen.clear();
+			if (index >= 0) {
+				chosen.push_back(uint16_t(index));
+			}
+		}
+		return chosen;
+	};
+	// A tap on the sea: a point of the route by points as the game's (0x4562BC..0x456512): on water (0x4474D0) or at a
+	// town (0x446D50; elsewhere the game's points mode sends the ships straight to the water near it, 0x4565B4 with
+	// 0x446E80: a tap on land does nothing here); 8 points at most ([+0x291C]); its cross drawn once (0x4563A1); the
+	// operation 0x0B for each chosen ship whose point isn't frozen (sea_route_point; 0x45BDC0 never refuses without the
+	// fixes; with them a frozen point would leave the ships' points short, the next step past them freeing them,
+	// 0x538DE0, so the point is refused whole).
 	auto add_route_point = [&](int x, int y) {
-		const int index = fleet_ship();
-		if (!sailing || index < 0 || sea_route.size() >= 8) {
+		const std::vector<uint16_t> chosen = order_ships();
+		if (!sailing || chosen.empty() || sea_route.size() >= 8) {
 			return;
 		}
 		if (!p3::app::SeaMapLife::on_water(sailing->nav(), x, y) && sailing->town_at({int16_t(x), int16_t(y)}) < 0) {
 			return;
 		}
-		if (p3::data::fix_game_bugs() && !p3::app::SeaMapLife::point_not_frozen(save, *sailing, x, y)) {
+		if (p3::data::fix_game_bugs() && !p3::data::sea_point_not_frozen(save, *sailing, x, y)) {
 			return;
 		}
+		const MapPoint point = {int16_t(x), int16_t(y)};
 		run_operations(save, sailing.get(),
-			{route_point_operation(uint32_t(index), uint32_t(sea_route.size()), x, y)});
-		sea_route.push_back({int16_t(x), int16_t(y)});
+			p3::data::sea_route_point(save, *sailing, chosen, uint32_t(sea_route.size()), point));
+		sea_route.push_back(point);
 		if (sea) {
 			sea->life().mark_point(x, y, app_ticks());
 		}
 	};
-	// Why a ship in port can't set sail (Sailing::sail_check, 0x519BA0), as the game tells it; empty if it can.
-	auto sail_problem = [&](const SavedShip& ship, Sailing::SailCheck check) -> std::string {
-		switch (check) {
-		case Sailing::SailCheck::Ok:
-			return {};
-		case Sailing::SailCheck::FewSailors:
-			return game_text(GameText::SailNoCrew, tr("Faltan marineros para zarpar.", "Not enough sailors to set sail."));
-		case Sailing::SailCheck::Tired:
-			return game_text(GameText::SailMutiny, tr("La tripulación necesita descansar.", "The crew needs a rest."));
-		case Sailing::SailCheck::Overloaded:
-			return game_text(GameText::SailOverloaded,
-				tr("Lleva más carga de la que cabe en la bodega.", "The ship is overloaded."));
-		case Sailing::SailCheck::Damaged:
-			return game_text(GameText::SailDamaged, tr("El casco está demasiado dañado para zarpar sin capitán.",
-				"The hull is too damaged to sail without a captain."));
-		case Sailing::SailCheck::PortClosed:
-			return tr("El puerto está bloqueado.", "The port is blockaded.");
-		default:
-			return ship.name() + tr(" no puede zarpar ahora.", " can't set sail now.");
-		}
-	};
-	// X with points: the chosen ship sails along them (0x0B with the step −1). The engine does nothing for a ship
-	// sunk, in the state 0xE, without hull or in a port it can't leave (0x519BA0); no route if a point has no sea near.
+	// «Zarpar» with points (the game's points key let go, 0x45A6B0: sea_send_points): the chosen ships sail them (0x0B
+	// with −1), those that can't with the captains' replies shown; the points cleared. (The viewer's own notices of
+	// before are gone: the game says nothing more.)
 	auto sail_route = [&]() {
-		const int index = fleet_ship();
-		if (!sailing || index < 0) {
-			sea_route.clear();
-			return;
+		const std::vector<uint16_t> chosen = order_ships();
+		if (sailing && !chosen.empty()) {
+			run_operations(save, sailing.get(), p3::data::sea_send_points(save, *sailing, sea_replies, chosen, sea_route));
 		}
-		const SavedShip& ship = save.ships[size_t(index)];
-		std::string problem = ship.town() < save.towns.size() ? sail_problem(ship, sailing->sail_check(ship)) : "";
-		if (problem.empty() && (ship.status() >= kShipSunk || ship.status() == 0xE || ship.health() < 1)) {
-			problem = ship.name() + tr(" no puede zarpar ahora.", " can't set sail now.");
-		}
-		run_operations(save, sailing.get(), {route_point_operation(uint32_t(index), kSailRoute, 0, 0)});
 		sea_route.clear();
-		// What can't be done as a line; the route taken, nothing (the game says nothing: the ship sails).
-		if (!problem.empty()) {
-			notify(problem);
-		} else if (!ship.route) {
-			notify(tr("No hay paso por mar entre esos puntos.", "There's no way by sea through those points."));
-		}
+		show_sea_reply();
 	};
 	// X on the sea map: the game's direct send (0x4565B4..0x456F54) to the town chosen, its AnfahrtPos (0x446D50) the
 	// point: the ships chosen (chosen_ships; with none of the player's, the viewer's fleet ship: the game does nothing
@@ -24531,16 +24516,10 @@ int main(int argc, char** argv) {
 		if (!sailing || save.player < 0) {
 			return;
 		}
-		std::vector<uint16_t> chosen = chosen_ships(save, side);
-		if (std::none_of(chosen.begin(), chosen.end(), [&](uint16_t c) {
-				return c < save.ships.size() && int(save.ships[c].owner()) == save.player;
-			})) {
-			const int index = fleet_ship();
-			if (index < 0) {
-				notify(tr("No tienes ningún barco.", "You have no ship."));
-				return;
-			}
-			chosen = {uint16_t(index)};
+		const std::vector<uint16_t> chosen = order_ships();
+		if (chosen.empty()) {
+			notify(tr("No tienes ningún barco.", "You have no ship."));
+			return;
 		}
 		const int town = int(selection.saved_index);
 		if (town < 0 || size_t(town) >= save.towns.size()) {

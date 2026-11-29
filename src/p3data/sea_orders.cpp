@@ -458,6 +458,137 @@ std::vector<OperationBytes> sea_send(SaveGame& save, const Sailing& sailing, Sea
 	return ops;
 }
 
+std::vector<OperationBytes> sea_route_point(const SaveGame& save, const Sailing& sailing,
+	const std::vector<uint16_t>& chosen, uint32_t step, MapPoint point) {
+	std::vector<OperationBytes> ops;
+	const uint32_t count = ship_count(save);
+	for (const uint16_t s : chosen) {
+		if (s >= count) {
+			continue;
+		}
+		const SavedShip& ship = save.ships[s];
+		const uint16_t state = ship.status();
+		if (sea_point_not_frozen(save, sailing, point.x, point.y) && state != 0x13 && state != kShipSunk && state != 6 &&
+			ship.owner() == uint32_t(save.player)) {
+			ops.push_back(route_point_operation(s, step, point.x, point.y));
+		}
+	}
+	return ops;
+}
+
+std::vector<OperationBytes> sea_send_points(SaveGame& save, const Sailing& sailing, SeaReplies& replies,
+	const std::vector<uint16_t>& chosen, const std::vector<MapPoint>& points) {
+	std::vector<OperationBytes> ops;
+	if (points.empty()) {
+		return ops;
+	}
+	const uint32_t ships = ship_count(save);
+	const uint32_t player = uint32_t(save.player);
+	auto mine = [&](uint16_t s) { return s < ships && save.ships[s].owner() == player; };
+	// 0x45A764..0x45A7CB: the chosen convoys' guides.
+	std::vector<uint16_t> guides;
+	for (const uint16_t s : chosen) {
+		if (mine(s) && in_convoy(save, save.ships[s]) && guide_of(save, save.ships[s]) == s) {
+			guides.push_back(s);
+		}
+	}
+	auto guide_chosen = [&](const SavedShip& ship) {
+		return std::find(guides.begin(), guides.end(), guide_of(save, ship)) != guides.end();
+	};
+	// 0x45A7E5..0x45AAB6: the code 4 for a chosen member whose guide isn't chosen, in its guide's group of the case 0.
+	for (const uint16_t s : chosen) {
+		if (!mine(s)) {
+			continue;
+		}
+		const SavedShip& ship = save.ships[s];
+		if (!in_convoy(save, ship) || guide_chosen(ship) || guide_of(save, ship) == s) {
+			continue;
+		}
+		const uint16_t guide = guide_of(save, ship);
+		auto it = std::find_if(replies.groups.begin(), replies.groups.end(),
+			[&](const SeaReply& r) { return r.kind == 0 && r.key == guide; });
+		if (it != replies.groups.end()) {
+			it->ships.push_back(s);
+			it->codes.push_back(4);
+			continue;
+		}
+		SeaReply r;
+		r.key = guide;
+		r.ships = {s};
+		r.codes = {4};
+		replies.groups.push_back(r);
+	}
+	check_sea_order(save, replies, chosen, 0xFF, false);
+	for (SeaReply& r : replies.groups) {
+		r.point = {-1, -1};
+	}
+	// 0x45AB15..0x45AEC8: the operations.
+	for (const uint16_t c : chosen) {
+		if (c >= ships) {
+			continue;
+		}
+		uint16_t s = c;
+		bool replied = false;
+		if (in_convoy(save, save.ships[c])) {
+			const auto& cv = save.convoys[save.ships[c].memory.u16(0x8)];
+			for (const SeaReply& r : replies.groups) {
+				if (r.key != cv.u16(0x10)) {
+					continue;
+				}
+				for (const uint16_t x : r.ships) {
+					int guard = 0;
+					for (uint32_t m = cv.u16(0xA); m < ships && guard < 0x400; m = save.ships[m].memory.u16(0x6), ++guard) {
+						replied |= m == x;
+					}
+				}
+			}
+			if (replied) {
+				continue;
+			}
+			// (0x45AC12: the convoy's guide among the chosen ships is the one sent.)
+			if (std::find(chosen.begin(), chosen.end(), cv.u16(0x10)) != chosen.end()) {
+				s = cv.u16(0x10);
+			}
+		} else {
+			for (const SeaReply& r : replies.groups) {
+				if (r.key > save.convoy_count() && std::find(r.ships.begin(), r.ships.end(), c) != r.ships.end()) {
+					replied = true;
+				}
+			}
+			if (replied) {
+				continue;
+			}
+		}
+		if (s >= ships) {
+			continue;
+		}
+		const SavedShip& ship = save.ships[s];
+		const int type = sea_convoy_type(save, ship);
+		size_t k = 0;
+		while (k < points.size() && sea_point_for_type(save, sailing, points[k].x, points[k].y, type)) {
+			++k;
+		}
+		if (k < points.size()) {
+			replies.too_large(save, s);
+			continue;
+		}
+		if (!sea_point_not_frozen(save, sailing, points.back().x, points.back().y)) {
+			break;  // (0x45ADA8: the rest of the ships left too.)
+		}
+		if (in_convoy(save, ship)) {
+			const uint16_t guide = guide_of(save, ship);
+			if (std::any_of(guides.begin(), guides.end(), [&](uint16_t g) { return g != c && guide == g; })) {
+				continue;
+			}
+			if (!(save.convoys[ship.memory.u16(0x8)].u8(0x14) & 2)) {
+				continue;
+			}
+		}
+		ops.push_back(route_point_operation(s, kSailRoute, 0, 0));
+	}
+	return ops;
+}
+
 std::vector<OperationBytes> sea_answer(SaveGame& save, const Sailing& sailing, SeaReplies& replies, bool yes) {
 	std::vector<OperationBytes> ops;
 	if (replies.groups.empty()) {

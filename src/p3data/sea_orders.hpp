@@ -72,6 +72,21 @@ bool check_sea_order(SaveGame& save, SeaReplies& replies, const std::vector<uint
 std::vector<OperationBytes> sea_send(SaveGame& save, const Sailing& sailing, SeaReplies& replies,
 	const std::vector<uint16_t>& chosen, uint8_t town, MapPoint point);
 
+// A point of the route by points (0x4563D0..0x456512, the step [+0x291C]): for each chosen ship of the player's, not in
+// the state 0x13, 0x11 or 6, the point not frozen (0x45BDC0; the largest type of its convoy is worked out and not
+// used), the operation 0x0B {ship, step, x, y}.
+std::vector<OperationBytes> sea_route_point(const SaveGame& save, const Sailing& sailing,
+	const std::vector<uint16_t>& chosen, uint32_t step, MapPoint point);
+// @fn 0x45A6B0 (each frame: the points key let go with points set; here the viewer's «Zarpar»): as the direct send,
+// the chosen convoys' guides, the code 4 for their members whose guide isn't chosen (always the case 0 here),
+// check_sea_order for the town 0xFF, every group without a point; then for each chosen ship (none of a reply's; a
+// member of a convoy whose guide is chosen sends the guide): every point checked for its convoy's largest type
+// (0x45BCF0; one refused, its reply 0x45B9C0 and the ship left), the last one for the ice (0x45BDC0; refused, the rest
+// of the ships left too: a slip), a member of another chosen guide's convoy or a convoy without [+0x14] & 2 left, else
+// the operation 0x0B {ship, −1}: it sails its points. (The points then cleared, [+0x291C] and [+0x2B1E]: the caller.)
+std::vector<OperationBytes> sea_send_points(SaveGame& save, const Sailing& sailing, SeaReplies& replies,
+	const std::vector<uint16_t>& chosen, const std::vector<MapPoint>& points);
+
 // @fn 0x45AF00 (the replies' window closed; `yes` its first button): with the flag [+0x2B2C], «yes» the operation 0x68
 // {the first ship's convoy's guide, or the ship, 1}; else by the first group's case, «yes» sending: 0 (leave the convoy)
 // and 7 (an outrigger) each ship (0x00 to the group's point, the town there by 0x446D50 or 0xFF; with no point the

@@ -425,9 +425,10 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     con oficina; la guarida pirata encontrada para el encargo del Gobernador marcada en negro; 0x452600: los nombres en
     la fuente 3, amarillo claro con contorno negro, alineados como dice la tabla) y los números de los puertos y de los
     convoyes en la fuente 0, centrados. Queda:
-    - Las órdenes del mapa como las del juego: un barco grande (Kogge, Holk) no puede ir a las ciudades de río (Colonia,
-      Torum, Nóvgorod: 0x45BCF0, con el mensaje de 0x45B9C0) y el visor lo deja con ✕; el juego manda a todos los barcos
-      elegidos (0x456758.., 0x4563D0.., 0x45A6B0) y el visor solo al suyo (`fleet_ship`).
+    - (Hecho el 29-11-2026: las órdenes del mapa como las del juego, `p3data/sea_orders`: ✕ y la ruta por puntos mandan
+      a todos los barcos elegidos, revisados como el juego, con las respuestas y preguntas de los capitanes en la ventana
+      de mensajes y sus textos.) Quedan los restos pequeños del encargo (el modo 0x4BB7A0(3) de los marcos, la ciudad
+      bajo el ratón del minimapa, un barco perdido de vista antes de abrir el mapa).
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
