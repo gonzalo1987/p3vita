@@ -600,18 +600,28 @@ void TownLife::sequence_end(Creature& c) {
 		return;
 	}
 	if (c.mode != 0) {
-		// On a road (0x55A03C): walking on, but rounding a corner; a gesture once if the way ahead is taken and it isn't
-		// at the road's point yet (not hurrying). The stack's cells of this branch are read as best they could be.
-		if (c.corner == 2 || c.seq != 2) {
+		// On a road (0x55A03C): rounding a corner ([+0x3F] 2) the sequence after left as it is (after a gesture, its
+		// last frame held, 0xA3, until the corner is rounded); else walking on (2), but a gesture once (0x83) if the way
+		// ahead is taken (0x55A2C0), it walks (2), it isn't at the road's point and it isn't hurrying ([+0x41]).
+		// A game slip, fixed with the fixes: the creature's cell (0x58D030) is written into a three-word place from its
+		// start (its first word then reused for the 2), so «at the point» compares the cell's y with the point's x and an
+		// unset stack word with the point's y — never equal (the stack's word taken as differing): a walker gestures
+		// blocked even at its point. With the fixes, the two cells compared (roadmap «El gesto de los paseantes»).
+		if (c.corner == 2) {
+			return;
+		}
+		if (c.seq != 2 || can_go(c, c.dir, true, true)) {
 			c.next_seq = 2;
 			return;
 		}
-		const TownPath* p = road_path(c.mode, c.road);
-		const TownCell2 here = life_pixel_cell(c.px(), c.py());
-		const TownCell2 at = p && c.point < p->size() ? life_pixel_cell((*p)[c.point][0], (*p)[c.point][1]) : here;
-		if (!can_go(c, c.dir, true, true) && here != at && !c.flee) {
-			c.next_seq = 0x83;
+		bool away = true;
+		if (fix_game_bugs()) {
+			const TownPath* p = road_path(c.mode, c.road);
+			const TownCell2 here = life_pixel_cell(c.px(), c.py());
+			const TownCell2 at = p && c.point < p->size() ? life_pixel_cell((*p)[c.point][0], (*p)[c.point][1]) : here;
+			away = here != at;
 		}
+		c.next_seq = away && !c.flee ? 0x83 : 2;
 		return;
 	}
 	if (c.seq != 2) {

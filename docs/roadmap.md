@@ -1097,6 +1097,13 @@ pero mira la helada en la misma palabra de 16 bits que los témpanos: nunca rech
 de `fix_game_bugs()` con la situación de la ciudad, como los témpanos (`SeaMapLife::point_not_frozen`; hoy lo mira el
 arrastre de una ruta; los puntos tocados, con las cruces de la ruta por puntos).
 
+**El gesto de los paseantes de los caminos** (0x55A03C; 29-11-2026, seguro, leído en el código): un paseante de un
+camino con el paso cortado hace un gesto si no está aún en el punto del camino, pero el juego escribe su casilla
+(0x58D030) al principio de un sitio de tres palabras: compara la y de su casilla con la x del punto y una palabra de la
+pila sin escribir con la y del punto, que nunca coinciden. Así hace el gesto también en el punto. Solo es la vista (y
+raro: en 6 000 fotogramas de Lübeck, ningún paseante atascado en su punto). Reproducido (la palabra de la pila tomada
+como distinta); corregido detrás de `fix_game_bugs()`: con el ajuste se comparan las dos casillas.
+
 **Los barcos que se pierden de vista** (0x4530B0; 29-11-2026, seguro, leído en el código): el mapa del mar apaga en 10
 ticks cada barco que deja de verse, pero le baja el alfa después de dibujarlo y por los ticks pasados desde la última
 vez que se pintó; si esos 10 ticks pasan sin pintarse el mapa (en la ciudad, antes de abrir el mapa la primera vez, o a
