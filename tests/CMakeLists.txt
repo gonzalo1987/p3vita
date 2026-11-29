@@ -207,3 +207,6 @@ target_link_libraries(bink_test PRIVATE p3data)
 target_compile_options(bink_test PRIVATE -Wall -Wextra)
 
 add_test(NAME bink COMMAND bink_test)
+
+# The town view's ripples against the game's (tools/oracle/compare_ripples, re/emu/sesion50/ripcmp.sh).
+add_test(NAME ripples COMMAND compare_ripples --check)

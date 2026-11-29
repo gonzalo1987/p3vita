@@ -78,6 +78,7 @@ add_library(p3data STATIC
 	sound.cpp
 	tile_anims.cpp
 	port_scene.cpp
+	ripples.cpp
 	town.cpp
 	town_buildings.cpp
 	thresholds.cpp

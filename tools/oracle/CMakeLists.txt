@@ -36,3 +36,8 @@ add_executable(compare_port compare_port.cpp)
 
 target_link_libraries(compare_port PRIVATE p3data)
 target_compile_options(compare_port PRIVATE -Wall -Wextra)
+
+add_executable(compare_ripples compare_ripples.cpp)
+
+target_link_libraries(compare_ripples PRIVATE p3data)
+target_compile_options(compare_ripples PRIVATE -Wall -Wextra)
