@@ -111,6 +111,7 @@ constexpr uint32_t kTileCrane = 0x16;
 constexpr uint32_t kTileMarketStall = 0x06;
 constexpr uint32_t kTileRoadEdge = 0x17;  // strasse_rand*: a paved street's edges (its second parameter their kind)
 constexpr uint32_t kTileTree = 0x14;
+constexpr uint32_t kTileGrass = 0x28;  // GRASS_VARI_*: the ground's grass
 
 // Banderas de la ciudad que activan objetos fijos.
 constexpr uint32_t kFlagMarketStalls = 0x100;
@@ -596,40 +597,78 @@ void put_placed(const TileSet& tiles, const std::vector<Placed>& placed, TownMap
 
 // The town's built streets (0x5218A3, the end of 0x521580), after its buildings: each cell 0x81 of its grid (a street
 // the town has paved: 0x4FB580; its [x · height + y], from the last column and row back) gets a road's edge (.let
-// type 0x17) through 0x590680: 0x5928A0 picks of the class's tiles (by number, 0x586EB0) sorted by their second
+// type 0x17) through 0x590680: @fn 0x5928A0 picks of the class's tiles (by number, 0x586EB0) sorted by their second
 // parameter (their [+0x40], 0x582E90; the swaps of 0x5898A9) one of the first kind's (0), the cell's (x + 1) · y + x
-// modulo their count; 0x58DB40 puts it in the ground (0x58DF80, 0x58E180) and, unless the ground there was already a
-// road's edge or of class 0x10, takes away the tree standing on it (0x58DC81: a whole tree, 0x58DF80 on the objects).
-// `dx`, `dy` as place_saved_buildings's.
+// modulo their count. @fn 0x58DB40 puts it in the ground: @fn 0x58DF80 empties its footprint there, a ground tile of
+// several cells under it taken away whole (its front cell found by @fn 0x590960, then @fn 0x58DD70) and its cells left
+// with the grass 0x5928A0(0x28, 0, 1) gives (GRASS_VARI_*: the first kind's second, 1 modulo their count); then
+// @fn 0x58E180 puts the edge (and redraws the ground's cache: the viewer draws it each frame); unless the ground there
+// was already a road's edge or of class 0x10, the tree standing on it taken away (0x58DC81: a whole tree, 0x58DF80 on
+// the objects). `dx`, `dy` as place_saved_buildings's.
 void pave_built_streets(const SavedTown& saved, const TileSet& tiles, TownMap& town, int dx, int dy) {
 	const int32_t width = saved.memory.s32(0x7A8);
 	const int32_t height = saved.memory.s32(0x7AC);
 	if (width <= 0 || height <= 0 || saved.grid.size() < size_t(width) * size_t(height)) {
 		return;
 	}
-	std::vector<const TileDef*> edges;
-	for (const auto& [id, tile] : tiles) {
-		if (tile.type == kTileRoadEdge) {
-			edges.push_back(&tile);
-		}
-	}
-	std::sort(edges.begin(), edges.end(), [](const TileDef* a, const TileDef* b) { return a->id < b->id; });
-	auto kind = [](const TileDef* t) { return t->params.size() >= 2 ? uint8_t(t->params[1]) : uint8_t(0); };
-	for (size_t i = 0; i < edges.size(); ++i) {
-		for (size_t j = i + 1; j < edges.size(); ++j) {
-			if (kind(edges[i]) > kind(edges[j])) {
-				std::swap(edges[i], edges[j]);
+	// 0x5928A0's list of a class's tiles of the first kind, in its order.
+	auto first_kind = [&](uint32_t type) {
+		std::vector<const TileDef*> list;
+		for (const auto& [id, tile] : tiles) {
+			if (tile.type == type) {
+				list.push_back(&tile);
 			}
 		}
-	}
-	size_t first_kind = 0;
-	while (first_kind < edges.size() && kind(edges[first_kind]) == 0) {
-		++first_kind;
-	}
-	if (first_kind == 0) {
+		std::sort(list.begin(), list.end(), [](const TileDef* a, const TileDef* b) { return a->id < b->id; });
+		auto kind = [](const TileDef* t) { return t->params.size() >= 2 ? uint8_t(t->params[1]) : uint8_t(0); };
+		for (size_t i = 0; i < list.size(); ++i) {
+			for (size_t j = i + 1; j < list.size(); ++j) {
+				if (kind(list[i]) > kind(list[j])) {
+					std::swap(list[i], list[j]);
+				}
+			}
+		}
+		size_t n = 0;
+		while (n < list.size() && kind(list[n]) == 0) {
+			++n;
+		}
+		list.resize(n);
+		return list;
+	};
+	const std::vector<const TileDef*> edges = first_kind(kTileRoadEdge);
+	if (edges.empty()) {
 		return;
 	}
+	const std::vector<const TileDef*> grasses = first_kind(kTileGrass);
+	const uint16_t grass = grasses.empty() ? 0 : grasses[1 % grasses.size()]->id;
 	auto at = [&](int x, int y) { return size_t(y) * size_t(town.width) + size_t(x); };
+	auto tile_of = [&](uint16_t id) -> const TileDef* {
+		const auto t = tiles.find(id);
+		return t != tiles.end() ? &t->second : nullptr;
+	};
+	// 0x590960: from a cell of a tile to its front cell: down (0x80) while inside it (its slice 0xFF), then down-left
+	// (0xA0) along its right side or down-right (0x60) along its left one, by its slice against its columns.
+	auto front_cell = [&](int& x, int& y, const TileDef& t) {
+		for (int guard = 0; in_map(town, x, y) && (town.ground[at(x, y)].aux & 0xFF) == 0xFF && guard < 64; ++guard) {
+			y += 2;
+		}
+		if (!in_map(town, x, y)) {
+			return false;
+		}
+		const int slice = town.ground[at(x, y)].aux & 0xFF;
+		if (slice >= t.cols) {
+			for (int k = 0; k <= slice - t.cols; ++k) {
+				++y;
+				x -= y & 1;
+			}
+		} else {
+			for (int k = 0; k < t.cols - 1 - slice; ++k) {
+				++y;
+				x += 1 - (y & 1);
+			}
+		}
+		return in_map(town, x, y);
+	};
 	NaturalGroups naturals;
 	bool grouped = false;
 	for (int32_t x = width - 1; x >= 0; --x) {
@@ -642,11 +681,31 @@ void pave_built_streets(const SavedTown& saved, const TileSet& tiles, TownMap& t
 			if (!in_map(town, vx, vy)) {
 				continue;
 			}
-			const uint32_t pick = (uint32_t(x + 1) * uint32_t(y) + uint32_t(x)) % uint32_t(first_kind);
-			TownCell& ground = town.ground[at(vx, vy)];
-			const auto old = tiles.find(ground.tile);
-			const uint32_t old_type = old != tiles.end() ? old->second.type : 0;
-			ground = {edges[pick]->id, 0};
+			const TileDef& edge = *edges[(uint32_t(x + 1) * uint32_t(y) + uint32_t(x)) % uint32_t(edges.size())];
+			const TileDef* old = tile_of(town.ground[at(vx, vy)].tile);
+			const uint32_t old_type = old ? old->type : 0;
+			// 0x58DF80 on the ground: each cell of the edge's footprint emptied, a tile of several cells there taken
+			// away whole with the grass in its place; then 0x58E180 the edge on them.
+			for_footprint(vx, vy, edge.cols, edge.rows, [&](const FootprintCell& c) {
+				if (!in_map(town, c.x, c.y)) {
+					return;
+				}
+				const TileDef* there = tile_of(town.ground[at(c.x, c.y)].tile);
+				int fx = c.x;
+				int fy = c.y;
+				if (there && (there->cols > 1 || there->rows > 1) && front_cell(fx, fy, *there)) {
+					for_footprint(fx, fy, there->cols, there->rows, [&](const FootprintCell& d) {
+						if (in_map(town, d.x, d.y)) {
+							town.ground[at(d.x, d.y)] = {grass, 0};
+						}
+					});
+				}
+			});
+			for_footprint(vx, vy, edge.cols, edge.rows, [&](const FootprintCell& c) {
+				if (in_map(town, c.x, c.y)) {
+					town.ground[at(c.x, c.y)] = {edge.id, c.slice};
+				}
+			});
 			if (old_type == 0x10 || old_type == kTileRoadEdge) {
 				continue;
 			}

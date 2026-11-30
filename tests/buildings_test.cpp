@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 #include "p3data/building_site.hpp"
 #include "p3data/town_buildings.hpp"
@@ -189,6 +190,50 @@ void test_streets() {
 	again.objects.resize(16 * 16);
 	place_saved_buildings(saved, 0, 2, tiles, nullptr, again);
 	check(again.ground[size_t(1) * 16 + 1].tile == 11, "(1 + 1) · 1 + 1 = 3, 0 modulo 3: the first, 11");
+
+	// A ground tile of 2 · 2 under a paved street (0x58DF80): taken away whole from its front cell (0x590960) and its
+	// cells left with the grass 0x5928A0(0x28, 0, 1) gives (the first kind's second: 31), the street's cell the edge.
+	// Its footprint from (8, 10): (8, 10) slice 1, (8, 9) slice 2, (7, 9) slice 0, (8, 8) inside (0xFF).
+	tiles[30] = tile("gras_a", 30, 0x28, 1, 1);
+	tiles[31] = tile("gras_b", 31, 0x28, 1, 1);
+	tiles[32] = tile("gras_c", 32, 0x28, 1, 1);
+	tiles[33] = tile("gras_d", 33, 0x28, 1, 1);
+	tiles[33].params = {0, 1};
+	tiles[21] = tile("platz_2x2", 21, 0x0C, 2, 2);
+	auto big_town = [&]() {
+		TownMap t;
+		t.width = 16;
+		t.height = 16;
+		t.ground.assign(16 * 16, TownCell{20, 0});
+		t.objects.resize(16 * 16);
+		t.ground[size_t(10) * 16 + 8] = {21, 1};
+		t.ground[size_t(9) * 16 + 8] = {21, 2};
+		t.ground[size_t(9) * 16 + 7] = {21, 0};
+		t.ground[size_t(8) * 16 + 8] = {21, 0xFF};
+		return t;
+	};
+	for (const int y : {9, 8}) {
+		SavedTown one = town_with_lists(0xFFFF, 0xFFFF);
+		one.memory.s32(0x7A8) = 16;
+		one.memory.s32(0x7AC) = 16;
+		one.grid.assign(16 * 16, 0);
+		one.grid[8 * 16 + size_t(y)] = 0x81;
+		TownMap t = big_town();
+		place_saved_buildings(one, 0, 2, tiles, nullptr, t);
+		const uint32_t pick = (8 + 1) * uint32_t(y) + 8;
+		const uint16_t edge_id = pick % 3 == 0 ? 11 : pick % 3 == 1 ? 13 : 14;
+		bool grass = true;
+		for (const auto& [cx, cy] : {std::pair<int, int>{8, 10}, {8, 9}, {7, 9}, {8, 8}}) {
+			if (cy != y || cx != 8) {
+				grass = grass && t.ground[size_t(cy) * 16 + size_t(cx)].tile == 31 &&
+					t.ground[size_t(cy) * 16 + size_t(cx)].aux == 0;
+			}
+		}
+		check(t.ground[size_t(y) * 16 + 8].tile == edge_id, "the street's cell under a big tile: the edge");
+		check(grass, y == 9 ? "a big tile under a street by its side: its other cells the grass"
+							: "a big tile under a street inside it: its other cells the grass");
+		check(t.ground[size_t(10) * 16 + 9].tile == 20, "the cells round it as they were");
+	}
 }
 
 // A pirate nest's tower burning in a battle's view (0x515C00): drawn only while its object was there; its site's fire.

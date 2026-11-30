@@ -467,8 +467,8 @@ public:
 	// from 0x599040 and 0x620CC1): a puff of smoke at the town's point (`x16`, `y16`, 16.16), its creature 48 pixels lower
 	// (0x57A2C4: so that it stands before what burns) and drawn as much and `rise` higher (0x579D96..); played once, then
 	// gone (0x57A8C0), moving by (`move_x`, `move_y`) (16.16 a ms: a damaged ship's, by the port's wind). `alpha` its
-	// [+0x30], drawn as a grey that dark (0x579D6B; a ship's by its hull); 0x550A70 and 0x599040 never set it (the
-	// heap's leftover, whatever it held): taken as 0xFF there, the picture as it is. Added after the creatures' next step.
+	// [+0x30], drawn as a grey that dark (0x579D6B; a ship's by its hull); 0x550A70 and 0x599040 leave it as the class's
+	// constructor @fn 0x579A00 sets it, 0xFF: the picture as it is. Added after the creatures' next step.
 	void smoke(int32_t x16, int32_t y16, uint16_t rise, uint8_t dir, uint8_t alpha = 0xFF, int32_t move_x = 0,
 		int32_t move_y = 0);
 	// The snow shown ([view+0x504], the season's mode: 2..5 the snow's levels): the footprints only then.

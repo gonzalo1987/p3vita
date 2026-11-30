@@ -8,6 +8,7 @@
 #include "p3data/game_options.hpp"
 #include "p3data/aim.hpp"
 #include "p3data/battle/battles.hpp"
+#include "p3data/battle/battle_math.hpp"
 #include "p3data/image.hpp"
 #include "p3data/sound.hpp"
 #include "p3data/game_memory.hpp"
@@ -458,7 +459,8 @@ const BattleView::Anim* BattleView::ship_look(int type, int hull, int sails) con
 	return nullptr;
 }
 
-void BattleView::spawn(const std::string& path, int dir, float x, float y, uint32_t now, float vx, float vy, Uint8 alpha) {
+void BattleView::spawn(const std::string& path, int dir, float x, float y, uint32_t now, float vx, float vy,
+	Uint8 alpha, Uint8 grey) {
 	if (effects_.size() >= kMaxEffects) {
 		return;
 	}
@@ -471,19 +473,25 @@ void BattleView::spawn(const std::string& path, int dir, float x, float y, uint3
 	e.vy = vy;
 	e.start = now;
 	e.alpha = alpha;
+	e.grey = grey;
 	effects_.push_back(e);
 }
 
-// A puff of the burning smoke (0x12/0x24) about (x, y), within 10 each way (the game's by rand() % 20 − 10),
-// drifting with the wind ([+0x670], [+0x671]: the game's [+0x40], [+0x44] of the sprite).
-void BattleView::smoke(const SaveGame& save, size_t battle, float x, float y, uint32_t now) {
+// A puff of the burning smoke (0x12/0x24) about (x, y), within 10 each way (the game's rand() % 20 − 10, the y's by
+// 11 / 17 as the battle's places), drifting with the battle's wind as the game's sprite (its [+0x40] (sine · strength +
+// 500) / 1000 and [+0x44] (500 − cosine · strength) / 1000 in 16.16 pixels a ms, the wind [+0x670] and its strength
+// [+0x671]: 0x620DB3..0x620E8F, 0x601A09..), in the grey `grey` (its [+0x30], set after it is made: 0x579D66 draws a
+// smoke under 0xFF in that grey, opaque) and `lift` pixels higher (its number's third byte, [+0x2E], by 0x57A2D7: the
+// towers' 0x400024 64).
+void BattleView::smoke(const SaveGame& save, size_t battle, float x, float y, uint32_t now, Uint8 grey, int lift) {
 	const BattleGraph& g = save.battles;
-	const int dir = g.get<uint8_t>(battle, 0x670);
-	const float strength = float(g.get<uint8_t>(battle, 0x671));
-	const float vx = sine256(dir) * strength / 16.0f;
-	const float vy = -sine256(dir + 0x40) * strength / 16.0f * 11.0f / 17.0f - 6.0f;
-	spawn(kBurning, 0, x + float(int(next_random() % 20) - 10), y + float(int(next_random() % 20) - 10) * 11.0f / 17.0f,
-		now, vx, vy);
+	const uint32_t dir = g.get<uint8_t>(battle, 0x670);
+	const int32_t strength = g.get<uint8_t>(battle, 0x671);
+	const float vx = float((p3::data::battle_math::sine(dir) * strength + 500) / 1000) * 1000.0f / 65536.0f;
+	const float vy = float((500 - p3::data::battle_math::cosine(dir) * strength) / 1000) * 1000.0f / 65536.0f;
+	const float dy = float(int(next_random() % 20) - 10) * 11.0f / 17.0f;
+	const float dx = float(int(next_random() % 20) - 10);
+	spawn(kBurning, 0, x + dx, y + dy - float(lift), now, vx, vy, 255, grey);
 }
 
 void BattleView::add_effects(const SaveGame& save, size_t battle, const std::vector<BattleEffect>& effects,
@@ -533,7 +541,8 @@ void BattleView::add_effects(const SaveGame& save, size_t battle, const std::vec
 }
 
 // A frame of an animation with its anchor at (x, y) on the screen (and its shadow first, if asked).
-void BattleView::draw_frame(const Anim& a, int dir, int frame, int x, int y, Uint8 alpha, bool shadow) const {
+void BattleView::draw_frame(const Anim& a, int dir, int frame, int x, int y, Uint8 alpha, bool shadow,
+	Uint8 grey) const {
 	const std::vector<LcrFrame>& frames = a.lcr.directions[size_t(dir) % a.lcr.directions.size()];
 	if (frames.empty()) {
 		return;
@@ -552,9 +561,15 @@ void BattleView::draw_frame(const Anim& a, int dir, int frame, int x, int y, Uin
 	if (alpha != 255) {
 		SDL_SetTextureAlphaMod(a.body, alpha);
 	}
+	if (grey != 255) {
+		SDL_SetTextureColorMod(a.body, grey, grey, grey);
+	}
 	SDL_RenderCopy(renderer_, a.body, &src, &dst);
 	if (alpha != 255) {
 		SDL_SetTextureAlphaMod(a.body, 255);
+	}
+	if (grey != 255) {
+		SDL_SetTextureColorMod(a.body, 255, 255, 255);
 	}
 }
 
@@ -1221,10 +1236,12 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 				sinking = &s;
 			}
 		} else if (3 * int64_t(ship.health()) <= 2 * int64_t(ship.max_health()) && ship.max_health() > 0) {
-			// 0x620CDE: a ship at two thirds of its hull or less smokes, a puff each 1200 · hull / max + 200 ms.
+			// 0x620CDE: a ship at two thirds of its hull or less smokes, a puff each 1200 · hull / max + 200 ms, in
+			// the grey 25 + 345 · hull / max (0x620D5F..0x620D96: the more damaged the darker).
 			uint32_t& next = burning_[e];
 			if (int32_t(now - next) >= 0) {
-				smoke(save, battle, ax, ay, now);
+				smoke(save, battle, ax, ay, now,
+					uint8_t(345 * uint32_t(std::max(ship.health(), 0)) / uint32_t(ship.max_health()) + 0x19));
 				next = now + uint32_t(1200 * int64_t(std::max(ship.health(), 0)) / ship.max_health()) + 200;
 			}
 		}
@@ -1373,7 +1390,7 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 				}
 				const int x = int(it->x + it->vx * float(age) / 1000.0f) - camera_x;
 				const int y = top + int(it->y + it->vy * float(age) / 1000.0f) - camera_y;
-				draw_frame(*a, it->dir, int(frame), x, y, it->alpha, false);
+				draw_frame(*a, it->dir, int(frame), x, y, it->alpha, false, it->grey);
 			} else if (age > 5000) {
 				it = effects_.erase(it);  // Never loaded in time.
 				continue;
@@ -1383,7 +1400,9 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 	};
 	draw_effects(true);
 	// A sinking ship's lower part (0x12/0x40..0x43: the number's 0x40, the water's list, under every ship), once at its
-	// frames per second; without the view's animations (DETAILS 0) not drawn at all: the effect's draw @fn 0x579B80,
+	// frames per second, at the alpha its [+0x30] gets when it is made (0x6201E7, 0x620255, 0x620317: 0x80, a holk's
+	// 0xFF; 0x579D85 draws an effect but the smoke at that alpha); without the view's animations (DETAILS 0) not drawn
+	// at all: the effect's draw @fn 0x579B80,
 	// its placing 0x57A150 (no water list, no ripple drops), its look's change 0x57A4A0, its going 0x57A650, its step
 	// @fn 0x57A8C0 (at 0x57AC70: its frame and place kept, no dirty rectangles) and 0x57B110 (at 0x57B142) all skip the
 	// numbers 0x40..0x43 when [view+0xC594] is 0: the part lives its time unseen.
@@ -1396,8 +1415,10 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 			if (const Anim* a = anim(s.lower)) {
 				const uint32_t fps = std::max<uint32_t>(a->lcr.fps, 1);
 				const size_t frame = size_t((now - s.start) * fps / 1000);
+				const uint32_t index = save.battles.get<uint32_t>(d.entry, 0x4);
+				const bool holk = index < save.ships.size() && (save.ships[index].type() & 3) == 3;
 				if (frame < a->lcr.directions[0].size()) {
-					draw_frame(*a, 0, int(frame), d.x, d.y, 255, false);
+					draw_frame(*a, 0, int(frame), d.x, d.y, holk ? 0xFF : 0x80, false);
 				}
 			}
 		}
@@ -1456,8 +1477,8 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 				}
 				if (part == &s.upper && frame < 10 && now - s.smoke >= 50) {
 					s.smoke = now;
-					smoke(save, battle, d.ax, d.ay, now);
-					smoke(save, battle, d.ax, d.ay, now);
+					smoke(save, battle, d.ax, d.ay, now, 0x19);  // (Their [+0x30] 0x19: 0x6209BB.)
+					smoke(save, battle, d.ax, d.ay, now, 0x19);
 				}
 			}
 			continue;
@@ -1692,7 +1713,8 @@ void BattleView::draw_towers(const SaveGame& save, size_t battle, int camera_x, 
 		const float ay = float(screen_y(y));
 		if (int64_t(strength) * 3 <= 0x5FB40) {
 			if (int32_t(now - t.next_smoke) >= 0) {
-				smoke(save, battle, ax, ay, now);
+				// (The number 0x400024: 64 higher; its grey 25 + 345 · strength / 196000, 0x6019DA..0x601A06.)
+				smoke(save, battle, ax, ay, now, uint8_t(int64_t(strength) * 345 / 196000 + 0x19), 0x40);
 				t.next_smoke = now + 200 + uint32_t(int64_t(strength) * 1200 / 196000);
 			}
 		}

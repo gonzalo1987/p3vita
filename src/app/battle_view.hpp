@@ -185,6 +185,7 @@ private:
 		float vy = 0;
 		uint32_t start = 0;
 		Uint8 alpha = 255;
+		Uint8 grey = 255;  // A smoke's [+0x30] under 0xFF: drawn in that grey, opaque (0x579D66).
 		bool water = false;  // Its number has 0x40 (0x57A354): in the water's list, drawn before the ships.
 	};
 	// A sinking ship (its [+0x12A] bit 4): once its course is near one of 8 (0x6201A7), its upper and lower
@@ -221,9 +222,9 @@ private:
 	const Anim* anim(const std::string& path) const;
 	const Anim* ship_look(int type, int hull, int sails) const;
 	void spawn(const std::string& path, int dir, float x, float y, uint32_t now, float vx = 0, float vy = 0,
-		Uint8 alpha = 255);
-	void smoke(const p3::data::SaveGame& save, size_t battle, float x, float y, uint32_t now);
-	void draw_frame(const Anim& a, int dir, int frame, int x, int y, Uint8 alpha, bool shadow) const;
+		Uint8 alpha = 255, Uint8 grey = 255);
+	void smoke(const p3::data::SaveGame& save, size_t battle, float x, float y, uint32_t now, Uint8 grey, int lift = 0);
+	void draw_frame(const Anim& a, int dir, int frame, int x, int y, Uint8 alpha, bool shadow, Uint8 grey = 255) const;
 	// The battle's reefs ([+0x872 + 8k]: x, y, w, h in the town view's cells, the front one; 0x5944E0: a tile of
 	// type 0x12 of that size, `riffWxH`, over its ground `riffWxH_unten` of type 0x11, its parameter 1) and sand
 	// banks ([+0x672 + 8k]; 0x594640: type 0x13, `sandbank…`, chosen by x · y among those of the size).

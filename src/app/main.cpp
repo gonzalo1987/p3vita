@@ -172,6 +172,25 @@ constexpr float kSmallFontHeight = 18;
 constexpr int kBarHeight = 34;
 constexpr int kBarMargin = 12;
 constexpr int kTapDistance = 12;  // Píxeles que puede moverse un dedo en un toque.
+
+// A box dragged to choose ships (main's `drag_box`), in the map's pixels: where it began and where the finger is now
+// (clamped as the game's to the view: 0x598AE0 in the town, 0x44D400 on the sea map).
+struct DragBox {
+	bool tried = false;  // The long press looked at (once a touch: on a ship, no box).
+	bool armed = false;  // The long press done: the finger draws the box.
+	int x0 = 0, y0 = 0;  // Its first corner.
+	int x1 = 0, y1 = 0;  // The finger's.
+	// Past the threshold, so it chooses when lifted (and the town's is drawn): the town's [view+0x554] 2, more than its
+	// [+0x40] (10) pixels either way (0x598B2D..0x598B5F); the sea map's [+0x2B24], more than 20 pixels away
+	// (0x449EEE..0x449F1E: the squares' sum over 400).
+	bool past = false;
+	// The rectangle normalized (0x6592A3, CRect::NormalizeRect).
+	int left() const { return std::min(x0, x1); }
+	int top() const { return std::min(y0, y1); }
+	int right() const { return std::max(x0, x1); }
+	int bottom() const { return std::max(y0, y1); }
+};
+
 constexpr SDL_Color kTextColor = {255, 236, 190, 255};
 constexpr SDL_Color kDimColor = {200, 190, 170, 255};
 constexpr SDL_Color kWarnColor = {255, 120, 90, 255};  // The warnings the game draws in red (0xFFFF0000).
@@ -1169,10 +1188,18 @@ public:
 				if (simple_ripples_) {
 					simple_ripples_->reset();
 				}
-				// Its creatures gone, the fisherman's huts as made (their fisherman made again when they work).
-				for (auto& [tile, a] : anims_) {
-					if (tile->type == 0x57) {
-						p3::data::reset_fisher_hut(a);
+				// Its creatures gone (the town left, @fn 0x58B490: 0x568AB0(1) deletes every creature, the fisherman
+				// too: his +0x38, 0x602980, is 1). The game keeps the fisherman's hut (a tile of the view's first list:
+				// 0x586E40 sets the count 0x586D10 keeps at the town's unloading) with its net, its smoke and its
+				// [+0x30], the fisherman's pointer, which nothing clears (0x555940, which would, has no caller): the next
+				// town's hut at work never makes one while it holds it (a game bug: here his old number kept, no creature
+				// of the new town's). Behind fix_game_bugs() the huts as when their town isn't shown (0x555E59: the net
+				// ended, no fisherman), so their fisherman is made again when they work.
+				if (p3::data::fix_game_bugs()) {
+					for (auto& [tile, a] : anims_) {
+						if (tile->type == 0x57) {
+							p3::data::reset_fisher_hut(a);
+						}
 					}
 				}
 			} else {
@@ -1421,7 +1448,7 @@ public:
 		return water_colour_;
 	}
 
-	// 0x592000 (the objects' layer): each cell of the view with an object's slice steps its tile's animations, as the
+	// @fn 0x592000 (the objects' layer): each cell of the view with an object's slice steps its tile's animations, as the
 	// default +0x38 (0x552C10 → 0x585900) of the classes rewritten (tile_anim_facility), «active» each building's (the
 	// town shown, or a workshop at work: workshop_active with the cell's grid byte).
 	// Each such cell of a class with a sound offers it too, when active (0x552C10 → 0x594C00; the sawmill's, the
@@ -1988,12 +2015,12 @@ public:
 		const std::string& page = surf_pages_[size_t(level)];
 		return page.empty() ? nullptr : page_texture(page, true);
 	}
-	// 0x581890 (the view's frame, 0x58CB6D, with the view's scroll since the last frame): the list's redraw of the new
-	// step goes on, at most 3 slices a frame, as many as 142 ms spread over the list allow since the last; once the whole
-	// list is redrawn and 142 ms passed since the last step, the next step (of 14, then round), and the list made again
-	// if the view moved (here at once: the coast's slices in view, in the drawing's order, as the class's +0x38 0x581BC0
-	// lists them from the cells' step). Only with the surf on (*0x6E3374, 0x581AA0: 0x599E40's seventh switch, P2.cfg's
-	// DETAILS 3): off, both steps 6 (the coast alone, kFade[6]) and the list emptied, nothing stepped (0x58189E).
+	// @fn 0x581890 (the view's frame, 0x58CB6D, with the view's scroll since the last frame): the list's redraw of the
+	// new step goes on, at most 3 cells a frame (each cell's slices invalidated, 0x59B510), as many as 142 ms spread over
+	// the list allow since the last; once the whole list is redrawn and 142 ms passed since the last step, the next step
+	// (of 14, then round), and the list made again if the view moved (the game's in that frame's cells' step, here at
+	// once). Only with the surf on (*0x6E3374, 0x581AA0: 0x599E40's seventh switch, P2.cfg's DETAILS 3): off, both steps
+	// 6 (the coast alone, kFade[6]) and the list emptied, nothing stepped (0x58189E).
 	void step_surf(uint32_t now, int camera_x, int camera_y, int width) {
 		if (p3::data::game_options().details < 3) {
 			surf_step_ = surf_last_step_ = 6;
@@ -2024,24 +2051,34 @@ public:
 		}
 		surf_cursor_ = 0;
 		if (surf_dirty_) {
+			// The list made again as the cells' step walks the ground (0x592000 with *0x6E338C: from the view's first
+			// cell [view+0xC640] / [+0xC644], ⌈(the view's width + 17) / 34⌉ columns and ⌈2 · (its height + 11) / 22⌉ rows,
+			// row by row), each coast cell's +0x38 (0x581BC0) appending it: one entry a cell. The game's view stands at a
+			// cell (its left at 34 · col + 17, its top at 22 · (row >> 1) + 10, 0x590CC0); the viewer's anywhere: its
+			// first cell the one the game's would take there.
 			surf_dirty_ = false;
 			surf_cells_.clear();
 			surf_place_.assign(items_.size(), -1);
-			const SDL_Rect screen = {camera_x, camera_y, width, kScreenHeight};
-			for (size_t i = 0; i < items_.size(); ++i) {
-				if (items_[i].tile && items_[i].tile->type == kCliffTileType && SDL_HasIntersection(&items_[i].dst, &screen)) {
+			auto floor_div = [](int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); };
+			const int col0 = floor_div(camera_x - 17, kTileWidth);
+			const int row0 = 2 * floor_div(camera_y - 10, 2 * kRowStep);
+			const int cols = (width + 17 + kTileWidth - 1) / kTileWidth;
+			const int rows = (2 * (kScreenHeight + 11) + 2 * kRowStep - 1) / (2 * kRowStep);
+			for_cells(false, row0, row0 + rows - 1, col0, col0 + cols - 1, [&](size_t i) {
+				if (items_[i].tile && items_[i].tile->type == kCliffTileType) {
 					surf_place_[i] = int(surf_cells_.size());
 					surf_cells_.push_back(i);
 				}
-			}
+			});
 		}
 		surf_last_step_ = surf_step_;
 		surf_step_ = uint8_t(surf_step_ + 1 >= 14 ? 0 : surf_step_ + 1);
 		surf_redrawn_ = now;
 		surf_due_ = now + 0x8E;
 	}
-	// A coast slice's fade (0x581710: *0x6C4504 by the step, the previous step's for a listed slice not yet redrawn):
-	// 0 the surf alone, 255 the coast alone, between the surf over the coast at 255 less it.
+	// A coast slice's fade (@fn 0x581710: *0x6C4504 by the step, the previous step's for a slice of a listed cell not yet
+	// redrawn, found by its cell's place from the list's cursor on): 0 the surf alone, 255 the coast alone, between the
+	// surf over the coast at 255 less it.
 	uint8_t surf_fade(size_t item) const {
 		static constexpr uint8_t kFade[14] = {0, 30, 70, 140, 180, 230, 255, 240, 230, 180, 140, 100, 60, 30};
 		const int at = item < surf_place_.size() ? surf_place_[item] : -1;
@@ -2142,6 +2179,29 @@ public:
 		}
 		return best >= 0 && place_row_at(x, y) > best_row ? -1 : best;
 	}
+	// 0x5989B0's walk (the town's dragged box let go): the port's figures along the game's list (*0x6E2D50, by their
+	// [+0x30]) whose frame's rectangle (@fn 0x56DE10: the figure's place [+0x12], [+0x16] plus its frame's offset, its
+	// width and height, as drawn) meets the box normalized (IntersectRect, *0x66A4E8: some area in common), their ships
+	// in that order. (Their states and owners, the caller's.)
+	std::vector<uint16_t> port_ships_in(const DragBox& box) const {
+		std::vector<uint16_t> out;
+		for (const p3::data::PortShip* p : port_figures()) {
+			const p3::data::Creature* c = life_.find(p->figure);
+			const p3::data::LcrFrame* f = c ? c->current() : nullptr;
+			if (!f) {
+				continue;
+			}
+			const int x = c->px() + f->body.x - f->anchor_x;
+			const int y = c->py() + f->body.y - f->anchor_y;
+			if (std::max(box.left(), x) < std::min(box.right(), x + f->body.w) &&
+				std::max(box.top(), y) < std::min(box.bottom(), y + f->body.h)) {
+				out.push_back(p->ship);
+			}
+		}
+		return out;
+	}
+	// The dragged box drawn this frame (nullptr none: the town's [view+0x554] not past 1).
+	void set_drag_box(const DragBox* box) { drag_box_ = box ? *box : DragBox(); }
 	// The towers' flags' colour ([view+0x59C], 0x59BEE0 from the view's periodic 0x58B7F0), ARGB, by the town's mayor
 	// ([0x6F1]): the player's blue, another human's (his kind 0) red, an AI merchant's or none (past the merchants)
 	// white. (A view past the towns, a battle's, dark grey.)
@@ -2246,11 +2306,30 @@ public:
 		const uint32_t elapsed = now - life_last_;
 		life_last_ = now;
 		life_.set_wind(save.battles.get<uint8_t>(battle, 0x670), save.battles.get<uint8_t>(battle, 0x671));
-		step_battle_sites(now, camera_x, camera_y, width, true);
+		// The view's frame past the towns (0x58CB58..) as a town's: the cells' step (0x592000: the buildings' animations
+		// and their sound offers, the burning ones' flames with their smoke and sound, the trees' sway), the coast's
+		// surf (0x581890), then the creatures (0x568C80); the sounds offered started by main (0x594770), a fall's and
+		// its fire's (collapses_, fire_stops_) too. A workshop at work by its merchant's businesses in the place & 0x7F
+		// (0x54F710; a pirate nest's cells none).
+		const bool town = place >= 0 && size_t(place) < save.towns.size();
+		producing_.assign(save.merchants.size(), 0);
+		siege_ = false;
+		repair_busy_ = false;
+		shipyard_employees_ = 0;
+		if (town) {
+			for (size_t m = 0; m < save.merchants.size(); ++m) {
+				producing_[m] = save.merchants[m].memory.u32(0x40 + 4 * uint32_t(place));
+			}
+			const TownMemory& tm = save.towns[size_t(place)].memory;
+			siege_ = (tm.u32(0x2C8) & 0x10) != 0;
+			const uint16_t ships = save.globals.u16(0x6DD894);
+			repair_busy_ = tm.u16(0x81E) < ships || tm.u16(0x81C) < ships || tm.u16(0x820) < save.globals.u16(0x6DD896);
+			shipyard_employees_ = tm.u16(0x854);
+		}
+		world_tick_ = save.tick();
+		step_anims(now, camera_x, camera_y, width, town ? save.towns[size_t(place)].grid : std::vector<uint8_t>());
+		step_surf(now, camera_x, camera_y, width);
 		life_.step(now, elapsed, {camera_x, camera_y, width, kScreenHeight});
-		sound_offers_.clear();
-		collapses_.clear();
-		fire_stops_.clear();
 	}
 	// The battle's town drawn by the battle's view (BattleTownLayer): its creatures' strips among its objects by their
 	// rows (draw_objects), after the town its towers' pennants (0x588A82).
@@ -2258,36 +2337,16 @@ public:
 		collect_strips({camera_x, camera_y, kScreenWidth, kScreenHeight});
 		battle_strip_ = 0;
 	}
-	// After the battle town's ground (on the battle's own water): the water list's fish and waves, then the buildings'
-	// shadows (the town view's draw after its ground, 0x59A320.., 0x588900).
+	// After the battle town's ground (on the battle's own water) and its shadows (draw_ground): the water list's fish and
+	// waves (the town view's draw after its ground, 0x588900, then 0x59A320..).
 	void draw_battle_ground_over(int camera_x, int camera_y) {
 		const SDL_Rect screen = {camera_x, camera_y, kScreenWidth, kScreenHeight};
 		draw_fish(screen);
 		draw_waves(screen);
 		draw_floes(screen);
-		draw_shadows(screen);
 	}
 	void draw_battle_town_over(int camera_x, int camera_y) {
 		draw_tower_flags({camera_x, camera_y, kScreenWidth, kScreenHeight}, tower_colour_);
-	}
-	// Under a battle at the town (its map; a pirate nest's): its burning buildings' flames stepped for the cells in view
-	// as the view's step does (0x550A70); with the living town under the battle (`living`), their smoke and sound offers.
-	void step_battle_sites(uint32_t now, int camera_x, int camera_y, int width, bool living = false) {
-		load_flames();
-		for_cells(true, (camera_y - kTileHeight) / kRowStep - 1, (camera_y + kScreenHeight) / kRowStep + 1,
-			(camera_x - kTileWidth) / kTileWidth - 1, (camera_x + width) / kTileWidth + 1, [&](size_t i) {
-			const Item& item = items_[i];
-			if (!site_shown(item)) {
-				return;
-			}
-			const int x = cell_screen_x(item.col, item.row);
-			const int y = cell_screen_y(item.row);
-			if (x + kTileWidth < camera_x || x > camera_x + width || y + kTileHeight < camera_y ||
-				y > camera_y + kScreenHeight) {
-				return;
-			}
-			step_site(item, now, x, y, living);
-		});
 	}
 	// The fire's flames (0x54E310: the house `.let`s' variants of kinds 3 and 4 into 0x6E11E8 and 0x6E1200, the last
 	// read; only `armenhausb_s1` has them): their pictures and their counts, loop and time.
@@ -2407,6 +2466,26 @@ public:
 			SDL_SetTextureColorMod(texture, 255, 255, 255);
 			SDL_SetTextureAlphaMod(texture, 255);
 		}
+	}
+	// A dragged box past its threshold ([view+0x554] above 1: 0x588EA6..0x588F88): its rectangle [view+0x544]
+	// normalized less the view's place ([+0xC650], [+0xC654]), w and h one more than its sides' differences, as four
+	// rectangles of a pixel by sgl_FillSolidRect (0x4BB430: the top w wide, the right side h high, the bottom, the left
+	// side) in 0xFF646464 under the blend mode 3 (sgl_SetBlendMode, 0x4BB7A0: ddraw_Dll.dll adds each channel times the
+	// colour's alpha >> 8, 99, saturated): a frame that lightens what is under it, its corners twice.
+	void draw_drag_box(int camera_x, int camera_y) const {
+		if (!drag_box_.armed) {
+			return;
+		}
+		const int x = drag_box_.left() - camera_x, y = drag_box_.top() - camera_y;
+		const int r = drag_box_.right() - camera_x, b = drag_box_.bottom() - camera_y;
+		const int w = r - x + 1, h = b - y + 1;
+		const SDL_Rect sides[4] = {{x, y, w, 1}, {r, y, 1, h}, {x, b, w, 1}, {x, y, 1, h}};
+		SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_ADD);
+		SDL_SetRenderDrawColor(renderer_, 99, 99, 99, 255);
+		for (const SDL_Rect& side : sides) {
+			SDL_RenderFillRect(renderer_, &side);
+		}
+		SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
 	}
 	// 0x57FF80, last in the view's drawing after the ships' names (0x588EA1): each warning sign along the list (its +0x8,
 	// 0x57FFF0: 0x4BB870 0xFFFF0000 | its level << 8, then its frame: the white «!» red to yellow by its level).
@@ -2681,7 +2760,7 @@ public:
 	// The town under a battle at it (BattleTown, the battles' piece 7, part 3), in two parts so that the battle's
 	// ships stand among its buildings: the ground (without the water, which the battle draws animated under it),
 	// then the objects up to a row (the next call goes on from there: `cursor`, from first_object()).
-	void draw_ground(int camera_x, int camera_y, bool skip_water) const {
+	void draw_ground(int camera_x, int camera_y, bool skip_water) {
 		const SDL_Rect screen = {camera_x, camera_y, kScreenWidth, kScreenHeight};
 		for (size_t i = 0; i < first_object_ && i < items_.size(); ++i) {
 			const Item& item = items_[i];
@@ -2689,7 +2768,17 @@ public:
 				continue;
 			}
 			const SDL_Rect dst = {item.dst.x - camera_x, item.dst.y - camera_y, item.dst.w, item.dst.h};
-			SDL_RenderCopy(renderer_, item.texture, &item.src, &dst);
+			// The coast's surf as in the town (0x581710; stepped by step_battle_life).
+			const uint8_t fade = item.tile && item.tile->type == kCliffTileType ? surf_fade(i) : 0xFF;
+			SDL_Texture* surf = fade != 0xFF ? surf_texture() : nullptr;
+			if (!surf || fade != 0) {
+				SDL_RenderCopy(renderer_, item.texture, &item.src, &dst);
+			}
+			if (surf) {
+				SDL_SetTextureAlphaMod(surf, uint8_t(0xFF - fade));
+				SDL_RenderCopy(renderer_, surf, &item.src, &dst);
+				SDL_SetTextureAlphaMod(surf, 255);
+			}
 		}
 		draw_ground_picture(camera_x, camera_y, kScreenWidth, kScreenHeight);  // (The battle map's, 0x591335.)
 		draw_shadows(screen);  // Over the ground, under the objects.
@@ -2710,8 +2799,13 @@ public:
 				draw_site(item, *site, camera_x, camera_y, false);
 				continue;
 			}
+			// As the town view's objects: a tree's sway, then the tile's animations (no weather past the towns,
+			// 0x58F51B: no tint).
 			const SDL_Rect dst = {item.dst.x - camera_x, item.dst.y - camera_y, item.dst.w, item.dst.h};
-			SDL_RenderCopy(renderer_, item.texture, &item.src, &dst);
+			SDL_RenderCopy(renderer_, item.texture, &sway_src(item), &dst);
+			if (item.tile) {
+				draw_item_anims(item, camera_x, camera_y, false, -1);
+			}
 		}
 		for (; battle_strip_ < strips_.size() && strips_[battle_strip_].row <= last_row; ++battle_strip_) {
 			draw_strip(strips_[battle_strip_], camera_x, camera_y);
@@ -2873,6 +2967,7 @@ public:
 		draw_port_marks(screen);  // The ships' icons and marks (0x588C08..0x588C1E).
 		draw_port_labels(screen);  // The player's ships' names (0x588E89..).
 		draw_warning_signs(screen);  // The warning signs, last (0x588EA1).
+		draw_drag_box(camera_x, camera_y);  // Then a dragged box (0x588EA6).
 		if (highlight < 0) {
 			return;
 		}
@@ -4268,6 +4363,7 @@ private:
 	static constexpr uint8_t kRivalGrey = 0xA5;
 	static constexpr uint8_t kSeeThroughAlpha = 0x69;  // (0x590D76: [view+0x4F4] ? 0x69FFFFFF : −1.)
 	uint8_t object_alpha_ = 255;  // The objects' pass's alpha (kSeeThroughAlpha while a building is placed).
+	DragBox drag_box_;  // A dragged box to draw (set_drag_box), `armed` false none.
 	static constexpr uint8_t kRivalAlpha = 0xA0;
 	static bool rival_shading_type(uint32_t type) {
 		switch (type) {
@@ -4712,6 +4808,67 @@ public:
 	void minimap_alarm(int x, int y) { life_->minimap_alarm(x, y); }
 	// The sea map shown (0x44F680's animations: the gull set off).
 	void shown(uint32_t now) { life_->shown(now); }
+	// The dragged box drawn this frame (nullptr none: [+0x98] −1).
+	void set_drag_box(const DragBox* box) { drag_box_ = box ? *box : DragBox(); }
+	// 0x44D780's walk (the sea map's dragged box let go): the player's ships along his list ([+0xE], then each
+	// ship's [+0x4]) sailing (0xF) or in the Hanse's fleet (0x16), and for each first the two ships it keeps in sight
+	// ([+0x50], [+0x52]) sailing, in the fleet or raiding (0x12) with their place ([+0x1E], [+0x22]) inside the box
+	// widened by 20 pixels each way, added at the list's end; then the ship itself, its place inside the box widened by
+	// half the snaikka's picture's first frame ([+0xB4], Schnigge0ID: 52 × 56), put at the list's head; none twice. So
+	// the player's ships first (the last found first), then the others'.
+	static std::vector<uint16_t> ships_in(const SaveGame& save, const DragBox& box) {
+		std::vector<uint16_t> out;
+		if (save.player < 0) {
+			return out;
+		}
+		const uint32_t ships = std::min<uint32_t>(save.globals.u16(global::kShipCount), uint32_t(save.ships.size()));
+		auto within = [&](const ShipMemory& m, int wide, int high) {
+			const int x = m.s16(0x1E), y = m.s16(0x22);
+			return y < box.bottom() + high && y > box.top() - high && x < box.right() + wide && x > box.left() - wide;
+		};
+		auto has = [&](uint16_t s) { return std::find(out.begin(), out.end(), s) != out.end(); };
+		const MerchantMemory& merchant = save.merchants[size_t(save.player)].memory;
+		uint32_t guard = 0;
+		for (uint32_t i = merchant.u16(0xE); i < ships && guard < ships; i = save.ships[i].memory.u16(0x4), ++guard) {
+			const ShipMemory& m = save.ships[i].memory;
+			const uint16_t state = m.u16(0x134);
+			if (state != 0xF && state != 0x16) {
+				continue;
+			}
+			for (const size_t o : {size_t(0x50), size_t(0x52)}) {
+				const uint16_t seen = m.u16(o);
+				if (seen == 0xFFFF || seen >= save.ships.size()) {
+					continue;
+				}
+				const ShipMemory& t = save.ships[seen].memory;
+				const uint16_t st = t.u16(0x134);
+				if ((st == 0x16 || st == 0x12 || st == 0xF) && within(t, 20, 20) && !has(seen)) {
+					out.push_back(seen);
+				}
+			}
+			if (within(m, p3::data::kShipSpriteWidth / 2, p3::data::kShipSpriteHeight / 2) && !has(uint16_t(i))) {
+				out.insert(out.begin(), uint16_t(i));
+			}
+		}
+		return out;
+	}
+	// The dragged box (0x44AF2E..0x44AFBC, while [+0x98] isn't −1): four whole lines by 0x4BD680 (the left side, the
+	// right side, the top, the bottom) in 0xFF646464 under the blend mode 3 (sgl_SetBlendMode, 0x4BB7A0: each channel
+	// plus 99, saturated), its corners added twice.
+	void draw_drag_box(int camera_x, int camera_y) const {
+		if (!drag_box_.armed) {
+			return;
+		}
+		const int x1 = drag_box_.left() - camera_x, y1 = drag_box_.top() - camera_y;
+		const int x2 = drag_box_.right() - camera_x, y2 = drag_box_.bottom() - camera_y;
+		SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_ADD);
+		SDL_SetRenderDrawColor(renderer_, 99, 99, 99, 255);
+		SDL_RenderDrawLine(renderer_, x1, y1, x1, y2);
+		SDL_RenderDrawLine(renderer_, x2, y1, x2, y2);
+		SDL_RenderDrawLine(renderer_, x1, y1, x2, y1);
+		SDL_RenderDrawLine(renderer_, x1, y2, x2, y2);
+		SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+	}
 	// What the paint draws last, over everything on the map (0x44B970: the storms and the calms).
 	void draw_over(int camera_x, int camera_y) const {
 		life_->draw_storms(camera_x, camera_y, kScreenWidth, kScreenHeight);
@@ -4820,8 +4977,9 @@ public:
 				SDL_RenderCopy(renderer_, events_, &s.event, &dst);
 			}
 		}
-		// The ships in port (0x44C3B0 at 0x44AF29).
+		// The ships in port (0x44C3B0 at 0x44AF29), a dragged box (0x44AF46), the route's points.
 		draw_ports(save, font0, camera_x, camera_y);
+		draw_drag_box(camera_x, camera_y);
 		draw_route_points(points, font0, camera_x, camera_y);
 
 		// The icebergs, under the ships (0x44B630 at 0x44B0E6).
@@ -5384,6 +5542,7 @@ private:
 	SDL_Texture* events_ = nullptr;  // The towns' event symbols (TEX30009).
 	SDL_Texture* wares_ = nullptr;  // The wares' symbols (TEX30040).
 	SDL_Texture* marker_ = nullptr;
+	DragBox drag_box_;  // A dragged box to draw (set_drag_box), `armed` false none.
 	SDL_Texture* battle_ = nullptr;  // A battle's icon (TEX30034).
 	std::array<SDL_Texture*, 4> ships_{};
 	int width_ = 0;
@@ -26330,6 +26489,11 @@ int main(int argc, char** argv) {
 	bool touch_on_convoy = false;  // It is the convoy window's (or its towns' list's).
 	bool touch_on_stats = false;  // It is the statistics' window's (or its buttons' list's).
 	int stats_drag_first = 0;  // The residents' first row when the finger went down.
+	// The dragged box that chooses the player's ships, in the town (the game's [view+0x544..0x554]: 0x587C35..0x587E09)
+	// and on the sea map ([+0x94..+0xA0] with [+0x2B24]: 0x449EC5..0x449F25, 0x44A246). The PC's drag with the left
+	// button; here a finger held still on the water or the ground (not on a ship, nor on a chosen ship's route of the sea
+	// map) for a long press arms it at its point; then the finger draws it and the map stays; lifted, it chooses.
+	DragBox drag_box;
 	// A tap on the open menu.
 	auto menu_tap = [&](int x, int y) {
 		if (menu.screen == MenuScreen::Options) {
@@ -30420,6 +30584,100 @@ int main(int argc, char** argv) {
 			}
 			return true;
 		};
+		// A list of ships given to the ship menu (its slot 0x134, @fn 0x487C30, and the state it takes, @fn 0x488080), with
+		// the flag 8 or without (`as_convoy`): none closes the side menu shown (0x440F70(0, 0)); several without the flag
+		// 8 its state 0 with them; else the first: with the flag 8 and in a convoy without its [+0x14] & 0x10, that convoy
+		// (the state 2 if its guide is the player's, else 4); else the ship alone (1 the player's, 3 another's).
+		auto give_ship_selection = [&](const std::vector<uint16_t>& list, bool as_convoy) {
+			if (list.empty()) {
+				side.menu = PanelMenu::None;
+				side.ship = -1;
+				return;
+			}
+			if (list.size() > 1 && !as_convoy) {
+				side.menu = PanelMenu::Ships;
+				side.ships_chosen = list;
+				side.ships_first = 0;
+				side.ships_row = 0;
+				side.own_convoy = -1;
+				return;
+			}
+			const uint16_t first = list[0];
+			const SavedShip& s = save.ships[first];
+			const uint16_t convoy = s.convoy();
+			const bool mine = int(s.owner()) == save.player;
+			if (as_convoy && convoy < save.convoy_count() && convoy < save.convoys.size() &&
+				!(save.convoys[convoy].u8(0x14) & 0x10)) {
+				const uint16_t guide = save.convoys[convoy].u16(0x10);
+				if (guide < save.ships.size() && int(save.ships[guide].owner()) == save.player) {
+					choose_ship(mine ? first : guide);
+					show_own_convoy(convoy);
+				} else {
+					side.menu = PanelMenu::OtherShip;
+					side.ship = first;
+					side.other_convoy = int(convoy);
+				}
+			} else if (mine) {
+				choose_ship(first);
+			} else {
+				side.menu = PanelMenu::OtherShip;
+				side.ship = first;
+				side.other_convoy = -1;
+			}
+		};
+		// Whether ships share the first one's convoy (a convoy, its [+0x8] under the convoys' count): the flag 8
+		// (*0x66F354) of 0x44DB95..0x44DBFF and 0x475F2C..0x475F9D.
+		auto one_convoy = [&](const std::vector<uint16_t>& list) {
+			if (list.empty() || save.ships[list[0]].convoy() >= save.convoy_count()) {
+				return false;
+			}
+			for (const uint16_t s : list) {
+				if (save.ships[s].convoy() != save.ships[list[0]].convoy()) {
+					return false;
+				}
+			}
+			return true;
+		};
+		// @fn 0x5989B0 (the town's dragged box let go past its threshold, 0x587DAE): the player's ships of the port's
+		// figures it meets (TownView::port_ships_in) but in the states 0xE, 0x13, 0xD and 0xC; one alone chosen as a
+		// touch on it (0x495190), then the list to the ship menu (none closes the side menu, several its state 0); the
+		// click (0x443150 with [view+0xCBA4], ShipSelSoundID) if any.
+		auto choose_town_box = [&](const DragBox& box) {
+			std::vector<uint16_t> list;
+			for (const uint16_t s : view->port_ships_in(box)) {
+				const SavedShip& ship = save.ships[s];
+				const uint16_t state = ship.status();
+				if (state != 0xE && state != 0x13 && state != 0xD && state != 0xC && int(ship.owner()) == save.player) {
+					list.push_back(s);
+				}
+			}
+			if (list.size() == 1) {
+				ship_list_choose(-1, list[0]);
+			} else {
+				give_ship_selection(list, false);
+			}
+			if (!list.empty()) {
+				town_sounds.ship_selected();
+			}
+		};
+		// @fn 0x44D780 (the sea map's dragged box let go past 20 pixels, 0x44A252): SeaMapView::ships_in's list. Several
+		// of one convoy to the ship menu with the flag 8 (that convoy); several else open the ship list of kind 1 with
+		// them (@fn 0x475E40 with its +0x10 2, 0x475F2C..0x475FE5: its first table's ships, the player's after the sort,
+		// given to the ship menu at once, with the flag 8 if they share a convoy); one alone with the flag 4 (*0x66F353:
+		// the ship, not its convoy); none closes the side menu. No click.
+		auto choose_sea_box = [&](const DragBox& box) {
+			const std::vector<uint16_t> list = SeaMapView::ships_in(save, box);
+			if (list.size() > 1 && !one_convoy(list)) {
+				open_ship_list(1, 0, true, list);
+				const ShipListFrame f = ship_list_frame(save, ship_list, town_width);
+				const std::vector<uint16_t> own(f.list.ships.begin(),
+					f.list.ships.begin() + std::min<size_t>(f.list.own, f.list.ships.size()));
+				give_ship_selection(own, !f.list.ships.empty() && one_convoy({f.list.ships[0]}) &&
+					(own.size() <= 1 || one_convoy(own)));
+				return;
+			}
+			give_ship_selection(list, list.size() > 1);
+		};
 		// The side panel's icons (0..5) and ship buttons (6..9), tapped or with X.
 		auto side_act = [&](int item) {
 			if (item < kPanelIcons) {
@@ -31534,6 +31792,7 @@ int main(int argc, char** argv) {
 				place_scroll_from = place.page_scroll;
 				finger_down = true;
 				touch_down_ms = app_ticks();
+				drag_box = DragBox();
 				stop_repeats = 0;
 				side.route_drag = -1;
 				side.stop_drag = -1;
@@ -31713,6 +31972,9 @@ int main(int argc, char** argv) {
 				if (screen_message || touch_on_convoy) {
 					break;  // Nothing moves under the game's message, nor under the convoy window.
 				}
+				if (drag_box.armed) {
+					break;  // A dragged box: the map stays (the box follows the finger in the frame).
+				}
 				if (touch_on_stats) {
 					// The statistics' window: a drag on the residents' rows scrolls them (whole rows).
 					if (stats_open && side.stats_choice_slot < 0 && side.stats_entry == kStatisticsResidents &&
@@ -31879,6 +32141,21 @@ int main(int argc, char** argv) {
 				break;
 			case SDL_FINGERUP:
 				finger_down = false;
+				if (drag_box.armed) {
+					// A dragged box let go: past its threshold it chooses (0x587DAE, 0x44A246); else the touch goes on as
+					// a tap (the game's click).
+					const DragBox box = drag_box;
+					drag_box = DragBox();
+					if (box.past) {
+						if (selection.mode == Mode::Sea) {
+							choose_sea_box(box);
+						} else {
+							choose_town_box(box);
+						}
+						touch_on_panel = false;
+						break;
+					}
+				}
 				if (touch_on_new_ship_name) {
 					// The new ship's name dialog: its box, «Name», its close button (with its key before it).
 					touch_on_new_ship_name = false;
@@ -33185,6 +33462,54 @@ int main(int argc, char** argv) {
 										  : view->height();
 		camera_x = std::clamp(camera_x, 0, std::max(0, view_width - town_width));  // The panel's part isn't the view's.
 		camera_y = std::clamp(camera_y, 0, std::max(0, view_height - kScreenHeight));
+		// The dragged box (drag_box): a finger held still for a long press on the town or the sea map arms it at its
+		// point, but on a ship (a long press there stays the Ctrl's), on the chosen ship's route (its drag), while a
+		// building is placed or a route by points drawn, or under a window. Then it follows the finger, clamped to the
+		// view as the game's (@fn 0x598AE0: x under its width, y from its top; @fn 0x44D400 too, and within the map),
+		// and is past its threshold or not (the town's recomputed each time, the sea map's kept once past).
+		{
+			const bool town_box = selection.mode == Mode::Saved && has_save && save.player >= 0 && !at_sea && !in_battle &&
+				town_index >= 0 && !placing;
+			const bool sea_box = at_sea && has_save && save.player >= 0 && sea_route.empty() && sea_drag_ship < 0;
+			if (!drag_box.tried && finger_down && app_ticks() - touch_down_ms >= kBattleLongPressMs) {
+				drag_box.tried = true;
+				if ((town_box || sea_box) && !touch_on_panel && !touch_building && !screen_message && !touch_on_convoy &&
+					!touch_on_stats && !in_menu && !in_mail && !messages.open && !event_window.shown && !stats_open &&
+					!ship_list.open && !trading && !in_place && touch_start.x < town_width && touch_start.y >= kBarHeight &&
+					std::abs(touch_now.x - touch_start.x) < kBattleStill &&
+					std::abs(touch_now.y - touch_start.y) < kBattleStill) {
+					const int mx = camera_x + touch_now.x, my = camera_y + touch_now.y;
+					bool on_ship = false;
+					if (town_box) {
+						on_ship = view->port_ship_at(mx, my) >= 0;
+					} else {
+						for (const uint16_t s : sea->life().ships()) {
+							on_ship = on_ship || SeaMapView::on_ship(save.ships[s], mx, my);
+						}
+					}
+					if (!on_ship) {
+						drag_box.armed = true;
+						drag_box.x0 = drag_box.x1 = mx;
+						drag_box.y0 = drag_box.y1 = my;
+					}
+				}
+			}
+			if (drag_box.armed && !(town_box || sea_box)) {
+				drag_box = DragBox();
+			}
+			if (drag_box.armed) {
+				drag_box.x1 = camera_x + std::clamp(touch_now.x, 0, town_width - 1);
+				drag_box.y1 = camera_y + std::max(touch_now.y, kBarHeight);
+				if (sea_box) {
+					drag_box.x1 = std::clamp(drag_box.x1, 0, 0x95F);
+					drag_box.y1 = std::clamp(drag_box.y1, 0, 0x707);
+					const int dx = drag_box.x1 - drag_box.x0, dy = drag_box.y1 - drag_box.y0;
+					drag_box.past = drag_box.past || dx * dx + dy * dy > 400;
+				} else {
+					drag_box.past = std::abs(drag_box.x1 - drag_box.x0) > 10 || std::abs(drag_box.y1 - drag_box.y0) > 10;
+				}
+			}
+		}
 
 		SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 		SDL_RenderClear(renderer);
@@ -33201,6 +33526,18 @@ int main(int argc, char** argv) {
 				// The living town under the battle (0x58A310, the view's frame in a battle's view).
 				view->step_battle_life(save, size_t(battle_shown), battle_town_index, app_ticks(), camera_x, camera_y,
 					town_width);
+				// Its sounds as in its view: the cells' offers, a fall's (its fire's stopped), the offered started
+				// (0x594770); the burning by the place & 0x7F (0x58B7F0); no bells (0x58B96C wants a town).
+				const uint32_t now = app_ticks();
+				town_sounds.set_burning(TownView::town_burning(save, size_t(battle_town_index)));
+				for (const SoundOffer& o : view->sound_offers()) {
+					town_sounds.offer(o.x, o.y, o.type, now);
+				}
+				town_sounds.stop_fire(view->take_fire_stops());
+				for (const SDL_Point& p : view->take_collapses()) {
+					town_sounds.collapse(p.x, p.y);
+				}
+				town_sounds.start(now);
 				view->begin_battle_town(camera_x, camera_y);
 			}
 			size_t town_cursor = view->first_object();
@@ -33332,6 +33669,7 @@ int main(int argc, char** argv) {
 			for (const SeaBattleIcon& icon : battle_icons) {
 				battles.push_back({icon.x, icon.y});
 			}
+			sea->set_drag_box(drag_box.armed ? &drag_box : nullptr);
 			sea->draw(save, small_text.get(), town_names, camera_x, camera_y, selection.saved_index, chosen, battles,
 				sea_route);
 			sea->draw_over(camera_x, camera_y);
@@ -33405,6 +33743,7 @@ int main(int argc, char** argv) {
 			// Where the chosen building fits, drawn by the view in the shadows' place (0x590E20).
 			view->set_build_marks(placing ? &side.marks : nullptr,
 				placing ? save.towns[size_t(town_index)].memory.s32(0x7A8) : 0);
+			view->set_drag_box(drag_box.armed && drag_box.past ? &drag_box : nullptr);
 			view->draw(camera_x, camera_y, pointed, side.shade_rivals && save.player >= 0 ? save.player : -1);
 			view->set_build_marks(nullptr, 0);
 			if (placing && side.cell_x >= 0) {

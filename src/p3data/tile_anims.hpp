@@ -104,7 +104,8 @@ struct TileAnims {
 TileAnims make_tile_anims(const TileDef& tile);
 
 // A fisherman's hut as made (0x5557E0: its net ended at its last frame, no fisherman); the viewer also so when another
-// town's living town starts (its creatures gone; the game keeps the hut's state between towns, not checked).
+// town is shown, behind fix_game_bugs() (the game keeps the hut's state between towns, its fisherman's pointer with it
+// though he is gone: main.cpp's TownView, where the living town starts).
 void reset_fisher_hut(TileAnims& a);
 
 // What a step reads of the town and the building.

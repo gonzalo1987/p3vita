@@ -43,10 +43,8 @@ Cómo leerla:
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, sus 11
   partes con las opciones de detalle y las ondas del agua (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva (apartado 4): hechos el dibujo de la ciudad (sobre el suelo y en el minimapa), los restos de las
-    opciones y parte de los flecos (30-11-2026); siguen los demás flecos (el recuadro para elegir barcos, el oleaje,
-    el humo, las calles empedradas, la cabaña del pescador, los sonidos en las batallas), en `ENCARGO_CIUDAD_VIVA.md`
-    (reescrito el 30-11-2026).
+  - La ciudad viva (apartado 4): cerrada el 30-11-2026 (el recuadro para elegir barcos y los últimos flecos); le
+    quedan la expedición (cuando el usuario diga) y probarla en la Vita, los dos bloques de `ENCARGO_CIUDAD_VIVA.md`.
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
@@ -69,7 +67,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026), con lo que el juego no usa, los 120 días y el inventario de funciones; queda lo de la red (apartado 8) |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, sus 11 partes, las ondas del agua y el dibujo de la ciudad con su minimapa (30-11-2026); quedan flecos y la expedición (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, sus 11 partes, las ondas del agua, el dibujo de la ciudad con su minimapa y sus flecos (30-11-2026); queda la expedición (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -79,7 +77,7 @@ la tabla de abajo.
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
 **Lo grande que falta**, en el orden del usuario (el final de la partida y el sonido, acabados el 28-11-2026): la
-ciudad viva (sus flecos y la expedición, apartado 4); probar todo en la Vita (apartado 6); los fallos del
+expedición (apartado 4); probar todo en la Vita (apartado 6); los fallos del
 juego con su pantalla de ajustes (apartado 7, `ENCARGO_FALLOS.md`); y la partida en red, entera (apartado 8).
 
 Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operaciones en `run_operation`,
@@ -97,7 +95,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 11 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio, el coste en la Vita y el mapa del mar; las opciones de detalle, las ondas del agua y el dibujo de la ciudad con su minimapa como el juego (30-11-2026) | los flecos de cada parte y la expedición (apartado 4); probarla en la Vita |
+| La ciudad en pantalla (la ciudad viva) | 11 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio, el coste en la Vita y el mapa del mar; las opciones de detalle, las ondas del agua, el dibujo de la ciudad con su minimapa y el recuadro para elegir barcos como el juego, y sus flecos (30-11-2026) | la expedición (apartado 4); probarla en la Vita |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -359,7 +357,8 @@ del juego del usuario, `re/emu/sesion31/pc_shots/`), con sus gráficos y sus tex
 ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del juego que se juegan, ya como las del juego
 (resumen abajo, en «Hecho»), menos la del final de la partida (apartado 1).
 
-- [ ] **La ciudad viva**: todo lo que se mueve o se muestra en la vista de la ciudad (las «criaturas» del juego, sus
+- [x] **La ciudad viva** (cerrada el 30-11-2026, 17.ª sesión: el último bloque, abajo; le queda probarla en la Vita,
+  apartado 6): todo lo que se mueve o se muestra en la vista de la ciudad (las «criaturas» del juego, sus
   clases, los ficheros `.nodes`, `.spawn` y `.locked` de cada ciudad, las animaciones de los edificios, el tiempo...;
   el inventario y las notas de cada parte, en `re/emu/sesion50/README.md`). La simulación cambia la ciudad como el juego
   y el visor dibuja su estado actual; lo vivo va en `src/p3data/town_life.{hpp,cpp}` (TownLife), `port_scene.{hpp,cpp}`
@@ -368,8 +367,8 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   barcos en el puerto, 5) el agua, 6) el tiempo, 7) las obras, 8) el fuego, 9) el asedio, 10) el coste en la Vita,
   11) el mapa del mar; de la 1 a la 8, en `main` (resumen abajo, en «Hecho»). Encargo: `ENCARGO_CIUDAD_VIVA.md`.
   - Avisos para lo que queda: el juego no tiene noche (lo que parecía «de noche» en la taberna, el faro y el astillero
-    es su dibujo sobre la niebla); los barcos del puerto salen de los estados de cada tick y no de los avisos del juego,
-    así que dos barcos que cambian en el mismo tick toman sus huecos por su número y no por el orden del juego; el
+    es su dibujo sobre la niebla); los barcos del puerto siguen los avisos del motor en el orden del juego
+    (`SaveGame::port_notice`, 30-11-2026; antes salían de los estados de cada tick); el
     derrumbe lo avisa el motor donde el juego llama a 0x599040 (`SaveGame::building_fallen`), sin cambiar lo que
     calcula; la vista llama a los métodos de la segunda tabla de cada clase de casilla, en [+0x3C] (la primera llevó a
     tomar una clase equivocada para los árboles).
@@ -390,7 +389,8 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     (`@skip`); los soldados de guardia en paz (la guardia por las calles, los tiradores sobre la muralla); la marca de
     una torre en la batalla; la ciudad viva en la vista de una batalla (el humo de las llamas y de los derrumbes, los
     banderines de las torres, los peces, las olas, las sombras). Comprobado: `world_tree.sh 7` y los escenarios del
-    asedio iguales. Quedan para el apartado 5 los sonidos del asedio y los de la ciudad en una batalla.
+    asedio iguales. (Los sonidos del asedio, de la sesión del sonido; los de la ciudad bajo una batalla, hechos el
+    30-11-2026 con los flecos, abajo.)
   - [x] **Parte 10, el coste en la Vita** (28-11-2026, el README, «Part 10, batch 1» .. «batch 6»): medido con callgrind
     (instrucciones: el PC sin pantalla dibuja por software lo que en la Vita hace la GPU) y recortado sin cambiar lo que
     se ve, comparando las capturas byte a byte: las casillas ocupadas contadas por casilla; el dibujo, el brillo del
@@ -405,7 +405,7 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     Quitados `SavedTown::drawn_lists` y `SavedTown::fixed`. Comprobado también: `world_tree.sh 7`, 0 diferencias. Leer
     el `sound.ini` al arrancar cuesta ~55 M instrucciones (el 7 % del arranque; no en cada fotograma, como se apuntó
     antes): para la sesión del sonido (`ENCARGO_SONIDO.md`).
-  - [ ] **Parte 11, las animaciones del mapa del mar** (`images/Animationen_Seekarte`, `scrollmaps.ini` [Wetter] y
+  - [x] **Parte 11, las animaciones del mapa del mar** (`images/Animationen_Seekarte`, `scrollmaps.ini` [Wetter] y
     [ANIMn]; el inventario, en el README «Part 11, batch 1»). Hecho (28-11-2026, `sea_map_life.cpp`): el tiempo, las
     tormentas con su sombra, las calmas y los icebergs de las 16 casillas del mundo que ha visto un barco del jugador
     (0x459380, 0x44B630, 0x44B970), con su sonido; estado `sea-weather`; las ballenas, los destellos, las olas, los
@@ -469,9 +469,33 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     (cada 40 ms), las salpicaduras de las balas dejan cuatro gotas (también las piedras del asedio que caen al agua en
     la ciudad) y los barcos que se hunden, sus círculos de 2 a 8 píxeles; las sencillas de la batalla, como estaban.
     Queda probarlas en la Vita (apartado 6) y, si no aguantan, medirlas.
-  - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
-    los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
-    arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.
+  - [x] **Los flecos de cada parte** (las opciones de P2.cfg, los edificios translúcidos al colocar uno, los bancos de
+    niebla, el orden de los barcos del puerto y las figuras del puerto en la vista de batalla, hechos el 30-11-2026 en
+    la 16.ª sesión). Y el último bloque, el 30-11-2026 en la 17.ª sesión (README de la sesión 50, «Block 1»):
+    - El recuadro para elegir barcos, en la ciudad (0x5989B0: los barcos del jugador del puerto cuyo dibujo toca el
+      recuadro, 0x56DE10, menos los de los estados 0xC, 0xD, 0xE y 0x13; uno solo como si se tocara, varios en el menú
+      de varios barcos, ninguno cierra el menú del panel; el clic) y en el mapa del mar (0x44D780: los barcos del
+      jugador que navegan y los dos que cada uno tiene a la vista dentro del recuadro, los suyos delante; varios de un
+      convoy, ese convoy; varios si no, la lista de barcos con ellos y los del jugador elegidos a la vez, 0x475E40; uno,
+      ese barco). Se dibuja sumando gris como el juego (cuatro rectángulos de un píxel en la ciudad, cuatro líneas en el
+      mapa del mar). En la Vita, el dedo: una pulsación larga sobre el agua o el suelo (no sobre un barco, que sigue
+      siendo el Ctrl, ni sobre la ruta del barco elegido) y arrastrar; al soltar, elige (pasado el umbral del juego: 10
+      píxeles en la ciudad, 20 en el mapa del mar; si no, el toque de siempre).
+    - La ronda del oleaje cotejada con 0x581890 y 0x581710 (igual); su lista, ahora con las casillas que recorre el paso
+      de casillas del juego (0x592000) y no las que tienen el dibujo en la pantalla.
+    - El gris de los humos: el constructor de la clase 0x12 (0x579A00) pone el [+0x30] a 0xFF (no es basura: el fuego y
+      el derrumbe salen tal cual, como ya); en la vista de batalla, como el juego, el de un barco dañado en el gris
+      25 + 345 · casco / máximo, los dos de un barco que se hunde en el 25 (casi negro) y los de las torres de una
+      ciudad en 25 + 345 · fuerza / 196000 y 64 píxeles más arriba; su deriva con el viento, la del juego (antes, a
+      ojo); la parte baja del barco que se hunde con alfa 128 (la de la holk, opaca).
+    - Las calles empedradas (0x58DB40): una baldosa de suelo de varias casillas bajo la calle se quita entera y sus
+      otras casillas quedan con la hierba 0x28 (0x58DF80, 0x590960, 0x58DD70); con su prueba en `buildings_test`.
+    - La cabaña del pescador entre ciudades: el juego la conserva con su red, su humo y el puntero a su pescador, que se
+      borra con las criaturas al dejar la ciudad: un fallo del juego, abajo («El pescador que no vuelve»).
+    - La ciudad bajo una batalla como la del juego (su fotograma es el mismo, 0x58CB58..): las animaciones de los
+      edificios y el vaivén de los árboles, el oleaje, y los sonidos de los edificios, del fuego y de los derrumbes
+      (0x594770; sin campanas, que piden una ciudad). Y un despiste del visor: las sombras de la ciudad en una batalla se
+      dibujaban dos veces.
 - [ ] **La expedición** (encontrada el 29-11-2026 con los restos del mapa del mar): en el juego se empieza mandando
   barcos, con el clic derecho, al rincón de abajo a la izquierda del mapa del mar (x 0x45..0x75, y 0x5CC..0x6C7;
   0x455CD3 en el envío a un punto 0x455B50, con sus comprobaciones y avisos hasta 0x4562BC; y desde la respuesta de los
@@ -1121,6 +1145,14 @@ de cada ciudad ([0x9B4]) da la vuelta en cada guardado y carga (sin confirmar; s
   texto: el visor acaba la frase con su punto.
 
 ### Corregidos con el ajuste
+
+**El pescador que no vuelve** (la ciudad viva, 0x555B88 y 0x58B490; 30-11-2026, seguro, leído en el código): la cabaña
+del pescador es un objeto de la lista de baldosas que la vista conserva al cambiar de ciudad (0x586E40, 0x586D10), con
+el puntero a su pescador en [+0x30]; al dejar la ciudad, 0x568AB0 borra todas las criaturas, el pescador también, pero
+nadie pone ese puntero a cero (0x555940, que lo haría, no tiene quien la llame). La cabaña de la ciudad siguiente, que
+trabaja, solo hace pescador cuando no tiene: desde el primer cambio de ciudad no vuelve a salir ninguno (hasta que una
+cabaña deja de trabajar con la red en marcha). Solo es la vista. Reproducido; corregido detrás de `fix_game_bugs()`
+(las cabañas como cuando su ciudad no se ve: la red acabada y sin pescador; `TownView`, al empezar la ciudad viva).
 
 **La niebla de los edificios translúcidos** (la ciudad viva, 0x588AE0; 30-11-2026, seguro, leído en el código):
 mientras se coloca un edificio, el juego dibuja los edificios translúcidos y baja a 3/7 la opacidad de la pasada de la
