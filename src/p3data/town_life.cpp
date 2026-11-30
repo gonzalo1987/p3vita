@@ -1613,7 +1613,7 @@ void TownLife::flee_road(Creature& c) {
 	}
 }
 
-// 0x55B6A0 (a walker on a road): it turns a direction a frame to its road's way, then walks it straight at its look's
+// @fn 0x55B6A0 (a walker on a road; its first test, the class's +0x50, is walker_steps): it turns a direction a frame to its road's way, then walks it straight at its look's
 // speed (set_steps) to the road's point (round a right-angled corner by its two cells' middles), there takes the
 // next; coming in, at the first point after it reached the town it walks free (the mode 0); leaving, at the road's end
 // it goes. The carts on its road (0x570BA0, the list *0x6E6280) would put it aside: none yet.
@@ -2976,6 +2976,18 @@ void TownLife::update_weather(bool at_once) {
 
 bool TownLife::animations() {
 	return game_options().details >= 1;
+}
+
+// @fn 0x56EDB0 (the +0x50 of the poor's, the middle's, the rich's and the children's classes, 0x6753E8, 0x6754D8,
+// 0x675460, 0x6759F0; 0x55B6A0's first test, every walker's step through 0x559EB0): without the view's animations a
+// walker of another look than its class's first doesn't step; 0x55B6A0 gives 0 and the list takes it away (0x593E47)
+// and replaces it (with the first look then: make_walker). The beggars' +0x50 is 0x602980: always.
+bool TownLife::walker_steps(const Creature& c) const {
+	if (animations() || c.cls < 0 || c.cls > 3 || size_t(c.cls) >= people.size()) {
+		return true;
+	}
+	const std::vector<const LcrAnim*>& looks = people[size_t(c.cls)];
+	return looks.empty() || c.look == looks[0];
 }
 
 void TownLife::options_set() {
@@ -4514,7 +4526,10 @@ void TownLife::step(uint32_t now, uint32_t elapsed, const std::array<int, 4>& vi
 	spawn_floes();
 	for (size_t i = 0; i < creatures_.size();) {
 		Creature& c = creatures_[i];
-		const bool stays = c.mode == 3 ? perform(c)
+		// (A walker's step, its class's +0x14 → @fn 0x559EB0 → 0x55B6A0: walker_steps first; 0x559EB0's moving of a
+		// walker that came in from its group's coming to its in-town part of [view+0xC5A0] is count()'s, by the modes.)
+		const bool stays = (c.mode <= 2 && !walker_steps(c)) ? false
+			: c.mode == 3             ? perform(c)
 			: c.mode == 4             ? official_walk(c)
 			: c.mode == 5             ? rat_walk(c)
 			: c.mode == 6             ? cart_walk(c)

@@ -1382,6 +1382,26 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 		}
 	};
 	draw_effects(true);
+	// A sinking ship's lower part (0x12/0x40..0x43: the number's 0x40, the water's list, under every ship), once at its
+	// frames per second; without the view's animations (DETAILS 0) not drawn at all: the effect's draw @fn 0x579B80,
+	// its placing 0x57A150 (no water list, no ripple drops), its look's change 0x57A4A0, its going 0x57A650, its step
+	// @fn 0x57A8C0 (at 0x57AC70: its frame and place kept, no dirty rectangles) and 0x57B110 (at 0x57B142) all skip the
+	// numbers 0x40..0x43 when [view+0xC594] is 0: the part lives its time unseen.
+	if (p3::data::game_options().details >= 1) {
+		for (const Drawn& d : ships) {
+			if (!d.sinking) {
+				continue;
+			}
+			const Sinking& s = sinking_[d.entry];
+			if (const Anim* a = anim(s.lower)) {
+				const uint32_t fps = std::max<uint32_t>(a->lcr.fps, 1);
+				const size_t frame = size_t((now - s.start) * fps / 1000);
+				if (frame < a->lcr.directions[0].size()) {
+					draw_frame(*a, 0, int(frame), d.x, d.y, 255, false);
+				}
+			}
+		}
+	}
 	for (const Drawn& d : ships) {
 		const uint32_t index = g.get<uint32_t>(d.entry, 0x4);
 		const p3::data::SavedShip& ship = save.ships[index];
@@ -1389,10 +1409,10 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 		// apart).
 		town_rows((int(d.ay) - p3::data::kTileHeight) / p3::data::kRowStep);
 		if (d.sinking) {
-			// Its lower part, then its upper part, each once at its frames per second; while the upper one's
-			// first 10 frames play, two puffs of smoke (0x620944; a frame of the viewer each 50 ms at most).
+			// Its upper part (the lower one in the water's list, above) once at its frames per second; while its first
+			// 10 frames play, two puffs of smoke (0x620944; a frame of the viewer each 50 ms at most).
 			Sinking& s = sinking_[d.entry];
-			for (const std::string* part : {&s.lower, &s.upper}) {
+			for (const std::string* part : {&s.upper}) {
 				const Anim* a = anim(*part);
 				if (!a) {
 					continue;

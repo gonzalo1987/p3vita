@@ -423,6 +423,8 @@ public:
 	void options_set();
 	// [view+0xC594]: the view's animations (0x599E40's sixth switch: P2.cfg's DETAILS from 1).
 	static bool animations();
+	// Whether a walker (the modes 0..2) steps, or goes (walker_steps: 0x56EDB0).
+	bool walker_steps(const Creature& c) const;
 	SiegeWrites take_siege_writes() {
 		const SiegeWrites w = siege_writes_;
 		siege_writes_ = SiegeWrites();

@@ -486,9 +486,11 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   de la ciudad, que antes los pintaba siempre enteros) y las sombras y el aspecto de las nubes de las batallas (desde 2);
   con 0 los edificios quietos y callados, sin sombras, sin pájaros ni animales (un despiste del juego deja diez animales
   salvajes al apagarlo: corregido con el ajuste), sin huellas, olas ni peces, los paseantes y efectos con su primer
-  aspecto; los interiores por niveles (sus animaciones desde 2, las caras y los gestos al azar desde 1). Quedan, apuntados
-  en el README de la sesión 50: el +0x50 de los paseantes, los cascos que se hunden en una batalla sin animaciones, y lo
-  que el visor no tiene: las ondas del agua y el dibujo del minimapa.) El volumen de los vídeos y los vídeos de sucesos ya iban.)
+  aspecto; los interiores por niveles (sus animaciones desde 2, las caras y los gestos al azar desde 1). Luego, el
+  30-11-2026, lo que quedaba: el +0x50 de los paseantes (0x56EDB0: al apagar las animaciones se van los de otro aspecto
+  que el primero de su clase, salvo los mendigos, y vuelven con el primero), la parte baja de un barco que se hunde (en
+  la lista del agua, bajo todos los barcos, y sin animaciones no se ve: 0x579B80 y los métodos de su clase), las ondas
+  del agua y el dibujo de la ciudad con su minimapa.) El volumen de los vídeos y los vídeos de sucesos ya iban.)
 - [ ] **Los gráficos**: decidir la transparencia del motor (magenta, alfa 0 de los `_TP`, sombras con alfa 100); subir
   los DXT3 a la Vita como texturas BC2 sin descomprimir.
 - [ ] **Detalles del mapa del mar**: una franja en los bordes de arriba y abajo de `Vollansichtskarte.bmp`, que el
