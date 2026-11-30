@@ -40,10 +40,11 @@ Cómo leerla:
   de la partida en red (apartado 8).
 - **El visor** (lo que se juega en la Vita): la pantalla de inicio, la partida nueva, las campañas y el tutorial,
   guardar y cargar, las opciones; la ciudad con el panel lateral del juego entero; el mapa del mar; los 13 edificios con
-  vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, partes 1
-  a 10 de 11 (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
+  vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, sus 11
+  partes con las opciones de detalle y las ondas del agua (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva (apartado 4): sigue el mapa del mar (parte 11), en `ENCARGO_CIUDAD_VIVA.md`.
+  - La ciudad viva (apartado 4): sigue el dibujo del minimapa de la ciudad, luego los flecos, en
+    `ENCARGO_CIUDAD_VIVA.md` (al día el 30-11-2026).
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
@@ -66,7 +67,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026), con lo que el juego no usa, los 120 días y el inventario de funciones; queda lo de la red (apartado 8) |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, 10 de 11 partes; queda del mapa del mar la ruta por puntos, y detalles (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, sus 11 partes y las ondas del agua (30-11-2026); quedan el dibujo del minimapa de la ciudad, flecos y la expedición (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -76,7 +77,7 @@ la tabla de abajo.
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
 **Lo grande que falta**, en el orden del usuario (el final de la partida y el sonido, acabados el 28-11-2026): la
-ciudad viva (el mapa del mar, apartado 4); probar todo en la Vita (apartado 6); los fallos del
+ciudad viva (el dibujo del minimapa de la ciudad, sus flecos y la expedición, apartado 4); probar todo en la Vita (apartado 6); los fallos del
 juego con su pantalla de ajustes (apartado 7, `ENCARGO_FALLOS.md`); y la partida en red, entera (apartado 8).
 
 Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operaciones en `run_operation`,
@@ -94,7 +95,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 10 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio y el coste en la Vita | el mapa del mar: hechos el tiempo, los animales, los témpanos, los barcos, el minimapa, las rutas y las órdenes; quedan restos pequeños y los flecos de cada parte (apartado 4) |
+| La ciudad en pantalla (la ciudad viva) | 11 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio, el coste en la Vita y el mapa del mar; las opciones de detalle y las ondas del agua como el juego (30-11-2026) | el dibujo del minimapa de la ciudad, los flecos de cada parte y la expedición (apartado 4); probarla en la Vita |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
