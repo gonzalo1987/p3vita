@@ -1,4 +1,4 @@
-add_executable(p3vita main.cpp audio.cpp music_director.cpp town_sounds.cpp sea_sounds.cpp sea_map_life.cpp video_player.cpp bink_player.cpp battle_view.cpp simple_ripples.cpp ripple_bend.cpp script.cpp debug_states.cpp debug_window.cpp settings.cpp savegames.cpp start_screen.cpp ui_images.cpp new_game_window.cpp
+add_executable(p3vita main.cpp audio.cpp music_director.cpp town_sounds.cpp sea_sounds.cpp sea_map_life.cpp video_player.cpp bink_player.cpp battle_view.cpp town_minimap.cpp simple_ripples.cpp ripple_bend.cpp script.cpp debug_states.cpp debug_window.cpp settings.cpp savegames.cpp start_screen.cpp ui_images.cpp new_game_window.cpp
 	game_window.cpp)
 
 target_link_libraries(p3vita PRIVATE p3data)

@@ -27,6 +27,7 @@
 
 #include "p3data/battle_clouds.hpp"
 #include "p3data/cpr.hpp"
+#include "p3data/image.hpp"
 #include "p3data/lcr.hpp"
 #include "p3data/sailing.hpp"
 #include "p3data/savegame.hpp"
@@ -125,12 +126,21 @@ public:
 	// The marker arrow over a chosen ship (markerpfeil01.aim, the manual's blue arrow), for the labels.
 	SDL_Texture* arrow() const { return arrow_; }
 
-	// The side panel's minimap of the battle in `rect`, as the game's town minimap (0x59C590, 0x59CA00): the sea, the
-	// reefs (grey) and sand banks (yellow), or at a town the minimap of its battle map (`town`), the screen's part
+	// The side panel's minimap of the battle in `rect`, as the game's town minimap (0x59C590, 0x59CA00): at sea the
+	// battle's view's (update_sea), at a town the minimap of its battle map (`town`), the screen's part
 	// (`camera`, the area's screen pixels) framed in grey, each ship a 3 · 3 dot of the town view's colour for its
 	// owner (0x56C7B0: the local player's blue, a pirate's dark grey, another human's red, the others' white).
 	void draw_minimap(const p3::data::SaveGame& save, size_t battle, const SDL_Rect& rect, const SDL_Rect& camera,
 		SDL_Texture* town = nullptr) const;
+	// A battle at sea's view as the game's town view makes it for the battle (@fn 0x589ED0 → @fn 0x589DE0: a map of
+	// the area's size in cells, [+0xA7C] / 34 by 2 · [+0xA80] / 22 rounded up, 256 · 452, of water, type 0xE; @fn 0x610379: each of the 64
+	// reefs of [+0x872] then the sand bank of [+0x672] with the same index, placed by @fn 0x5944E0 and @fn 0x594640:
+	// a reef's rock in the objects' layer and its foot in the ground's, a sand bank in the ground's); its picture
+	// (0x58F1B0 with the view's place 0xFF: iso/towns/(201 + the world tick % iso.ini's SeaBattleShaderCnt).aim, no
+	// winter one; picked again by the tick when the view's snow changes, which at sea follows town 0's [0x9BC], or the
+	// detail) drawn over the sea and the reefs' feet (draw_reefs), and its minimap (0x59CEB0 of that map, 513 · 452,
+	// shrunk to the window's 260 · 227 as the window does: draw_minimap). Made when the battle is shown; each frame.
+	void update_sea(const p3::data::SaveGame& save, size_t battle);
 	// The view's frame on the town minimap as the minimap window's paint draws it (0x59C6CA..0x59C752: sgl_SetBlendMode
 	// 3, the colour 0xFF646464, four whole lines by 0x4BD680, sgl_FillSolidRect from end to end: each channel added 99,
 	// the colour's times its alpha >> 8, the corners twice), the corners (x0, y0) and (x1, y1).
@@ -251,6 +261,23 @@ private:
 	std::vector<const p3::data::TileDef*> rock_tiles_;  // Type 0x12 (riff…) and 0x13 (sandbank…), by id.
 	std::vector<const p3::data::TileDef*> islet_tiles_;
 	std::map<uint16_t, const p3::data::TileDef*> tile_ids_;
+	// The battle at sea's view (update_sea): the battle it was made for, its picture's number, the snow and detail it
+	// was picked with, the picture and its texture for the MUL blend, the minimap's texture (260 · 227).
+	size_t sea_battle_ = SIZE_MAX;
+	int sea_picture_number_ = -1;
+	int sea_snow_ = -1;
+	int sea_details_ = -1;
+	int sea_cols_ = 0;  // Its map's size in cells (the battle's [+0xA7C] / 34, [+0xA80] / 11: 256 · 452).
+	int sea_rows_ = 0;
+	p3::data::Image sea_picture_;
+	SDL_Texture* sea_picture_texture_ = nullptr;
+	SDL_Texture* sea_minimap_ = nullptr;
+	void make_sea(const p3::data::SaveGame& save, size_t battle);
+	void draw_sea_picture(int camera_x, int camera_y, int top, int view_width, int view_height) const;
+	// A reef's or sand bank's tile of `list` for its place (0x5944E0, 0x594640: of those `w` · `h` cells, the (x · y)th
+	// modulo their count), nullptr none.
+	static const p3::data::TileDef* pick_reef(const std::vector<const p3::data::TileDef*>& list, int w, int h, int x,
+		int y);
 	std::vector<SDL_Texture*> pinned_;  // The reefs' atlases (kept when the looks are freed).
 	// The clouds (battle_clouds.hpp): the class's looks (`wolke`..`wolke6`, iso/lcr/files.lst's order) and their
 	// pictures, the battle's clouds and the time of their last step.

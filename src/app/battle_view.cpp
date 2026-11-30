@@ -9,6 +9,9 @@
 #include "p3data/aim.hpp"
 #include "p3data/battle/battles.hpp"
 #include "p3data/image.hpp"
+#include "p3data/sound.hpp"
+#include "p3data/game_memory.hpp"
+#include "town_minimap.hpp"
 
 namespace p3::app {
 
@@ -160,6 +163,17 @@ void BattleView::clear() {
 	line_fading_ = false;
 	last_place_.clear();
 	sink_frame_.clear();
+	if (sea_picture_texture_) {
+		SDL_DestroyTexture(sea_picture_texture_);
+		sea_picture_texture_ = nullptr;
+	}
+	if (sea_minimap_) {
+		SDL_DestroyTexture(sea_minimap_);
+		sea_minimap_ = nullptr;
+	}
+	sea_picture_ = p3::data::Image();
+	sea_battle_ = SIZE_MAX;
+	sea_picture_number_ = -1;
 }
 
 uint32_t BattleView::next_random() {
@@ -567,23 +581,19 @@ void BattleView::draw_tile(const p3::data::TileDef* tile, int x, int y, int came
 void BattleView::draw_reefs(const SaveGame& save, size_t battle, int camera_x, int camera_y, int top, int view_width,
 	int view_height) {
 	const BattleGraph& g = save.battles;
-	auto pick = [&](const std::vector<const p3::data::TileDef*>& list, int w, int h, int x, int y) {
-		std::vector<const p3::data::TileDef*> fit;
-		for (const p3::data::TileDef* t : list) {
-			if (t->cols == w && t->rows == h) {
-				fit.push_back(t);
-			}
-		}
-		return fit.empty() ? nullptr : fit[size_t(uint32_t(x * y) % fit.size())];
-	};
+	auto pick = pick_reef;
 	auto visible = [&](int x, int y, int w, int h) {
 		const int c = 2 * x + (y & 1);
 		const int x0 = (c - w + 1) * 17 - camera_x, x1 = (c + h + 1) * 17 - camera_x;
 		const int y0 = top + (y - w - h - 4) * 11 - camera_y, y1 = top + (y + 2) * 11 - camera_y;
 		return x1 >= 0 && x0 <= view_width && y1 >= top && y0 <= top + view_height;
 	};
-	// The ground first (the sand banks, the reefs' feet), then the reefs.
+	// The ground first (the sand banks, the reefs' feet), the view's picture over it (the ground's pass, 0x591335), then
+	// the reefs.
 	for (int pass = 0; pass < 3; ++pass) {
+		if (pass == 2) {
+			draw_sea_picture(camera_x, camera_y, top, view_width, view_height);
+		}
 		const size_t base = pass == 0 ? 0x672 : 0x872;
 		for (int k = 0; k < 0x40; ++k) {
 			const int x = g.get<int16_t>(battle, base + 8 * size_t(k));
@@ -613,11 +623,10 @@ void BattleView::draw_reefs(const SaveGame& save, size_t battle, int camera_x, i
 	}
 }
 
-// The battle's minimap as the game's town minimap «CTownMap» (0x59C590): its image painted cell by cell from the town
-// view's map (0x59CA00, the layers 0 then 1: the water 0xFF226192; with no town shown, a sea battle, a reef, the type
-// 0x12 of the battle's list [+0x872] (@fn 0x610379 → 0x5944E0), grey 0xFF828282 and a sand bank, 0x13 of [+0x672]
-// (0x594640), yellow 0xFFFFFF00; drawn here as one box each, by eye), a town battle's the town's minimap (its battle
-// map's 128.aim..); the view's frame in grey 0xFF646464; each object a 3 · 3 dot of its colour [+0x34] (the ships': the
+// The battle's minimap as the game's town minimap «CTownMap» (0x59C590): its image made from the town view's map
+// (0x59CEB0, 0x59CA00): at sea the battle's view's (update_sea: the water, the reefs grey and the sand banks yellow under
+// its picture 201..205; boxes for them until it is made), at a town or a nest the town view's of its battle map; the
+// view's frame added in grey (draw_minimap_frame); each object a 3 · 3 dot of its colour [+0x34] (the ships': the
 // local player's 0xFF0000FF, a pirate's in the state 0x12 0xFF282828, another human's 0xFFFF0000, else white:
 // 0x56C75C..).
 void BattleView::draw_minimap(const SaveGame& save, size_t battle, const SDL_Rect& rect, const SDL_Rect& camera,
@@ -628,12 +637,15 @@ void BattleView::draw_minimap(const SaveGame& save, size_t battle, const SDL_Rec
 	SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
 	SDL_SetRenderDrawColor(renderer_, 0x22, 0x61, 0x92, 255);
 	SDL_RenderFillRect(renderer_, &rect);
+	if (!town && sea_battle_ == battle) {
+		town = sea_minimap_;  // The battle at sea's view's (update_sea).
+	}
 	if (town) {
 		SDL_RenderCopy(renderer_, town, nullptr, &rect);  // The battle map's (the town view's area, whole).
 	}
 	for (const size_t base : {size_t(0x672), size_t(0x872)}) {
 		if (town) {
-			break;
+			break;  // (Without the view's minimap yet: the reefs and banks as boxes.)
 		}
 		if (base == 0x672) {
 			SDL_SetRenderDrawColor(renderer_, 0xFF, 0xFF, 0x00, 255);  // The sand banks.
@@ -682,6 +694,171 @@ void BattleView::draw_minimap(const SaveGame& save, size_t battle, const SDL_Rec
 		SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, 255);
 		SDL_RenderFillRect(renderer_, &dot);
 	});
+}
+
+const p3::data::TileDef* BattleView::pick_reef(const std::vector<const p3::data::TileDef*>& list, int w, int h,
+	int x, int y) {
+	std::vector<const p3::data::TileDef*> fit;
+	for (const p3::data::TileDef* t : list) {
+		if (t->cols == w && t->rows == h) {
+			fit.push_back(t);
+		}
+	}
+	return fit.empty() ? nullptr : fit[size_t(uint32_t(x * y) % fit.size())];
+}
+
+void BattleView::update_sea(const SaveGame& save, size_t battle) {
+	if (at_town(save, battle)) {
+		return;
+	}
+	const int details = p3::data::game_options().details;
+	int snow = !save.towns.empty() ? int(save.towns[0].memory.u8(0x9BC)) : 0;
+	if (p3::data::game_options().weather < 1) {
+		snow = 0;
+	}
+	if (battle == sea_battle_ && (details >= 1) == (sea_details_ >= 1) && snow == sea_snow_) {
+		return;
+	}
+	sea_snow_ = snow;
+	sea_details_ = details;
+	make_sea(save, battle);
+}
+
+void BattleView::make_sea(const SaveGame& save, size_t battle) {
+	sea_battle_ = battle;
+	// The picture (0x58F2E9): 201 + the world tick % SeaBattleShaderCnt, only with DETAILS 1..3 ([view+0xC328]).
+	int count = 5;
+	std::vector<uint8_t> iso;
+	if (const CprEntry* entry = archive_.find("scripts/iso.ini"); entry && archive_.read(*entry, iso)) {
+		count = p3::data::ini_int(std::string_view(reinterpret_cast<const char*>(iso.data()), iso.size()),
+			"LIGHTNINGVIEW0", "SeaBattleShaderCnt", 5);
+	}
+	const int number = sea_details_ >= 1 && count > 0
+		? 0xC9 + int(save.globals.u32(p3::data::global::kWorldTick) % uint32_t(count)) : -1;
+	if (number != sea_picture_number_) {
+		sea_picture_number_ = number;
+		sea_picture_ = p3::data::Image();
+		if (sea_picture_texture_) {
+			SDL_DestroyTexture(sea_picture_texture_);
+			sea_picture_texture_ = nullptr;
+		}
+		std::vector<uint8_t> data;
+		const CprEntry* entry = number >= 0 ? archive_.find("iso/towns/" + std::to_string(number) + ".aim") : nullptr;
+		if (entry && archive_.read(*entry, data) && p3::data::decode_aim(data.data(), data.size(), sea_picture_)) {
+			const std::vector<uint8_t> mul = picture_mul_source(sea_picture_);
+			sea_picture_texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+				sea_picture_.width, sea_picture_.height);
+			if (sea_picture_texture_) {
+				SDL_UpdateTexture(sea_picture_texture_, nullptr, mul.data(), sea_picture_.width * 4);
+				SDL_SetTextureBlendMode(sea_picture_texture_, SDL_BLENDMODE_MUL);
+				SDL_SetTextureScaleMode(sea_picture_texture_, SDL_ScaleModeLinear);
+			}
+		} else {
+			sea_picture_ = p3::data::Image();
+		}
+	}
+	// The map (0x589ED0 → 0x589DE0): the area's size in cells, every cell water (0x5928A0's tile of the type 0xE),
+	// then the reefs and sand banks (0x610379).
+	p3::data::TownMap map;
+	const BattleGraph& area = save.battles;
+	map.width = int(std::ceil(double(area.get<uint32_t>(battle, 0xA7C)) / p3::data::kTileWidth));
+	map.height = int(std::ceil(2.0 * area.get<uint32_t>(battle, 0xA80) / (p3::data::kRowStep * 2)));
+	sea_cols_ = map.width;
+	sea_rows_ = map.height;
+	uint16_t water = 0;
+	for (const auto& [id, tile] : tile_ids_) {
+		if (tile->type == 0xE) {
+			water = id;
+			break;
+		}
+	}
+	const size_t cells = size_t(map.width) * size_t(map.height);
+	map.ground.assign(cells, p3::data::TownCell{water, 0});
+	map.objects.assign(cells, p3::data::TownCell());
+	auto place = [&](const p3::data::TileDef* tile, int x, int y, std::vector<p3::data::TownCell>& layer) {
+		if (!tile) {
+			return;
+		}
+		p3::data::for_footprint(x, y, tile->cols, tile->rows, [&](const p3::data::FootprintCell& c) {
+			if (c.x >= 0 && c.y >= 0 && c.x < map.width && c.y < map.height) {
+				layer[size_t(c.y) * size_t(map.width) + size_t(c.x)] = {tile->id, c.slice};
+			}
+		});
+	};
+	const BattleGraph& g = save.battles;
+	for (int k = 0; k < 0x40; ++k) {
+		for (const size_t base : {size_t(0x872), size_t(0x672)}) {
+			const int x = g.get<int16_t>(battle, base + 8 * size_t(k));
+			if (x < 0) {
+				continue;
+			}
+			const int y = g.get<int16_t>(battle, base + 8 * size_t(k) + 2);
+			const int w = g.get<int16_t>(battle, base + 8 * size_t(k) + 4);
+			const int h = g.get<int16_t>(battle, base + 8 * size_t(k) + 6);
+			if (base == 0x872) {
+				// 0x5944E0: the rock in the objects' layer, its foot (the tile's [+0x40]) in the ground's.
+				const p3::data::TileDef* rock = pick_reef(rock_tiles_, w, h, x, y);
+				place(rock, x, y, map.objects);
+				if (rock && rock->params.size() > 1) {
+					const auto foot = tile_ids_.find(uint16_t(rock->params[1]));
+					place(foot != tile_ids_.end() ? foot->second : nullptr, x, y, map.ground);
+				}
+			} else {
+				place(pick_reef(islet_tiles_, w, h, x, y), x, y, map.ground);  // (0x594640.)
+			}
+		}
+	}
+	// Its minimap (0x59CEB0), shrunk to the window (0x59D059).
+	const int width = 2 * map.width + 1;
+	std::vector<uint32_t> pixels(size_t(width) * size_t(map.height), 0xFF000000u);
+	const std::vector<uint8_t> owners;
+	std::array<uint32_t, 256> owner_colours;
+	owner_colours.fill(0xFF39342Du);
+	MinimapSource source;
+	source.map = &map;
+	source.tiles = &tiles_;
+	source.owners = &owners;
+	source.owner_colours = &owner_colours;
+	source.town = false;
+	source.picture = sea_picture_texture_ ? &sea_picture_ : nullptr;
+	make_minimap_rows(source, pixels, nullptr);
+	constexpr int kWindowWidth = 260, kWindowHeight = 227;  // (The minimap window's, 0x59D059: [+0x2C], [+0x30].)
+	const bool shrink = width > kWindowWidth || map.height > kWindowHeight;
+	const int out_w = shrink ? kWindowWidth : width;
+	const int out_h = shrink ? kWindowHeight : map.height;
+	if (shrink) {
+		pixels = shrink_minimap(pixels, width, map.height, out_w, out_h);
+	}
+	if (sea_minimap_) {
+		SDL_DestroyTexture(sea_minimap_);
+	}
+	sea_minimap_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, out_w, out_h);
+	if (sea_minimap_) {
+		SDL_UpdateTexture(sea_minimap_, nullptr, pixels.data(), out_w * 4);
+	}
+}
+
+// 0x591335 in a battle at sea's view: its picture stretched over the area's map (the box 34 · cols + 17 by 11 · rows
+// + 11 from the map's origin), the source pixels in view only.
+void BattleView::draw_sea_picture(int camera_x, int camera_y, int top, int view_width, int view_height) const {
+	if (!sea_picture_texture_ || sea_picture_.width <= 0 || sea_picture_.height <= 0 || sea_cols_ <= 0) {
+		return;
+	}
+	const int cols = sea_cols_;
+	const int rows = sea_rows_;
+	const double sx = double(p3::data::kTileWidth * cols + p3::data::kTileWidth / 2) / sea_picture_.width;
+	const double sy = double(p3::data::kRowStep * rows + p3::data::kRowStep) / sea_picture_.height;
+	const int x0 = std::clamp(int(std::floor(camera_x / sx)) - 1, 0, sea_picture_.width);
+	const int x1 = std::clamp(int(std::ceil((camera_x + view_width) / sx)) + 1, 0, sea_picture_.width);
+	const int y0 = std::clamp(int(std::floor(camera_y / sy)) - 1, 0, sea_picture_.height);
+	const int y1 = std::clamp(int(std::ceil((camera_y + view_height) / sy)) + 1, 0, sea_picture_.height);
+	if (x1 <= x0 || y1 <= y0) {
+		return;
+	}
+	const SDL_Rect src = {x0, y0, x1 - x0, y1 - y0};
+	const SDL_FRect dst = {float(x0 * sx - camera_x), float(top + y0 * sy - camera_y), float((x1 - x0) * sx),
+		float((y1 - y0) * sy)};
+	SDL_RenderCopyF(renderer_, sea_picture_texture_, &src, &dst);
 }
 
 void BattleView::draw_minimap_frame(SDL_Renderer* renderer, int x0, int y0, int x1, int y1) {

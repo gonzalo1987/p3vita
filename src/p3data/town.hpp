@@ -118,6 +118,36 @@ struct TownCell {
 };
 
 // Mapa de una ciudad (.town): capa de suelo y capa de objetos.
+// Celdas de un tile de cols x rows con ancla delantera en (x, y), con su franja:
+// la huella sube cols celdas a la izquierda y rows a la derecha; el interior, 0xFF.
+struct FootprintCell {
+	int x;
+	int y;
+	uint8_t slice;
+};
+
+// Each cell given to `f` in that order (no list made: part 10, a redraw's cost). The town view's placing of a tile in
+// a layer (0x58E180), also a sea battle's reefs and sand banks.
+template <typename F>
+void for_footprint(int x, int y, int cols, int rows, F f) {
+	for (int i = 0; i < cols; ++i) {
+		for (int j = 0; j < rows; ++j) {
+			int cx = x;
+			int cy = y;
+			for (int k = 0; k < i; ++k) {
+				cx += (cy & 1) - 1;
+				cy -= 1;
+			}
+			for (int k = 0; k < j; ++k) {
+				cx += cy & 1;
+				cy -= 1;
+			}
+			const int slice = j == 0 ? cols - 1 - i : i == 0 ? cols - 1 + j : 0xFF;
+			f(FootprintCell{cx, cy, uint8_t(slice)});
+		}
+	}
+}
+
 struct TownMap {
 	int width = 0;
 	int height = 0;

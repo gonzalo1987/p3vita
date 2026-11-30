@@ -43,8 +43,8 @@ Cómo leerla:
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, sus 11
   partes con las opciones de detalle y las ondas del agua (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva (apartado 4): sigue el dibujo del minimapa de la ciudad, luego los flecos, en
-    `ENCARGO_CIUDAD_VIVA.md` (al día el 30-11-2026).
+  - La ciudad viva (apartado 4): hecho el dibujo de la ciudad (sobre el suelo y en el minimapa, 30-11-2026); siguen
+    los restos de las opciones y los flecos, en `ENCARGO_CIUDAD_VIVA.md` (al día el 30-11-2026).
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
@@ -67,7 +67,7 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026), con lo que el juego no usa, los 120 días y el inventario de funciones; queda lo de la red (apartado 8) |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, sus 11 partes y las ondas del agua (30-11-2026); quedan el dibujo del minimapa de la ciudad, flecos y la expedición (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, sus 11 partes, las ondas del agua y el dibujo de la ciudad con su minimapa (30-11-2026); quedan flecos y la expedición (apartado 4) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
@@ -77,7 +77,7 @@ la tabla de abajo.
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
 **Lo grande que falta**, en el orden del usuario (el final de la partida y el sonido, acabados el 28-11-2026): la
-ciudad viva (el dibujo del minimapa de la ciudad, sus flecos y la expedición, apartado 4); probar todo en la Vita (apartado 6); los fallos del
+ciudad viva (sus flecos y la expedición, apartado 4); probar todo en la Vita (apartado 6); los fallos del
 juego con su pantalla de ajustes (apartado 7, `ENCARGO_FALLOS.md`); y la partida en red, entera (apartado 8).
 
 Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operaciones en `run_operation`,
@@ -95,7 +95,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 11 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio, el coste en la Vita y el mapa del mar; las opciones de detalle y las ondas del agua como el juego (30-11-2026) | el dibujo del minimapa de la ciudad, los flecos de cada parte y la expedición (apartado 4); probarla en la Vita |
+| La ciudad en pantalla (la ciudad viva) | 11 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio, el coste en la Vita y el mapa del mar; las opciones de detalle, las ondas del agua y el dibujo de la ciudad con su minimapa como el juego (30-11-2026) | los flecos de cada parte y la expedición (apartado 4); probarla en la Vita |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -442,7 +442,7 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
       que ahora revisa los barcos elegidos como el juego antes de encender la ruta.) Del rincón de la expedición sale
       una pieza nueva, abajo: la ventana de la expedición.
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
-  - [ ] **El minimapa de la ciudad con el dibujo del juego** (encontrado el 29-11-2026 con las opciones de detalle):
+  - [x] **El minimapa de la ciudad con el dibujo del juego** (encontrado el 29-11-2026 con las opciones de detalle):
     el juego pinta el minimapa con `iso/towns/N.aim` (272 × 155) y sus versiones de invierno `N_winter_K.aim` (0x58F1B0,
     con P2.cfg's DETAILS desde 1); el visor lo hace con las casillas. Leído el 30-11-2026 (README de la sesión 50, «The
     town's picture, read»): es un dibujo suave de todo el mapa que el juego estira sobre el suelo y multiplica por dos
@@ -451,7 +451,9 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     minimapa como el del juego (0x59CEB0, 0x59CA00: colores por tipo de casilla y dueño, el dibujo por la tabla de la
     ventana y multiplicado, la capa de objetos encima), la marca de la vista sumada en gris (0x59C6CA) y las marcas de
     construir como el juego (0x590E20 en la vista, en lugar de las sombras; 0x59D5E0 en el minimapa; iso.ini's
-    SampleTile y SiteColor). Falta: las batallas en el mar (201..205 y su minimapa de las casillas de la batalla).
+    SampleTile y SiteColor) (20340c3); las batallas en el mar como su vista del juego (0x589DE0, 0x610379: el mapa de
+    agua con sus arrecifes y bancos, el dibujo 201 + tic % 5 sobre el mar y su minimapa de esas casillas, encogido a la
+    ventana). Queda probarlo en la Vita (apartado 6).
   - [x] **Las ondas del agua de la ciudad** (encontradas el 29-11-2026 con las opciones de detalle): con P2.cfg's
     DETAILS desde 2 el juego deforma el agua de la vista con un mapa de ondas del tamaño de la pantalla ([view+0x5A0],
     0x59DA40, 0x59EDF0, 0x59E8E0), que levantan los barcos del puerto al moverse. Hecho el 29-11-2026 (README de la
@@ -593,8 +595,9 @@ abajo, en «Hecho»). Falta:
   el prestamista, construir y el panel lateral, las estadísticas, las batallas en pantalla, la partida nueva, guardar y
   cargar, las rutas comerciales, las ventanas de los edificios como las del juego, las misiones, las campañas y el
   tutorial, la ciudad viva (con su coste: apartado 4, parte 10; y las ondas del agua del juego en la ciudad y en las
-  batallas, que dibujan el agua en una textura aparte: si van lentas, la opción «Ondas del agua: Sencillas») y el
-  sonido. En especial el teclado de la Vita (el IME
+  batallas, que dibujan el agua en una textura aparte: si van lentas, la opción «Ondas del agua: Sencillas»; y el
+  dibujo de la ciudad sobre el suelo, que usa la mezcla MUL del renderizador GXM de la SDL de la Vita: que el agua y la
+  hierba salgan con sus manchas y no blancas o sin cambio) y el sonido. En especial el teclado de la Vita (el IME
   de SDL: nombres de barco, de jugador, de partidas, de ficheros de ruta), que no se puede probar sin ella. Cada VPK
   nuevo: `bash scripts/build-vita.sh` → `dist/p3vita.vpk`; lo que va en `ux0:data/p3vita/`, en
   `Patrician III\ux0\data\p3vita\` (la caché de textos hay que rehacerla una vez con el exe en esa carpeta cuando cambia
