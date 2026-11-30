@@ -360,6 +360,66 @@ bool check_sea_order(SaveGame& save, SeaReplies& replies, const std::vector<uint
 	return ok;
 }
 
+bool sea_expedition_corner(MapPoint p) {
+	return p.y < 0x6C8 && p.y > 0x5CB && p.x < 0x76 && p.x > 0x44;
+}
+
+bool sea_expedition_reply_corner(MapPoint p) {
+	return p.x < 0x76 && p.x > 0x44 && p.y > 0x5B8 && p.y < 0x695;
+}
+
+SeaCornerSend sea_send_corner(SaveGame& save, SeaReplies& replies, const std::vector<uint16_t>& chosen, uint8_t town,
+	MapPoint point) {
+	SeaCornerSend out;
+	const uint32_t ships = ship_count(save);
+	auto refuse = [&](const std::vector<uint16_t>& those) {
+		out.refused = true;
+		for (const uint16_t s : those) {
+			out.ops.push_back(route_point_operation(s, 100000, 0, 0));
+		}
+	};
+	if (chosen.size() > 1) {
+		refuse(chosen);  // (0x455D58..0x455E70.)
+		return out;
+	}
+	if (chosen.empty() || chosen[0] >= ships) {
+		return out;
+	}
+	const uint16_t ship = chosen[0];
+	const uint16_t convoy = save.ships[ship].memory.u16(0x8);
+	// 0x455E99: past the convoys' count (its count itself passes: «jbe»); 0x455FCC: not its guide.
+	if (convoy > save.convoy_count() || convoy >= save.convoys.size() || save.convoys[convoy].u16(0x10) != ship) {
+		refuse(chosen);
+		return out;
+	}
+	check_sea_order(save, replies, chosen, town, false);  // (0x4560F9.)
+	for (SeaReply& r : replies.groups) {
+		r.point = point;
+	}
+	if (int(save.ships[ship].owner()) != save.player) {
+		return out;
+	}
+	// 0x456187..0x45623B: a group keyed by the guide holding one of the convoy's ships.
+	const GameMemory<0x3C>& c = save.convoys[convoy];
+	for (const SeaReply& r : replies.groups) {
+		if (r.key != c.u16(0x10)) {
+			continue;
+		}
+		for (const uint16_t s : r.ships) {
+			uint32_t guard = 0;
+			for (uint32_t m = c.u16(0xA); m < ships && guard < ships; m = save.ships[m].memory.u16(0x6), ++guard) {
+				if (m == s) {
+					return out;
+				}
+			}
+		}
+	}
+	if (c.u8(0x14) & 2) {
+		out.expedition = convoy;  // (0x456289..0x45629D.)
+	}
+	return out;
+}
+
 std::vector<OperationBytes> sea_send(SaveGame& save, const Sailing& sailing, SeaReplies& replies,
 	const std::vector<uint16_t>& chosen, uint8_t town, MapPoint point) {
 	std::vector<OperationBytes> ops;
@@ -648,10 +708,13 @@ std::vector<OperationBytes> sea_answer(SaveGame& save, const Sailing& sailing, S
 	case 2:
 		if (yes) {
 			const uint32_t town = town_there();
-			const bool corner = group.point.x > 0x44 && group.point.x < 0x76 && group.point.y > 0x5B8 &&
-				group.point.y < 0x695;
+			// (With the fixes the corner the send took: «La flecha de la expedición a medias».)
+			const bool corner =
+				fix_game_bugs() ? sea_expedition_corner(group.point) : sea_expedition_reply_corner(group.point);
 			if (!corner) {
 				send(group.key, town);
+			} else if (group.key < count) {
+				replies.expedition = int(save.ships[group.key].memory.u16(0x8));  // (0x45B2CF..0x45B2FA.)
 			}
 		}
 		break;

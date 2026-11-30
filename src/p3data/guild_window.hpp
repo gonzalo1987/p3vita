@@ -200,5 +200,8 @@ std::vector<TradingCentre> trading_centres(const SaveGame& save, const TradingMa
 // 0x5BFC40 (the mouse on the page): the centre nearest to (x, y) of the map whose distance² is below `limit` (the
 // game's 225), the first of the nearest; −1 for none (the window's [+0xC4] 0xFFFF).
 int trading_centre_at(const std::vector<TradingCentre>& centres, int x, int y, int limit = 225);
+// A world object's place on the whole map by its [+0x4] (the table 0x673858: the 30 trading posts of the
+// Mediterranean and the North Sea, then 20 of America's); false past the 50 (the game reads on into .rdata there).
+bool world_centre_place(uint8_t place, int& x, int& y);
 
 }  // namespace p3::data

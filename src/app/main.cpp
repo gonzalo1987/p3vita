@@ -67,6 +67,7 @@
 #include "p3data/savegame.hpp"
 #include "p3data/savegame_write.hpp"
 #include "p3data/sea_orders.hpp"
+#include "p3data/expedition_window.hpp"
 #include "p3data/seamap.hpp"
 #include "p3data/sound.hpp"
 #include "p3data/town.hpp"
@@ -17244,9 +17245,9 @@ bool sea_minimap_place(const PanelLayout& layout, const SeaMapView& sea, SDL_Rec
 	return true;
 }
 
-// The ships chosen (the game's selection, 0x4885A0 on *0x6CE6D0: the ship list window's marks, the sea map's arrows):
-// the convoy's ships when a convoy's menu is open (another's or the player's), the ships chosen together, else the
-// ship whose menu is open.
+// The ships chosen (the game's selection, 0x4885A0 on *0x6CE6D0 with its third argument 1: the ship list window's marks,
+// 0x476554): the convoy's ships when a convoy's menu is open (another's or the player's), the ships chosen together,
+// else the ship whose menu is open. (The sea map and its minimap take it with 0: panel_choice.)
 std::vector<uint16_t> chosen_ships(const SaveGame& save, const SidePanel& side) {
 	std::vector<uint16_t> chosen;
 	if (side.menu == PanelMenu::OtherShip && side.other_convoy >= 0) {
@@ -17259,6 +17260,25 @@ std::vector<uint16_t> chosen_ships(const SaveGame& save, const SidePanel& side) 
 		chosen.push_back(uint16_t(side.ship));
 	}
 	return chosen;
+}
+
+// @fn 0x4885A0 (the side panel's selection: its list [+0xA0], its count [+0xAC], its flag [+0xB0] to the second
+// argument): with the third argument 1, or without a convoy's flag 8, the whole list (chosen_ships: a convoy's its
+// ships); with 0 and the flag 8 (a convoy's menu, the player's or another merchant's) the list's entry [+0x5238] alone,
+// which 0x48FEAE..0x490050 sets as it makes the list to the guide's place ([+0x10] of the convoy; it stays as it was
+// when the guide isn't in it: then its first here). The sea map takes it so (its orders 0x455BEF, 0x455D19, 0x45A72A;
+// its routes 0x44B351, arrows and frame 0x44DD91, a route under the mouse 0x449A06; the captains' check 0x454FAE) and
+// the minimap (0x46D32D, 0x46DA8D): a convoy's orders go to its guide.
+std::vector<uint16_t> panel_choice(const SaveGame& save, const SidePanel& side) {
+	std::vector<uint16_t> chosen = chosen_ships(save, side);
+	const int convoy = side.menu == PanelMenu::OtherShip ? side.other_convoy
+		: side.menu == PanelMenu::Ship					 ? side.own_convoy
+														 : -1;
+	if (convoy < 0 || size_t(convoy) >= save.convoys.size() || chosen.empty()) {
+		return chosen;
+	}
+	const uint16_t guide = save.convoys[size_t(convoy)].u16(0x10);
+	return {std::find(chosen.begin(), chosen.end(), guide) != chosen.end() ? guide : chosen.front()};
 }
 
 // The sea map's pixel under a point of its minimap.
@@ -17536,7 +17556,7 @@ void draw_side_panel(SDL_Renderer* renderer, TextRenderer& text, const PanelArt&
 	SDL_Rect dst;
 	double px = 0;  // Minimap pixels per town pixel.
 	if (sea && save && (!view || ui.sea_minimap)) {
-		draw_sea_minimap(renderer, layout, *sea, *save, view ? SDL_Rect{0, 0, 0, 0} : camera, chosen_ships(*save, ui),
+		draw_sea_minimap(renderer, layout, *sea, *save, view ? SDL_Rect{0, 0, 0, 0} : camera, panel_choice(*save, ui),
 			state.shown_town, ui.minimap_town);
 	} else if (view && minimap_place(layout, *view, dst, px)) {
 		SDL_RenderCopy(renderer, view->minimap(), nullptr, &dst);
@@ -18060,6 +18080,285 @@ void draw_ship_list_window(SDL_Renderer* renderer, TextRenderer& fallback, GameW
 		art.draw_tex(16011, 0, bar.down.x, bar.down.y);
 		art.draw_tex(16013, 0, bar.thumb.x, bar.thumb.y);
 	}
+}
+
+// The expedition's window (p3data/expedition_window.hpp; *0x6E5544): opened on the sea map for one of the player's
+// convoys (the corner's send, the captains' «yes»), over the view at the game's size (426 × 522) fitted ×0.95 left of
+// the panel. Its drawing as the game's (draw_expedition_window; traced with re/emu/sesion50/expedition/exptrace.sh,
+// the controls' sizes buttons.ini's). Not modal for the time (0x462390 only lists it: the top window takes the input);
+// the view under it doesn't move while it is open.
+struct ExpeditionUi {
+	bool open = false;
+	p3::data::ExpeditionWindow w;
+	int held = -1;  // The «−» (0) or «+» (1) under a finger held still: again after 380 ms, then every 70 ms.
+	uint32_t held_at = 0;
+	int repeats = 0;
+};
+constexpr int kExpeditionW = 426;
+constexpr int kExpeditionH = 522;
+constexpr int kExpeditionTouchReach = 20;  // A centre's reach for a finger (the mouse's, 0x5BAAC0: 4 each way).
+
+// @fn 0x5B8180 (the window made, its controls) and @fn 0x5B8410 (its init: parchment.ini [Parchment4], the frame's
+// sizes 12, 14, 15 and the title's 45): where 0x5B8870 puts each control on the window (its layout with buttons.ini's
+// styles: Button2 48 × 18 the destinations' and goods' buttons, Button1 32 × 18 «−» and «+», Button3 96 × 18 the
+// orders', Button4 128 × 18 «let's go», Button5 the close button, Button0 16 × 18 the ticks' and the map's «X», its
+// text 0x6C5F7E; the gold's field 80 × 18).
+struct ExpeditionLayout {
+	static constexpr SDL_Rect map() { return {p3::data::kExpeditionMapX, p3::data::kExpeditionMapY, 400, 150}; }
+	static constexpr SDL_Rect gold() { return {75, 450, 80, 18}; }
+	static constexpr SDL_Rect close() { return {377, 486, 32, 18}; }
+	static constexpr SDL_Rect go() { return {149, 474, 128, 18}; }
+	static constexpr SDL_Rect minus() { return {39, 450, 32, 18}; }
+	static constexpr SDL_Rect plus() { return {159, 450, 32, 18}; }
+	static constexpr SDL_Rect orders() { return {240, 450, 96, 18}; }
+	static constexpr SDL_Rect clear() { return {391, 190, 16, 18}; }
+	static constexpr SDL_Rect destination(int k) { return {24 + 200 * (k & 1), 342 + 24 * (k >> 1), 48, 18}; }
+	static constexpr SDL_Rect goods(int k) { return {154 + 200 * (k & 1), 342 + 24 * (k >> 1), 48, 18}; }
+	static constexpr SDL_Rect tick(int i) { return {135 + 150 * i, 306, 16, 18}; }
+	// The window on the screen: ×0.95, centred in the view under the top bar.
+	static SDL_Rect on_screen(int town_width) {
+		const int w = kExpeditionW * 95 / 100;
+		const int h = kExpeditionH * 95 / 100;
+		return {(town_width - w) / 2, kBarHeight + (kScreenHeight - kBarHeight - h) / 2, w, h};
+	}
+	static SDL_Point to_window(int town_width, int x, int y) {
+		const SDL_Rect s = on_screen(town_width);
+		return {(x - s.x) * kExpeditionW / s.w, (y - s.y) * kExpeditionH / s.h};
+	}
+};
+
+// A centre's name (0x5BA6E1: a town's 0x6B1F20 + 4 · place, else «indian tribe», 0x6C0848).
+std::string expedition_centre_name(const SaveGame& save, uint8_t centre) {
+	const uint8_t place = p3::data::expedition_centre_place(save, centre);
+	return place < 0x1E ? game_text(GameText(int(GameText::ExpeditionPlace0) + place), "")
+						: exe_text(0x6C0848, "Poblado indígena", "indian tribe");
+}
+
+// The destination that the pad's Square sets (the game's «1st» .. «4th» touched): the first not set, else the first.
+int expedition_square_destination(const p3::data::ExpeditionWindow& w) {
+	for (int k = 0; k < 4; ++k) {
+		if (w.destinations[size_t(k)].x < 0) {
+			return k;
+		}
+	}
+	return 0;
+}
+
+// @fn 0x5BA900 (the drawing): @fn 0x5B9C70 its frame and title, @fn 0x5BA0D0 its map, @fn 0x5BA420 the
+// parchment under it with its words; then its controls draw themselves (buttons.ini's styles, the Vita's keys inside).
+void draw_expedition_window(SDL_Renderer* renderer, TextRenderer& fallback, GameWindowArt& art, const SaveGame& save,
+	const ExpeditionUi& ui, int town_width) {
+	const p3::data::ExpeditionWindow& w = ui.w;
+	TextRenderer& page = art.page_text() ? *art.page_text() : fallback;
+	TextRenderer& head = art.head_text() ? *art.head_text() : page;
+	TextRenderer& title = art.title_text() ? *art.title_text() : page;
+	const SDL_Color black = {0, 0, 0, 255};
+	const SDL_Color red = {255, 0, 0, 255};
+	art.begin_sized(ExpeditionLayout::on_screen(town_width), kExpeditionW, kExpeditionH);
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+	// 0x5B9C70: the title's band (TEX16100's (12, 12), 400 × 45), the frame (parchment.ini's IDRahmen, TEX31002: the
+	// corners, the top and the bottom 16 times from 12, the sides 33 times from 12), the title (0x6C2A5C) in the font 3,
+	// centred, black over its light shadow a pixel lower and to the right.
+	art.draw_tex_part(16100, 0, {12, 12, 400, 45}, 12, 12);
+	art.draw_tex(31002, 0, 0, 0);
+	art.draw_tex(31002, 1, kExpeditionW - 14, 0);
+	art.draw_tex(31002, 2, kExpeditionW - 14, kExpeditionH - 15);
+	art.draw_tex(31002, 3, 0, kExpeditionH - 15);
+	for (int k = 0; k < 16; ++k) {
+		art.draw_tex(31002, 4, 12 + 25 * k, 0);
+	}
+	for (int k = 0; k < 16; ++k) {
+		art.draw_tex(31002, 5, 12 + 25 * k, kExpeditionH - 15);
+	}
+	for (int k = 0; k < 33; ++k) {
+		art.draw_tex(31002, 7, 0, 12 + 15 * k);
+	}
+	for (int k = 0; k < 33; ++k) {
+		art.draw_tex(31002, 6, kExpeditionW - 14, 12 + 15 * k);
+	}
+	const std::string heading = exe_text(0x6C2A5C, "Iniciar expedición", "start expedition");
+	const int tx = kExpeditionW / 2 - title.measure(heading) / 2;
+	title.draw(heading, tx + 1, 25, SDL_Color{0xEF, 0xD7, 0xC0, 255});
+	title.draw(heading, tx, 24, black);
+	// 0x5BA0D0: the map (TEX21000 the whole, TEX21001 the Mediterranean), its fog (0x534A40: the guild's map's), each
+	// centre shown (TEX21002's frame 0, 3 up and left), the point chosen (frame 1 at it), each destination (frame 2, 2 up
+	// and left) with its number in the font 0, red, 6 left of it (18 right when that leaves the map) and 2 up.
+	const SDL_Rect map = ExpeditionLayout::map();
+	art.draw_tex(w.mediterranean ? 21001u : 21000u, 0, map.x, map.y);
+	const GuildMap& g = guild_map(save);
+	draw_page_alpha(renderer, {map, {0x50, 0x50, 0x50, 255}, g.fog, g.key}, 0, 0);
+	for (size_t k = 0; k < 15; ++k) {
+		if (w.known[k]) {
+			art.draw_tex(21002, 0, map.x + w.centre_x[k] - 3, map.y + w.centre_y[k] - 3);
+		}
+	}
+	if (w.point_x >= 0) {
+		art.draw_tex(21002, 1, map.x + w.point_x, map.y + w.point_y);
+	}
+	for (int k = 0; k < 4; ++k) {
+		const p3::data::ExpeditionDestination& d = w.destinations[size_t(k)];
+		if (d.x < 0) {
+			continue;
+		}
+		art.draw_tex(21002, 2, map.x + d.x - 2, map.y + d.y - 2);
+		const int nx = d.x - 6 < 0 ? map.x + d.x + 0x12 : map.x + d.x - 6;
+		head.draw(std::to_string(k + 1), nx, map.y + d.y - 2, red);
+	}
+	// 0x5BA420: the parchment under the map (TEX16100's (12, 12), 400 × 300), then its words and the controls.
+	art.draw_tex_part(16100, 0, {12, 12, 400, 300}, 12, map.y + map.h);
+	PlaceView::Page p;
+	add_box(p, exe_text(0x6C2B84, "¿Cuánto oro quieres asignar a la expedición?", "How much gold is the expedition to take with it?"),
+		39, 414, 171, true, black, true);
+	add_box(p, exe_text(0x6B0E58, "¿Qué ordenes quieres dar a la expedición?", "What orders are the expedition to have?"), 240,
+		414, 171, true, black, true);
+	auto head_text = [&](const std::string& s, int x, int y, SDL_Color c) {
+		PlaceView::PageText t{s, x, y};
+		t.head_font = true;
+		t.color = c;
+		p.texts.push_back(t);
+	};
+	if (w.poor > 0) {
+		head_text(w.poor == 1 ? exe_text(0x6C2B08, "Uno de los barcos que componen la expedición está en malas condiciones.",
+									"One expedition ship is in a poor condition.")
+							  : exe_text(0x6C2B0C, "Varios de los barcos que componen la expedición están en malas condiciones!",
+									"Several expedition ships are in a poor condition!"),
+			24, 390, red);
+	}
+	head_text(exe_text(0x6C2BC0, "Oferta:", "Offer of goods:"), 24, 306, black);
+	head_text(exe_text(0x6C2BC4, "Demanda:", "Demand for goods:"), 24, 282, black);
+	head_text(exe_text(0x6C2BC8, "Lugar elegido:", "Chosen location:"), 24, 258, black);
+	auto ware = [&](uint8_t ware) { return exe_text(0x6C0BB0 + 4 * uint32_t(ware), "", ""); };
+	if (w.chosen < 15) {
+		const std::array<uint8_t, 4> wares = p3::data::expedition_centre_wares(save, w.chosen);
+		head_text(expedition_centre_name(save, w.chosen), 160, 258, black);
+		if (p3::data::expedition_centre_place(save, w.chosen) < 0x1E) {
+			head_text(ware(wares[0]), 160, 306, black);
+			head_text(ware(wares[1]), 310, 306, black);
+		}
+		head_text(ware(wares[2]), 160, 282, black);
+		head_text(ware(wares[3]), 310, 282, black);
+	} else if (w.point_x >= 0) {
+		head_text(exe_text(0x6C2BDC, "Costa", "coast"), 160, 258, black);
+	} else if (!w.fresh) {
+		head_text(exe_text(0x6B0E70, "Ningún objetivo", "No Goals"), 160, 258, black);
+	}
+	// Each destination's place 5 right of its button: its centre's name, else «coast».
+	for (int k = 0; k < 4; ++k) {
+		const p3::data::ExpeditionDestination& d = w.destinations[size_t(k)];
+		const SDL_Rect b = ExpeditionLayout::destination(k);
+		if (d.centre < 15) {
+			head_text(expedition_centre_name(save, d.centre), b.x + b.w + 5, b.y, black);
+		} else if (d.x >= 0) {
+			head_text(exe_text(0x6C2BDC, "Costa", "coast"), b.x + b.w + 5, b.y, black);
+		}
+	}
+	p.texts.push_back({exe_text(0x6C2AA4, "Elige un destino en el mapa.",
+						   "Choose a destination on the chart and then click the destination."),
+		kExpeditionW / 2 - 1, map.y + map.h + 12, true});
+	// The controls (each with its game's style; the Vita's keys inside: Square on the destination it sets, Triangle
+	// the orders, X «let's go», Circle before the close button).
+	const int square = w.fresh ? -1 : expedition_square_destination(w);
+	for (int k = 0; k < 4; ++k) {
+		PlaceView::PageButton b{ExpeditionLayout::destination(k), exe_text(0x6B0E38 + 4 * uint32_t(k), "", ""),
+			PlaceView::PageAction::Act2};
+		b.enabled = !w.fresh;
+		b.keyed = k == square;
+		p.buttons.push_back(b);
+		PlaceView::PageButton goods{ExpeditionLayout::goods(k), exe_text(0x6B0E48 + 4 * uint32_t(k), "Carga", "Goods"),
+			PlaceView::PageAction::Choose};
+		goods.enabled = p3::data::expedition_goods_enabled(save, w, k);
+		goods.keyed = false;
+		p.buttons.push_back(goods);
+	}
+	PlaceView::PageButton minus{ExpeditionLayout::minus(), "-", PlaceView::PageAction::Minus};
+	minus.enabled = w.gold > 0;
+	minus.keyed = false;
+	p.buttons.push_back(minus);
+	PlaceView::PageButton plus{ExpeditionLayout::plus(), "+", PlaceView::PageAction::Plus};
+	plus.keyed = false;
+	p.buttons.push_back(plus);
+	PlaceView::PageButton orders{ExpeditionLayout::orders(),
+		BTN_TRIANGLE " " + exe_text(0x6B0E5C + 4 * uint32_t(w.orders % 3), "", ""), PlaceView::PageAction::Choose};
+	orders.keyed = false;
+	p.buttons.push_back(orders);
+	PlaceView::PageButton go{ExpeditionLayout::go(), exe_text(0x6C2A44, "Iniciar", "let's go"), PlaceView::PageAction::Act};
+	go.enabled = p3::data::expedition_can_go(w);
+	p.buttons.push_back(go);
+	PlaceView::PageButton clear{ExpeditionLayout::clear(), "X", PlaceView::PageAction::Choose};
+	clear.keyed = false;
+	p.buttons.push_back(clear);
+	if (w.goods_open) {
+		for (int i = 0; i < 2; ++i) {
+			PlaceView::PageButton t{ExpeditionLayout::tick(i), "", PlaceView::PageAction::Choose};
+			t.keyed = false;
+			p.buttons.push_back(t);
+		}
+	}
+	p.boxes.push_back({ExpeditionLayout::gold(), std::to_string(w.gold)});
+	draw_page_items(renderer, page, art, p, {0, 0, kExpeditionW, kExpeditionH}, nullptr);
+	// The ticks over their buttons (sidemenu.ini [ANIM29]: TEX20008, 24 × 16, at the button's place), when set.
+	if (w.goods_open) {
+		for (int i = 0; i < 2; ++i) {
+			if (w.goods[size_t(i)]) {
+				const SDL_Rect t = ExpeditionLayout::tick(i);
+				art.draw_tex(20008, 0, t.x, t.y);
+			}
+		}
+	}
+	const SDL_Rect c = ExpeditionLayout::close();
+	page.draw(BTN_CIRCLE, c.x - page.measure(BTN_CIRCLE) - 2, c.y + (c.h - page.line_height()) / 2, kButtonInk);
+	art.draw_close(c, false);
+	art.end();
+}
+
+// What a touch at the window's (x, y) touches.
+enum class ExpeditionHit { None, Map, Destination, Goods, Minus, Plus, Orders, Go, Clear, Tick, Close };
+struct ExpeditionTap {
+	ExpeditionHit hit = ExpeditionHit::None;
+	int index = 0;
+};
+ExpeditionTap expedition_tap(const p3::data::ExpeditionWindow& w, int x, int y) {
+	auto near = [&](const SDL_Rect& r) { return x >= r.x - 2 && x < r.x + r.w + 2 && y >= r.y - 4 && y < r.y + r.h + 4; };
+	const SDL_Rect c = ExpeditionLayout::close();
+	if (x >= c.x - 20 && x < c.x + c.w + 2 && y >= c.y - 4 && y < c.y + c.h + 4) {
+		return {ExpeditionHit::Close};  // (With its key's room to its left.)
+	}
+	if (near(ExpeditionLayout::clear())) {
+		return {ExpeditionHit::Clear};
+	}
+	const SDL_Rect map = ExpeditionLayout::map();
+	if (x >= map.x && x < map.x + map.w && y >= map.y && y < map.y + map.h) {
+		return {ExpeditionHit::Map};
+	}
+	for (int k = 0; k < 4; ++k) {
+		if (near(ExpeditionLayout::destination(k))) {
+			return {ExpeditionHit::Destination, k};
+		}
+		if (near(ExpeditionLayout::goods(k))) {
+			return {ExpeditionHit::Goods, k};
+		}
+	}
+	if (w.goods_open) {
+		for (int i = 0; i < 2; ++i) {
+			const SDL_Rect t = ExpeditionLayout::tick(i);
+			if (near({t.x, t.y, 24, t.h})) {
+				return {ExpeditionHit::Tick, i};
+			}
+		}
+	}
+	if (near(ExpeditionLayout::minus())) {
+		return {ExpeditionHit::Minus};
+	}
+	if (near(ExpeditionLayout::plus())) {
+		return {ExpeditionHit::Plus};
+	}
+	if (near(ExpeditionLayout::orders())) {
+		return {ExpeditionHit::Orders};
+	}
+	if (near(ExpeditionLayout::go())) {
+		return {ExpeditionHit::Go};
+	}
+	return {};
 }
 
 // What a tap on the window touches.
@@ -24938,6 +25237,7 @@ int main(int argc, char** argv) {
 	bool music_weather_rain = false;
 	SidePanel side;  // The side panel.
 	ShipListUi ship_list;  // The ship list window (its sort and columns kept while the viewer runs).
+	ExpeditionUi expedition_ui;  // The expedition's window (the sea map's corner, a captain's «yes»).
 	ConvoyWindowUi convoy_window;  // The game's convoy window («form convoy») over the view.
 	Uint32 build_stick_at = 0;  // When the right stick last moved the building being placed (0: back at rest).
 	// A town cell to put in the middle of the town's view once that town is shown (the ship list's «go to» a ship being
@@ -25099,6 +25399,19 @@ int main(int argc, char** argv) {
 		m.sea_reply = asks ? 2 : 1;
 		screen_message = m;
 	};
+	// The expedition's window opened for `convoy` (its +0x120, 0x5B8870: nothing while it is open, nor for a player
+	// past the merchants); the ship list closes (improvised: on the Vita one window would cover the other).
+	auto open_expedition = [&](int convoy) {
+		if (expedition_ui.open || !has_save || save.player < 0 ||
+			uint32_t(save.player) >= save.globals.u16(p3::data::global::kWorldMerchantCount) || convoy < 0 ||
+			size_t(convoy) >= save.convoys.size()) {
+			return;
+		}
+		expedition_ui = ExpeditionUi();
+		expedition_ui.open = true;
+		expedition_ui.w = p3::data::open_expedition_window(save, uint16_t(convoy), uint32_t(save.player));
+		ship_list.open = false;
+	};
 	// The window of a sea map battle icon (battle_info_box: its battle's slot, or -1); and the sea map's battle icons
 	// (Sailing::take_sea_map_icons, each with its battle's block: it goes when its battle goes, as the game's
 	// destructor drops it, 0x457DF0).
@@ -25195,10 +25508,10 @@ int main(int argc, char** argv) {
 	std::vector<MapPoint> sea_route;
 	// The ship whose route the finger went down on (lit, then taken: SeaMapLife::grab_route); -1 none.
 	int sea_drag_ship = -1;
-	// The ships an order of the sea map goes to: the chosen ones (chosen_ships, the game's 0x4885A0) or, with none of the
-	// player's, the viewer's fleet ship (the game does nothing then).
+	// The ships an order of the sea map goes to: the chosen ones as the sea map's orders take them (panel_choice:
+	// a convoy's guide alone) or, with none of the player's, the viewer's fleet ship (the game does nothing then).
 	auto order_ships = [&]() {
-		std::vector<uint16_t> chosen = chosen_ships(save, side);
+		std::vector<uint16_t> chosen = panel_choice(save, side);
 		if (std::none_of(chosen.begin(), chosen.end(), [&](uint16_t c) {
 				return c < save.ships.size() && int(save.ships[c].owner()) == save.player;
 			})) {
@@ -25247,7 +25560,7 @@ int main(int argc, char** argv) {
 		show_sea_reply();
 	};
 	// X on the sea map: the game's direct send (0x4565B4..0x456F54) to the town chosen, its AnfahrtPos (0x446D50) the
-	// point: the ships chosen (chosen_ships; with none of the player's, the viewer's fleet ship: the game does nothing
+	// point: the ships chosen (panel_choice; with none of the player's, the viewer's fleet ship: the game does nothing
 	// then); one ship docked in that very town (its state 3 or under 2: 0x456654, the game's 0x492430 on the side panel)
 	// a notice of the viewer's; else the cross (0x4566AA), sea_send's operations 0x00 and the captains' replies shown
 	// (0x454F80 → 0x456F80), in place of the viewer's own notices of before.
@@ -28220,13 +28533,14 @@ int main(int argc, char** argv) {
 		side.minimap_town = -1;
 		if (panel_shown && finger_down && !side.folded && (sea_panel || side.sea_minimap) && sea && sea->ready() &&
 			inside(panel_layout.map, touch_start.x, touch_start.y)) {
-			const SeaMinimapTown hit = sea_minimap_town(panel_layout, *sea, save, chosen_ships(save, side), touch_now.x,
+			const SeaMinimapTown hit = sea_minimap_town(panel_layout, *sea, save, panel_choice(save, side), touch_now.x,
 				touch_now.y);
 			side.minimap_town = hit.hover ? hit.town : -1;
 		}
 		if (!panel_shown) {
 			ship_list.open = false;
 			convoy_window.open = false;
+			expedition_ui.open = false;
 		}
 		side.ship_list_open = ship_list.open;
 		// The convoy window shuts when the ship menu's selection isn't its ships any more (0x40C8F0: 0x4885A0's list
@@ -29793,6 +30107,10 @@ int main(int argc, char** argv) {
 				// The sea map's replies' window closed (0x45AF00): its answer's operations, then the next group.
 				if (sailing) {
 					run_operations(save, sailing.get(), p3::data::sea_answer(save, *sailing, sea_replies, yes));
+					if (sea_replies.expedition >= 0) {
+						open_expedition(sea_replies.expedition);  // (0x45B2A7: the corner's group answered «yes».)
+						sea_replies.expedition = -1;
+					}
 				} else {
 					sea_replies.groups.clear();
 				}
@@ -29893,7 +30211,7 @@ int main(int argc, char** argv) {
 					// (0x45AF2F, sea_answer); none, the route on with a captain or in a convoy.
 					if (!route_active(save, side.ship) && sailing) {
 						const uint8_t town = save.ships[size_t(route_ship(save, side.ship))].memory.u8(0x39);
-						if (!p3::data::check_sea_order(save, sea_replies, chosen_ships(save, side), town, true)) {
+						if (!p3::data::check_sea_order(save, sea_replies, panel_choice(save, side), town, true)) {
 							show_sea_reply();
 							return;
 						}
@@ -30512,6 +30830,110 @@ int main(int argc, char** argv) {
 				ship_list.open = false;
 			}
 		};
+		// The expedition's window's controls (expedition_window.hpp): the map touched (the nearest centre shown within a
+		// finger's reach, else the point touched: expedition_map_touch), a destination's button, a «Goods», «−», «+»,
+		// the orders, «let's go» (its operations; then it closes, +0x118), the map's «X», a tick, the close button.
+		auto expedition_act = [&](const ExpeditionTap& t, SDL_Point at) {
+			p3::data::ExpeditionWindow& w = expedition_ui.w;
+			switch (t.hit) {
+			case ExpeditionHit::Map: {
+				const SDL_Rect map = ExpeditionLayout::map();
+				int x = at.x - map.x;
+				int y = at.y - map.y;
+				int best = kExpeditionTouchReach * kExpeditionTouchReach + 1;
+				for (size_t k = 0; k < 15; ++k) {
+					const int dx = w.centre_x[k] - x;
+					const int dy = w.centre_y[k] - y;
+					if (w.known[k] && dx * dx + dy * dy < best) {
+						best = dx * dx + dy * dy;
+						x = w.centre_x[k];
+						y = w.centre_y[k];
+					}
+				}
+				p3::data::expedition_map_touch(save, w, x, y);
+				break;
+			}
+			case ExpeditionHit::Destination:
+				if (!w.fresh) {
+					p3::data::expedition_set_destination(w, t.index);
+				}
+				break;
+			case ExpeditionHit::Goods:
+				if (p3::data::expedition_goods_enabled(save, w, t.index)) {
+					p3::data::expedition_goods_of(w, t.index);
+				}
+				break;
+			case ExpeditionHit::Minus:
+				if (w.gold > 0) {
+					p3::data::expedition_gold_step(w, -1);
+				}
+				break;
+			case ExpeditionHit::Plus:
+				p3::data::expedition_gold_step(w, 1);
+				break;
+			case ExpeditionHit::Orders:
+				p3::data::expedition_next_orders(w);
+				break;
+			case ExpeditionHit::Go:
+				if (p3::data::expedition_can_go(w) && sailing) {
+					run_operations(save, sailing.get(), p3::data::expedition_go(save, w));
+					expedition_ui.open = false;
+				}
+				break;
+			case ExpeditionHit::Clear:
+				p3::data::expedition_clear_point(w);
+				break;
+			case ExpeditionHit::Tick:
+				p3::data::expedition_toggle_goods(w, t.index);
+				break;
+			case ExpeditionHit::Close:
+				expedition_ui.open = false;
+				break;
+			default:
+				break;
+			}
+		};
+		// Its keys (the pad as the finger): Up and Down a centre shown after or before the one chosen (as touched on the
+		// map), Square the point to the destination the button marks, Left and Right «−» and «+», Triangle the orders, X
+		// «let's go», Circle the close button. (L and R stay the speed.)
+		auto expedition_button = [&](Uint8 button) {
+			p3::data::ExpeditionWindow& w = expedition_ui.w;
+			switch (button) {
+			case SDL_CONTROLLER_BUTTON_DPAD_UP:
+			case SDL_CONTROLLER_BUTTON_DPAD_DOWN: {
+				const int step = button == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? 1 : -1;
+				const int from = w.chosen < 15 ? int(w.chosen) : (step > 0 ? -1 : 15);
+				for (int n = 1; n <= 15; ++n) {
+					const int k = ((from + step * n) % 15 + 15) % 15;
+					if (w.known[size_t(k)]) {
+						p3::data::expedition_map_touch(save, w, w.centre_x[size_t(k)], w.centre_y[size_t(k)]);
+						break;
+					}
+				}
+				break;
+			}
+			case SDL_CONTROLLER_BUTTON_X:
+				expedition_act({ExpeditionHit::Destination, expedition_square_destination(w)}, {});
+				break;
+			case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+				expedition_act({ExpeditionHit::Minus}, {});
+				break;
+			case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+				expedition_act({ExpeditionHit::Plus}, {});
+				break;
+			case SDL_CONTROLLER_BUTTON_Y:
+				expedition_act({ExpeditionHit::Orders}, {});
+				break;
+			case SDL_CONTROLLER_BUTTON_A:
+				expedition_act({ExpeditionHit::Go}, {});
+				break;
+			case SDL_CONTROLLER_BUTTON_B:
+				expedition_act({ExpeditionHit::Close}, {});
+				break;
+			default:
+				break;
+			}
+		};
 		// A row touched once (0x477150): its ship chosen in the ship menu, but in the states 0xC..0xE and 0x13: a ship of
 		// the player's (a lost one too) its pages (the menu's state 1), another merchant's his ship's head and telescope
 		// (state 3: PanelMenu::OtherShip).
@@ -30778,7 +31200,7 @@ int main(int argc, char** argv) {
 			: nullptr;
 		const bool tutorial_on = tutorial_now && has_save && save.player >= 0 && g_game_art && small_text &&
 			(selection.mode == Mode::Saved || selection.mode == Mode::Sea) && !trading && !in_place && !in_mail &&
-			!in_menu && !stats_open && !ship_list.open && !convoy_window.open && !screen_message && !battle_popup() &&
+			!in_menu && !stats_open && !ship_list.open && !convoy_window.open && !expedition_ui.open && !screen_message && !battle_popup() &&
 			!messages.open && !event_window.shown && !new_ship_name;
 		const bool tutorial_before_on = tutorial.window > 0;
 		const bool tutorial_next_on = tutorial_now &&
@@ -31280,6 +31702,12 @@ int main(int argc, char** argv) {
 					if (event.cbutton.button == SDL_CONTROLLER_BUTTON_A || event.cbutton.button == SDL_CONTROLLER_BUTTON_B) {
 						screen_message_answer(event.cbutton.button == SDL_CONTROLLER_BUTTON_A && screen_message->asks());
 					}
+					break;
+				}
+				if (expedition_ui.open && has_save && event.cbutton.button != SDL_CONTROLLER_BUTTON_START &&
+					event.cbutton.button != SDL_CONTROLLER_BUTTON_LEFTSHOULDER &&
+					event.cbutton.button != SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
+					expedition_button(event.cbutton.button);  // (The expedition's window: its keys alone.)
 					break;
 				}
 				if (convoy_window.open && event.cbutton.button != SDL_CONTROLLER_BUTTON_START) {
@@ -31885,6 +32313,19 @@ int main(int argc, char** argv) {
 					stats_drag_first = side.stats_residents_first;
 					break;
 				}
+				if (expedition_ui.open && touch_start.x < town_width && touch_start.y >= kBarHeight) {
+					// The expedition's window over the view: nothing moves under it; a finger held on «−» or «+» repeats
+					// it (as the game's held buttons: again after 380 ms, then every 70 ms).
+					touch_on_side = false;
+					touch_on_panel = true;
+					touch_building = false;
+					const SDL_Point at = ExpeditionLayout::to_window(town_width, touch_start.x, touch_start.y);
+					const ExpeditionTap t = expedition_tap(expedition_ui.w, at.x, at.y);
+					expedition_ui.held = t.hit == ExpeditionHit::Minus ? 0 : t.hit == ExpeditionHit::Plus ? 1 : -1;
+					expedition_ui.held_at = app_ticks();
+					expedition_ui.repeats = 0;
+					break;
+				}
 				if (ship_list.open && touch_start.x < town_width && touch_start.y >= kBarHeight) {
 					// The ship list window over the town: nothing moves under it; a drag on a table's rows or on its scroll
 					// bar scrolls that table (the panel's touches stay the panel's).
@@ -31958,7 +32399,7 @@ int main(int argc, char** argv) {
 				if (selection.mode == Mode::Sea && sea && has_save && save.player >= 0 && sea_route.empty() &&
 					!touch_on_panel && !in_menu && !in_mail && !stats_open && touch_start.x < town_width &&
 					touch_start.y >= kBarHeight) {
-					sea_drag_ship = p3::app::SeaMapLife::route_ship_at(save, chosen_ships(save, side),
+					sea_drag_ship = p3::app::SeaMapLife::route_ship_at(save, panel_choice(save, side),
 						camera_x + touch_start.x, camera_y + touch_start.y, kSeaRouteRoom);
 				}
 				break;
@@ -31985,6 +32426,12 @@ int main(int argc, char** argv) {
 							stats_residents_shown(stats_window_view(save, side), stats_drag_first - dy / kStatsRowStep);
 					}
 					break;
+				}
+				if (expedition_ui.open && touch_start.x < town_width && touch_start.y >= kBarHeight) {
+					if (touch_moved >= kTapDistance) {
+						expedition_ui.held = -1;
+					}
+					break;  // (The expedition's window: nothing moves under it.)
 				}
 				if (ship_list.open && touch_start.x < town_width && touch_start.y >= kBarHeight) {
 					// The ship list: the rows follow the finger, or the scroll bar's thumb does (whole rows).
@@ -32289,6 +32736,17 @@ int main(int argc, char** argv) {
 						const int row = f.row_at(tx, ty);
 						convoy_window.choice = row >= 0 ? f.choices[size_t(row)] : kConvoyNoChoice;
 					}
+					break;
+				}
+				if (expedition_ui.open && !screen_message && touch_start.x < town_width && touch_start.y >= kBarHeight) {
+					// The expedition's window: its controls (a «−» or «+» that repeated while held done already).
+					const bool repeated = expedition_ui.held >= 0 && expedition_ui.repeats > 0;
+					expedition_ui.held = -1;
+					if (touch_moved < kTapDistance && !repeated) {
+						const SDL_Point at = ExpeditionLayout::to_window(town_width, touch_start.x, touch_start.y);
+						expedition_act(expedition_tap(expedition_ui.w, at.x, at.y), at);
+					}
+					touch_on_panel = false;
 					break;
 				}
 				if (ship_list.open && !screen_message && touch_start.x < town_width && touch_start.y >= kBarHeight) {
@@ -32839,7 +33297,7 @@ int main(int argc, char** argv) {
 						// The sea minimap (0x46D2F0, its left button let go): on a town of the player's (an office, or a
 						// ship of his whose town it is) its town view; else the sea map centred on the point, shown from a
 						// town's minimap.
-						const SeaMinimapTown hit = sea_minimap_town(panel_layout, *sea, save, chosen_ships(save, side), x, y);
+						const SeaMinimapTown hit = sea_minimap_town(panel_layout, *sea, save, panel_choice(save, side), x, y);
 						if (hit.town >= 0 && hit.own) {
 							if (selection.mode != Mode::Saved || selection.saved_index != size_t(hit.town)) {
 								selection.saved_index = size_t(hit.town);
@@ -33023,9 +33481,32 @@ int main(int argc, char** argv) {
 							open_ship_list(2, uint32_t(town), false, {});
 						}
 					}
-					// Tapping the sea (or a town once a route is started) adds a point to the chosen ship's route by
-					// points (0x0B); a point at a town ends the route there when it sails.
-					if (!targeted && !chose && (town < 0 || !sea_route.empty()) && on_map) {
+					// @fn 0x455B50 (the order to a point of the map: the right button, 0x449B1C; the minimap's, 0x46D842):
+					// in the expedition's corner (the red arrow at the map's lower left, 0x455CD3) with no points being
+					// drawn the send to it (sea_send_corner): refused with the game's message (0x41D9B0, «\f1» and
+					// *0x6A1278, the ratio 0.4), else the captains' replies or the expedition's window; else a point of
+					// the route (0x4562BC: add_route_point), the direct send being the viewer's X (0x4565B4: order_sail).
+					const MapPoint corner_at = {int16_t(camera_x + touch_start.x), int16_t(camera_y + touch_start.y)};
+					if (!targeted && !chose && on_map && sea_route.empty() && sailing &&
+						p3::data::sea_expedition_corner(corner_at)) {
+						const std::vector<uint16_t> sent = order_ships();
+						if (!sent.empty()) {
+							const int there = sailing->town_at(corner_at);
+							const p3::data::SeaCornerSend c =
+								p3::data::sea_send_corner(save, sea_replies, sent, uint8_t(there >= 0 ? there : 0x28), corner_at);
+							run_operations(save, sailing.get(), c.ops);
+							if (c.refused) {
+								sea_route.clear();
+								const std::string text = "\\f1\n\n" + (g_texts ? g_texts->raw_at(0x6A1278) : std::string());
+								screen_message =
+									ScreenMessage{game_message_layout(text, {}, false, 27, 0.4f, kScreenWidth, kScreenHeight)};
+							}
+							open_expedition(c.expedition);
+							show_sea_reply();
+						}
+					} else if (!targeted && !chose && (town < 0 || !sea_route.empty()) && on_map) {
+						// Tapping the sea (or a town once a route is started) adds a point to the chosen ship's route by
+						// points (0x0B); a point at a town ends the route there when it sails.
 						add_route_point(camera_x + touch_start.x, camera_y + touch_start.y);
 					}
 				}
@@ -33339,7 +33820,7 @@ int main(int argc, char** argv) {
 			// In the mailbox both sticks move the letter.
 			mail_scroll(stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY)) +
 				stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY)));
-		} else if (controller && !ship_list.open && !convoy_window.open && !debug_ui.open && !menu.open()) {
+		} else if (controller && !ship_list.open && !convoy_window.open && !expedition_ui.open && !debug_ui.open && !menu.open()) {
 			// (Nothing moves under those, nor under the options' and saved games' screens.)
 			camera_x += stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX));
 			camera_y += stick_speed(SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY));
@@ -33365,7 +33846,7 @@ int main(int argc, char** argv) {
 				}
 			}
 		}
-		if ((controller || script) && placing && !in_mail && !in_place && !ship_list.open && !convoy_window.open) {
+		if ((controller || script) && placing && !in_mail && !in_place && !ship_list.open && !convoy_window.open && !expedition_ui.open) {
 			// Placing a building: the right stick moves it as the cross does (left and right a column, up and down a row;
 			// the first push puts it in the middle of the view), again every 250 ms while held, 100 pushed fully; the view
 			// follows it to keep it in sight. The left stick still moves the view (the user's idea, 18-11-2026: both of the
@@ -33410,13 +33891,13 @@ int main(int argc, char** argv) {
 			}
 		}
 		if (!trading && !in_mail && !in_place && side.focus < 0 && side.menu == PanelMenu::None &&
-			!battle_popup() && !in_battle && !ship_list.open && !convoy_window.open && !debug_ui.open &&
+			!battle_popup() && !in_battle && !ship_list.open && !convoy_window.open && !expedition_ui.open && !debug_ui.open &&
 			!menu.open()) {  // Nor the battles', nor the full screens' (the options: the pad is theirs).
 			// (On the battle's screen the pad's up and down are the sails: part 2.)
 			camera_x += kPadSpeed * (pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) - pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT));
 			camera_y += kPadSpeed * (pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN) - pad(SDL_CONTROLLER_BUTTON_DPAD_UP));
 		}
-		if (!trading && !in_mail && !in_place && !ship_list.open && !convoy_window.open && !debug_ui.open && !menu.open()) {
+		if (!trading && !in_mail && !in_place && !ship_list.open && !convoy_window.open && !expedition_ui.open && !debug_ui.open && !menu.open()) {
 			const Uint8* keys = SDL_GetKeyboardState(nullptr);
 			camera_x += kPadSpeed * (keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT]);
 			camera_y += kPadSpeed * (keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP]);
@@ -33475,7 +33956,7 @@ int main(int argc, char** argv) {
 				drag_box.tried = true;
 				if ((town_box || sea_box) && !touch_on_panel && !touch_building && !screen_message && !touch_on_convoy &&
 					!touch_on_stats && !in_menu && !in_mail && !messages.open && !event_window.shown && !stats_open &&
-					!ship_list.open && !trading && !in_place && touch_start.x < town_width && touch_start.y >= kBarHeight &&
+					!ship_list.open && !expedition_ui.open && !trading && !in_place && touch_start.x < town_width && touch_start.y >= kBarHeight &&
 					std::abs(touch_now.x - touch_start.x) < kBattleStill &&
 					std::abs(touch_now.y - touch_start.y) < kBattleStill) {
 					const int mx = camera_x + touch_now.x, my = camera_y + touch_now.y;
@@ -33625,7 +34106,7 @@ int main(int argc, char** argv) {
 			}
 			// Then the ships in view with their sounds (0x4516B0), the animals and the weather (0x458050, 0x459380 with
 			// its sounds), the arrows (0x44F000..), and the paint.
-			const std::vector<uint16_t> chosen = has_save && save.player >= 0 ? chosen_ships(save, side) :
+			const std::vector<uint16_t> chosen = has_save && save.player >= 0 ? panel_choice(save, side) :
 				std::vector<uint16_t>{};
 			sea->life_frame(save, nav.get(), music_view == 1 ? &sea_sounds : nullptr, camera_x, camera_y, town_width,
 				kScreenHeight, chosen.size(), now);
@@ -33836,7 +34317,7 @@ int main(int argc, char** argv) {
 		if (text) {
 			std::vector<std::string> right_texts;
 			if (battle_popup() || messages.open || event_window.shown || new_ship_name ||
-				((ship_list.open || convoy_window.open || screen_message) && !in_menu)) {
+				((ship_list.open || convoy_window.open || expedition_ui.open || screen_message) && !in_menu)) {
 				// A window over the screen (a battle's, a message, the end, the ship list, the convoy window, the game's
 				// message): its buttons say what the keys do now, so the bar's actions, which the keys don't do while it
 				// is open, aren't shown.
@@ -34136,6 +34617,24 @@ int main(int argc, char** argv) {
 			const std::vector<uint16_t> chosen = chosen_ships(save, side);
 			draw_ship_list_window(renderer, *small_text, *g_game_art, save, town_names, ship_list, f, chosen);
 		}
+		if (expedition_ui.open && has_save && save.player >= 0 && g_game_art && small_text) {
+			// The expedition's window: its frame's update (0x5B94F0: the gold's most), a «−» or «+» held repeating,
+			// then its drawing over the view.
+			p3::data::expedition_window_frame(save, expedition_ui.w, uint32_t(save.player));
+			if (finger_down && expedition_ui.held >= 0) {
+				const uint32_t due = 380 + 70 * uint32_t(expedition_ui.repeats);
+				if (app_ticks() - expedition_ui.held_at >= due) {
+					p3::data::ExpeditionWindow& w = expedition_ui.w;
+					if (expedition_ui.held == 1) {
+						p3::data::expedition_gold_step(w, 1);
+					} else if (w.gold > 0) {
+						p3::data::expedition_gold_step(w, -1);
+					}
+					++expedition_ui.repeats;
+				}
+			}
+			draw_expedition_window(renderer, *small_text, *g_game_art, save, expedition_ui, town_width);
+		}
 		if (convoy_window.open && has_save && save.player >= 0 && g_game_art && small_text) {
 			// The convoy window over the town or the sea map, and its towns' list over it.
 			draw_convoy_window(renderer, *g_game_art, *small_text, save, convoy_window,
@@ -34161,7 +34660,7 @@ int main(int argc, char** argv) {
 				draw_tooltip(renderer, *small_text, tooltip_text(tip), where);
 			}
 		}
-		if (small_text && has_save && !in_menu && !ship_list.open && !convoy_window.open && finger_down &&
+		if (small_text && has_save && !in_menu && !ship_list.open && !convoy_window.open && !expedition_ui.open && finger_down &&
 			touch_moved < kTapDistance &&
 			touch_start.x < town_width && touch_start.y >= kBarHeight) {
 			// A town's event symbol's tooltip, under the finger: in the town view (0x4A6290), on the sea map (0x452973).

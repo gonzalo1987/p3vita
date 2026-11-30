@@ -112,6 +112,11 @@ target_compile_options(guild_window_test PRIVATE -Wall -Wextra)
 
 add_test(NAME guild_window COMMAND guild_window_test)
 
+add_executable(expedition_window_test expedition_window_test.cpp)
+target_link_libraries(expedition_window_test PRIVATE p3data)
+target_compile_options(expedition_window_test PRIVATE -Wall -Wextra)
+add_test(NAME expedition_window COMMAND expedition_window_test)
+
 add_executable(office_window_test office_window_test.cpp)
 target_link_libraries(office_window_test PRIVATE p3data)
 target_compile_options(office_window_test PRIVATE -Wall -Wextra)

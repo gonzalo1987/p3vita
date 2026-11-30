@@ -514,6 +514,15 @@ std::vector<TradingCentre> trading_centres(const SaveGame& save, const TradingMa
 	return out;
 }
 
+bool world_centre_place(uint8_t place, int& x, int& y) {
+	if (place >= 50) {
+		return false;
+	}
+	x = kCentrePlaces[place][0];
+	y = kCentrePlaces[place][1];
+	return true;
+}
+
 int trading_centre_at(const std::vector<TradingCentre>& centres, int x, int y, int limit) {
 	int best = -1;
 	int nearest = limit;

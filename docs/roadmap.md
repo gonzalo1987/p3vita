@@ -43,8 +43,8 @@ Cómo leerla:
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, sus 11
   partes con las opciones de detalle y las ondas del agua (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva (apartado 4): cerrada el 30-11-2026 (el recuadro para elegir barcos y los últimos flecos); le
-    quedan la expedición (cuando el usuario diga) y probarla en la Vita, los dos bloques de `ENCARGO_CIUDAD_VIVA.md`.
+  - La ciudad viva (apartado 4): cerrada el 30-11-2026 (el recuadro para elegir barcos y los últimos flecos), con la
+    expedición hecha el mismo día; le queda probarla en la Vita, el bloque que queda de `ENCARGO_CIUDAD_VIVA.md`.
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
@@ -57,9 +57,9 @@ Cómo leerla:
   después está probado en el PC sin pantalla, con capturas, y compila para la Vita, pero no consta probado en ella
   (apartado 6).
 
-## Cuánto falta (24-11-2026; al día el 28-11-2026)
+## Cuánto falta (24-11-2026; al día el 30-11-2026)
 
-**El proyecto entero: alrededor del 75 %** (estimación del 24-11-2026, a petición del usuario; al día el 28-11-2026). Se calcula por bloques:
+**El proyecto entero: alrededor del 77 %** (estimación del 24-11-2026, a petición del usuario; al día el 30-11-2026). Se calcula por bloques:
 cada uno con un peso, lo que se estima que es del trabajo total, y su avance; el total es la suma de peso × avance. Los
 pesos son una estimación (el más dudoso, la red: su protocolo está sin leer) y se pueden ajustar; los avances salen de
 la tabla de abajo.
@@ -67,17 +67,17 @@ la tabla de abajo.
 | Bloque | Peso | Avance | Aporta | Por qué ese avance |
 |-|-|-|-|-|
 | El motor (la simulación, las acciones del jugador, las misiones, las batallas, cargar y guardar, la partida nueva) | 40 % | 100 % | 40 | el apartado 2 hecho (28-11-2026), con lo que el juego no usa, los 120 días y el inventario de funciones; queda lo de la red (apartado 8) |
-| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 93 % | 23,3 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, sus 11 partes, las ondas del agua, el dibujo de la ciudad con su minimapa y sus flecos (30-11-2026); queda la expedición (apartado 4) |
+| Las pantallas (las ventanas del juego, el panel, la ciudad viva, el mapa del mar) | 25 % | 100 % | 25 | hechas todas las ventanas, también las del final (28-11-2026); la ciudad viva, sus 11 partes, las ondas del agua, el dibujo de la ciudad con su minimapa y sus flecos, y la expedición (30-11-2026); queda probarlas en la Vita (en su bloque) |
 | Sonido, música y vídeos | 8 % | 95 % | 7,6 | las 6 partes hechas, con los vídeos y la voz del tutorial (28-11-2026); quedan lo que espera a otras partes (la rendición en la batalla) y probarlo en la Vita (apartado 5; la lista, en `ENCARGO_SONIDO.md`) |
 | Probar en la Vita y arreglar lo que salga | 7 % | 15 % | 1,05 | todo compila para la Vita, pero no se prueba en ella desde el 04-11-2026 |
 | Los fallos del juego con su pantalla de ajustes | 5 % | 50 % | 2,5 | el ajuste y muchas correcciones hechas; quedan por decidir los reproducidos y la pantalla de cada corrección |
 | Jugar en red con el juego de PC | 15 % | 5 % | 0,75 | solo la base (el motor idéntico) y unas operaciones de la red |
-| **Total** | 100 % | | **≈ 75** | |
+| **Total** | 100 % | | **≈ 77** | |
 
 No cuenta la pasada de usabilidad («UX 2.0», apartado 4), que el usuario dejó para más adelante.
 
-**Lo grande que falta**, en el orden del usuario (el final de la partida y el sonido, acabados el 28-11-2026): la
-expedición (apartado 4); probar todo en la Vita (apartado 6); los fallos del
+**Lo grande que falta**, en el orden del usuario (el final de la partida y el sonido, acabados el 28-11-2026; la
+expedición, el 30-11-2026): probar todo en la Vita (apartado 6); los fallos del
 juego con su pantalla de ajustes (apartado 7, `ENCARGO_FALLOS.md`); y la partida en red, entera (apartado 8).
 
 Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operaciones en `run_operation`,
@@ -95,7 +95,7 @@ Cada parte con su propia cuenta (las cifras, contadas en las fuentes: las operac
 | Cartas (las llamadas del juego que mandan una) | 151 de 154 | todas las que se dan jugando y las 2 de la ventana de depuración (28-11-2026) | 3, de un evento que nadie crea (el 0x28) |
 | Edificios con vista propia en el juego | 13 de 13 | con su ventana como la del juego y todas sus páginas | nada |
 | El panel lateral y sus ventanas como los del juego | 7 de 7 partes | (17..19-11-2026) | nada |
-| La ciudad en pantalla (la ciudad viva) | 11 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio, el coste en la Vita y el mapa del mar; las opciones de detalle, las ondas del agua, el dibujo de la ciudad con su minimapa y el recuadro para elegir barcos como el juego, y sus flecos (30-11-2026) | la expedición (apartado 4); probarla en la Vita |
+| La ciudad en pantalla (la ciudad viva) | 11 de 11 partes | la gente, los animales, las animaciones de los edificios y los árboles, los barcos del puerto, el agua, el tiempo, las obras, el fuego, el asedio, el coste en la Vita y el mapa del mar; las opciones de detalle, las ondas del agua, el dibujo de la ciudad con su minimapa y el recuadro para elegir barcos como el juego, y sus flecos; la expedición (30-11-2026) | probarla en la Vita |
 | Batallas | enteras | en el motor y en pantalla | corregir con el ajuste los fallos apuntados (apartado 7) |
 | Sonido, música y vídeos | 6 de 6 partes | la base, la música en la partida, los sonidos de la interfaz y los de la ciudad, el mapa del mar, las batallas y el asedio, los vídeos de los sucesos, los Bink (la introducción y el Gobernador) y la voz del tutorial | lo que espera a otras partes (la rendición) y probarlo en la Vita (apartado 5) |
 | Probar en la Vita | nada probado desde el 04-11-2026 | todo compila para la Vita | probarlo en la consola (apartado 6) |
@@ -496,13 +496,23 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
       edificios y el vaivén de los árboles, el oleaje, y los sonidos de los edificios, del fuego y de los derrumbes
       (0x594770; sin campanas, que piden una ciudad). Y un despiste del visor: las sombras de la ciudad en una batalla se
       dibujaban dos veces.
-- [ ] **La expedición** (encontrada el 29-11-2026 con los restos del mapa del mar): en el juego se empieza mandando
-  barcos, con el clic derecho, al rincón de abajo a la izquierda del mapa del mar (x 0x45..0x75, y 0x5CC..0x6C7;
-  0x455CD3 en el envío a un punto 0x455B50, con sus comprobaciones y avisos hasta 0x4562BC; y desde la respuesta de los
-  capitanes, 0x45B2A7), que abre la ventana de la expedición (*0x6E5544, construida por 0x5B8180, con
-  `parchment.ini`; su método +0x120 con el convoy en [+0x94]). El visor no tiene ni el envío a ese rincón ni la ventana:
-  hoy no se puede empezar una expedición (el motor sí las lleva: el suceso 0x12 y su informe). Sin leer aún: la
-  ventana entera y la operación que manda.
+- [x] **La expedición** (encontrada el 29-11-2026 con los restos del mapa del mar; hecha el 30-11-2026): en el juego
+  se empieza mandando barcos, con el clic derecho, al rincón de abajo a la izquierda del mapa del mar (la flecha roja:
+  x 0x45..0x75, y 0x5CC..0x6C7; 0x455CD3 en el envío a un punto 0x455B50, con sus comprobaciones y avisos hasta
+  0x4562BC; y desde la respuesta de los capitanes, 0x45B2A7), que abre la ventana de la expedición (*0x6E5544,
+  construida por 0x5B8180, con `parchment.ini` [Parchment4]; su método +0x120, 0x5B8870, con el convoy en [+0x94]).
+  Hecho: el envío al rincón (`sea_send_corner`: más de un barco, uno que no es el guía de su convoy o un barco fuera de
+  un convoy, rechazados con el mensaje del juego y sus rutas borradas; las respuestas de los capitanes; el convoy
+  privado del jugador abre la ventana), en el visor tocando la flecha sin una ruta por puntos a medias; la ventana
+  entera (`p3data/expedition_window`: el mapa del gremio, el entero o el Mediterráneo con sus puntos escalados, sus
+  centros, el punto elegido y los cuatro destinos con su número, el lugar con lo que ofrece y pide, las dos marcas de
+  la carga, el oro, las órdenes y «Iniciar», que manda la operación 0x1E y una 0x1F por destino; su dibujo, trazado
+  con el emulador, `re/emu/sesion50/expedition/exptrace.sh`), al tamaño del juego ×0,95 sobre el mapa, táctil y con el
+  mando (arriba/abajo un centro, □ el destino que marca el botón, izquierda/derecha el oro, △ las órdenes, ✕ «Iniciar»,
+  ○ cerrar; las marcas de la carga y la «X» del mapa, solo al toque). De paso: la selección del panel como la toma el
+  juego en el mapa del mar y su minimapa (0x4885A0 con su tercer argumento 0: de un convoy, solo su guía; las órdenes,
+  las rutas, la ruta que se arrastra, la comprobación de «Activa» y el minimapa la tomaban entera), y un desliz del
+  juego en el rincón de las respuestas, corregido con el ajuste («La flecha de la expedición a medias»).
 - [ ] **Las filas de la pantalla de opciones que el visor aún no hace** (salen con su valor y sus botones apagados):
   el guardado automático. (Hechas el 29-11-2026, con los flecos de la ciudad viva: «Detalles», «Efectos del clima» y
   «Barcos en convoy», los DETAILS, WEATHER y ORLOGONLY de P2.cfg, en `p3data/game_options` y el fichero de ajustes; el
@@ -1145,6 +1155,12 @@ de cada ciudad ([0x9B4]) da la vuelta en cada guardado y carga (sin confirmar; s
   texto: el visor acaba la frase con su punto.
 
 ### Corregidos con el ajuste
+
+**La flecha de la expedición a medias** (el mapa del mar, 0x45B2A7; 30-11-2026, seguro, leído en el código): el envío
+a un punto abre la expedición en el rincón de la flecha roja con y 0x5CC..0x6C7 (0x455CD3), pero el «sí» de los
+capitanes a ese mismo envío mira y 0x5B9..0x694: un convoy mandado a la parte de abajo de la flecha (y 0x695..0x6C7)
+que antes pasa por las preguntas de los capitanes zarpa hacia ese punto, sin ventana. Cambia las órdenes. Reproducido;
+corregido detrás de `fix_game_bugs()` (el «sí» mira el rincón del envío; `sea_answer`).
 
 **El pescador que no vuelve** (la ciudad viva, 0x555B88 y 0x58B490; 30-11-2026, seguro, leído en el código): la cabaña
 del pescador es un objeto de la lista de baldosas que la vista conserva al cambiar de ciudad (0x586E40, 0x586D10), con

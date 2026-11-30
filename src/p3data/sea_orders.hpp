@@ -29,6 +29,9 @@ struct SeaReply {
 struct SeaReplies {
 	std::vector<SeaReply> groups;  // [+0x2880], [+0x292C] of them
 	bool flag = false;  // [+0x2B2C]
+	// After a «yes» to a group sent to the expedition's corner (sea_answer, 0x45B2A7): the convoy whose expedition's
+	// window opens (the group's key's [+0x8]), −1 none. The caller takes it.
+	int expedition = -1;
 	// @fn 0x455700: `ship` with `code`; in a convoy (`in_convoy`) to its guide's group, else to its own group (none for
 	// a ship that has one already) or, for the codes 0, 5, 8 and 0xC, to the common one (a ship there gets the new code).
 	void add(const SaveGame& save, uint16_t ship, uint16_t code, bool in_convoy);
@@ -88,12 +91,33 @@ std::vector<OperationBytes> sea_route_point(const SaveGame& save, const Sailing&
 std::vector<OperationBytes> sea_send_points(SaveGame& save, const Sailing& sailing, SeaReplies& replies,
 	const std::vector<uint16_t>& chosen, const std::vector<MapPoint>& points);
 
+// The expedition's corner of the sea map, where the direct send to a point goes on an expedition (0x455CD3: x
+// 0x45..0x75, y 0x5CC..0x6C7: the red arrow at the map's lower left), and the one a captain's «yes» takes for it
+// (0x45B2A7: y 0x5B9..0x694, not the same: a point sent there below 0x694 then sails instead; a slip, as the game;
+// with fix_game_bugs() the «yes» takes the send's corner).
+bool sea_expedition_corner(MapPoint p);
+bool sea_expedition_reply_corner(MapPoint p);
+// What the send to the corner does (sea_send_corner).
+struct SeaCornerSend {
+	bool refused = false;  // «Only single convoys can be sent on an expedition.» (*0x6A1278) in the message window
+	int expedition = -1;  // The convoy whose expedition's window opens, −1 none
+	std::vector<OperationBytes> ops;  // Each refused ship's route by points cleared (0x0B {ship, 100000})
+};
+// 0x455D0A..0x4562BC (the direct send with ships chosen, its point in the expedition's corner; `town` the town there,
+// 0x446D50, 0x28 for none): more than one ship chosen, or one out of a convoy or not its guide, refused (the message,
+// each its route by points cleared; the caller drops the points being drawn, [+0x291C]); else the chosen checked
+// (check_sea_order with the flag 0), every group's point the corner's, and, the ship the player's, with no group of
+// its guide's holding one of its convoy's ships and the convoy his own alone ([+0x14] & 2), the expedition's window
+// for the convoy. (The caller shows the replies if any.)
+SeaCornerSend sea_send_corner(SaveGame& save, SeaReplies& replies, const std::vector<uint16_t>& chosen, uint8_t town,
+	MapPoint point);
+
 // @fn 0x45AF00 (the replies' window closed; `yes` its first button): with the flag [+0x2B2C], «yes» the operation 0x68
 // {the first ship's convoy's guide, or the ship, 1}; else by the first group's case, «yes» sending: 0 (leave the convoy)
 // and 7 (an outrigger) each ship (0x00 to the group's point, the town there by 0x446D50 or 0xFF; with no point the
 // route by points' sail, 0x0B with −1); 2, and 3 for the code 4, the group's key (the convoy's guide) alone (the point
-// in the expedition's corner, x 0x45..0x75 and y 0x5B9..0x694, the expedition's window instead: never from the viewer,
-// which sends to towns); 4 (repairs stop) each ship too large for the point its reply (0x45B9C0), the others as 0.
+// in the expedition's corner, x 0x45..0x75 and y 0x5B9..0x694, the expedition's window instead: SeaReplies::expedition);
+// 4 (repairs stop) each ship too large for the point its reply (0x45B9C0), the others as 0.
 // Then the group goes and, after «yes» in the cases 0, 4 and 7, recheck with its ships (the town for 7, 0xFF for the
 // others). The case 5 leaves it (no group has it). Returns the operations; the caller shows the next group.
 std::vector<OperationBytes> sea_answer(SaveGame& save, const Sailing& sailing, SeaReplies& replies, bool yes);

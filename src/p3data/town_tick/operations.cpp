@@ -143,25 +143,27 @@ void fn_536570(SaveGame& save, const uint8_t* operation) {
 }
 
 // La operación 0x1E (0x539B50): {0x1E, u32 dinero, u16 convoy, u16
-// vuelta}: el convoy sale de expedición: su guía zarpa hacia (0x76, 0x640),
+// órdenes}: el convoy sale de expedición: su guía zarpa hacia (0x76, 0x640),
 // el borde oeste del mapa (0x537670), los puntos de su ruta ([+0x24], 4 de 4
-// bytes) a 0xFF y sus bytes ([+0x34]) a 0, [+0x38] = la vuelta, y lleva
+// bytes) a 0xFF y sus bytes ([+0x34]) a 0, [+0x38] = las órdenes (0 explorar,
+// 1 comerciar, 2 contratos: la ventana de la expedición, 0x5B9782), y lleva
 // [+0x20] el dinero pedido, que sale del dueño (como mucho el que tiene; el
 // global [0x6DE52B] pasa a ser al menos 0x76: el juego compara el byte de la
-// operación ya cambiado). La encolan los convoyes de la IA (0x503B50).
+// operación ya cambiado). La encolan los convoyes de la IA (0x503B50) y la
+// ventana de la expedición del jugador (0x5B976A, expedition_window.hpp).
 void fn_539b50(SaveGame& save, Sailing* sailing, const uint8_t* operation) {
 	const int convoy = expedition_convoy(save, half(operation, 8));
 	if (convoy < 0) {
 		return;
 	}
 	int32_t money = int32_t(field(operation, 4));
-	const uint16_t back = half(operation, 0xA);
+	const uint16_t orders = half(operation, 0xA);
 	const uint16_t lead = save.convoys[size_t(convoy)].u16(0x10);
 	if (sailing) {
 		sailing->set_sail(lead, 0xFF, 0x76, 0x640);
 	}
 	GameMemory<0x3C>& c = save.convoys[size_t(convoy)];
-	c.u16(0x38) = back;
+	c.u16(0x38) = orders;
 	std::memset(c.bytes.data() + 0x24, 0xFF, 0x10);
 	std::memset(c.bytes.data() + 0x34, 0, 4);
 	const uint8_t owner = c.u8(0);
@@ -183,7 +185,8 @@ void fn_539b50(SaveGame& save, Sailing* sailing, const uint8_t* operation) {
 
 // La operación 0x1F (0x539C60): {0x1F, u16 convoy, u16 k, u16 x, u16 y, u8}:
 // el punto k de la ruta de expedición del convoy ([+0x24 + 4·k]) y su byte
-// ([+0x34 + k]). La encolan los convoyes de la IA (0x503B50).
+// ([+0x34 + k]: los bits de las mercancías de ese destino). La encolan los
+// convoyes de la IA (0x503B50) y la ventana de la expedición (0x5B97E9).
 void fn_539c60(SaveGame& save, const uint8_t* operation) {
 	const int convoy = expedition_convoy(save, half(operation, 4));
 	if (convoy < 0) {
