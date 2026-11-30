@@ -45,14 +45,12 @@ private:
 	SDL_Texture* white_ = nullptr;
 	int software_ = -1;  // Whether the renderer is SDL's software one (-1 not asked yet).
 	std::vector<SDL_Vertex> copy_;
-	std::vector<int> copy_index_;
 	std::vector<SDL_Vertex> dark_;
-	std::vector<int> dark_index_;
 	std::vector<SDL_Vertex> add_;
-	std::vector<int> add_index_;
+	std::vector<int> quad_index_;  // The quads' triangles (0, 1, 2, 0, 2, 3 of each four), kept as they grew.
 	// The white pixel's runs (dark_ multiplied or add_ added): geometry, or with SDL's software renderer (which neither
 	// multiplies nor adds textured triangles) one copy each.
-	void shade(std::vector<SDL_Vertex>& v, std::vector<int>& index, SDL_BlendMode mode);
+	void shade(const std::vector<SDL_Vertex>& v, SDL_BlendMode mode);
 };
 
 }  // namespace p3::app

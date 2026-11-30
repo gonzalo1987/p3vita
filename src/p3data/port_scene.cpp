@@ -38,7 +38,7 @@ uint8_t direction(int32_t dx, int32_t dy) { return fn_6029b0(dx, dy); }
 // The handlers' answer once the ship is placed.
 constexpr int16_t kPlaced = -1;
 
-// 0x6148D0 (going out, the last stretch of a path of three points or fewer): from p1 along p1 → p2, `r` from the
+// @fn 0x6148D0 (going out, the last stretch of a path of three points or fewer): from p1 along p1 → p2, `r` from the
 // start of the stretch.
 int16_t out_last_short(const PortPath& path, int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t r, PortPlace& o) {
 	const uint8_t dir = direction(int32_t(x2) - x1, int32_t(y2) - y1);
@@ -59,8 +59,8 @@ int16_t out_last_short(const PortPath& path, int16_t x1, int16_t y1, int16_t x2,
 	return kPlaced;
 }
 
-// 0x614B50 (going out, the last stretch of a path of four points or more): round the corner at p1 from p0 → p1 to p1
-// → p2 while `r` is below 0x80 (the two headings blended, the place p1 + d1 along the new one − d2 along the old),
+// @fn 0x614B50 (going out, the last stretch of a path of four points or more): round the corner at p1 from p0 → p1 to
+// p1 → p2 while `r` is below 0x80 (the two headings blended, the place p1 + d1 along the new one − d2 along the old),
 // then on along p1 → p2.
 int16_t out_last_long(const PortPath& path, int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t x0, int16_t y0,
 	int16_t r, PortPlace& o) {
@@ -97,7 +97,7 @@ int16_t out_last_long(const PortPath& path, int16_t x1, int16_t y1, int16_t x2, 
 	return kPlaced;
 }
 
-// 0x615100 (coming in, the last stretch of a path of three points or fewer): `r` before b on a → b, heading to b
+// @fn 0x615100 (coming in, the last stretch of a path of three points or fewer): `r` before b on a → b, heading to b
 // (below 0x80 slowing down, the sails taken in; from 4 to 3 the game plays a sound, 0x59A090: left to the sound).
 int16_t in_last_short(const PortPath& path, int16_t xa, int16_t ya, int16_t xb, int16_t yb, int16_t r, PortPlace& o) {
 	const uint8_t dir = direction(int32_t(xb) - xa, int32_t(yb) - ya);
@@ -118,7 +118,7 @@ int16_t in_last_short(const PortPath& path, int16_t xa, int16_t ya, int16_t xb, 
 	return kPlaced;
 }
 
-// 0x615400 (coming in, the last stretch of a path of four points or more): `r` before p2 on p1 → p2, then round the
+// @fn 0x615400 (coming in, the last stretch of a path of four points or more): `r` before p2 on p1 → p2, then round the
 // corner at p2 to p2 → p3 while `r` is below 0x80 (the headings blended, the place p2 + d2 along the new one − d1
 // along the old).
 int16_t in_last_long(const PortPath& path, int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t x3, int16_t y3,
@@ -173,9 +173,9 @@ uint8_t blend(uint8_t from, uint8_t to, int32_t b) {
 	return uint8_t(from - (div_pow2(mul((from - to) & 0xFF, b), 8) & 0xFF));
 }
 
-// 0x615CD0 (going out, the first stretch, p1 → p2 from the harbour's end): beyond it, what is left of `r`; else on it
-// gathering speed from p1 (below 0x80, the sails set by fourths), and in its last 0x80 round the corner at p2 to p2 →
-// p3.
+// @fn 0x615CD0 (going out, the first stretch, p1 → p2 from the harbour's end): beyond it, what is left of `r`; else on
+// it gathering speed from p1 (below 0x80, the sails set by fourths), and in its last 0x80 round the corner at p2 to
+// p2 → p3.
 int16_t out_first(const PortPath& path, int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t x3, int16_t y3,
 	int16_t r, PortPlace& o) {
 	const int32_t q = unit(path.length);
@@ -216,8 +216,8 @@ int16_t out_first(const PortPath& path, int16_t x1, int16_t y1, int16_t x2, int1
 	return kPlaced;
 }
 
-// 0x616330 (coming in, the first stretch, a = p2 → b = p1 the harbour's end): beyond it, what is left of `r`; else in
-// its first 0x80 round the corner at a from c → a (c = p3), then on to b, slowing down in its last 0x80 (the sails
+// @fn 0x616330 (coming in, the first stretch, a = p2 → b = p1 the harbour's end): beyond it, what is left of `r`; else
+// in its first 0x80 round the corner at a from c → a (c = p3), then on to b, slowing down in its last 0x80 (the sails
 // taken in by fourths; from 4 to 3 the game's sound).
 int16_t in_first(const PortPath& path, int16_t xa, int16_t ya, int16_t xb, int16_t yb, int16_t xc, int16_t yc,
 	int16_t r, PortPlace& o) {
@@ -262,8 +262,8 @@ int16_t in_first(const PortPath& path, int16_t xa, int16_t ya, int16_t xb, int16
 	return kPlaced;
 }
 
-// 0x6169E0 (a stretch a → b in the middle of the path, either way; c before a, d after b): beyond it, what is left of
-// `r`; else, at `pos` from a (`r` going out, the stretch less `r` coming in): in its first 0x80 the corner at a from
+// @fn 0x6169E0 (a stretch a → b in the middle of the path, either way; c before a, d after b): beyond it, what is left
+// of `r`; else, at `pos` from a (`r` going out, the stretch less `r` coming in): in its first 0x80 the corner at a from
 // c → a, in its last 0x80 the corner at b to b → d, between them on a → b. The sails set.
 int16_t middle(const PortPath& path, int16_t xa, int16_t ya, int16_t xb, int16_t yb, int16_t xc, int16_t yc, int16_t xd,
 	int16_t yd, int16_t r, bool out, PortPlace& o) {
@@ -316,6 +316,21 @@ int16_t middle(const PortPath& path, int16_t xa, int16_t ya, int16_t xb, int16_t
 }
 
 }  // namespace
+
+uint32_t ship_figure_colour(const SaveGame& save, uint16_t ship) {
+	const ShipMemory& m = save.ships[ship].memory;
+	const uint8_t owner = m.u8(0);
+	if (int(owner) == save.player) {
+		return 0xFF0000FF;
+	}
+	if (m.u16(0x134) == 0x12) {
+		return 0xFF282828;
+	}
+	if (owner < save.merchants.size() && save.merchants[owner].kind() == 0) {
+		return 0xFFFF0000;
+	}
+	return 0xFFFFFFFF;
+}
 
 int32_t port_scale_y(int32_t y) {
 	const int32_t v = y * 34;
@@ -513,7 +528,7 @@ int PortScene::find(uint16_t ship) const {
 	return -1;
 }
 
-// 0x619330: the slot's scene ship freed and out of the list.
+// @fn 0x619330: the slot's scene ship freed and out of the list.
 void PortScene::remove(uint16_t slot) {
 	if (slot >= slots_.size() || !slots_[slot]) {
 		return;
@@ -525,7 +540,7 @@ void PortScene::remove(uint16_t slot) {
 	list_.erase(std::remove(list_.begin(), list_.end(), slot), list_.end());
 }
 
-// 0x618A30: the ship's slot, or a free one for it (the player's the first from 0, the others' the last, and these
+// @fn 0x618A30: the ship's slot, or a free one for it (the player's the first from 0, the others' the last, and these
 // only while fewer than 3/4 are taken; of a convoy only its leader), a scene ship made on it; 0xFFFF none.
 uint16_t PortScene::take_slot(const SaveGame& save, uint16_t ship) {
 	const World w{save};
@@ -571,7 +586,7 @@ uint16_t PortScene::take_slot(const SaveGame& save, uint16_t ship) {
 	return uint16_t(slot);
 }
 
-// 0x6132C0: a ship (and its convoy's others) starting to come in: a slot, its path copied coming in, state 1, its
+// @fn 0x6132C0: a ship (and its convoy's others) starting to come in: a slot, its path copied coming in, state 1, its
 // progress its counter · 32.
 void PortScene::coming_in(const SaveGame& save, uint16_t ship) {
 	const World w{save};
@@ -605,7 +620,7 @@ void PortScene::coming_in(const SaveGame& save, uint16_t ship) {
 	}
 }
 
-// 0x6135C0: a ship (and its convoy's others) starting to go out: its slot (a new one only if `create`), its path
+// @fn 0x6135C0: a ship (and its convoy's others) starting to go out: its slot (a new one only if `create`), its path
 // copied going out, state 8, its progress its counter · 32; leaving the quay (not already going out or coming in) in
 // the town shown, the sound.
 void PortScene::going_out(const SaveGame& save, uint16_t ship, bool create) {
@@ -645,7 +660,7 @@ void PortScene::going_out(const SaveGame& save, uint16_t ship, bool create) {
 	}
 }
 
-// 0x613920: a ship (and its convoy's others) docked: a slot, state 0, its progress its counter · 32.
+// @fn 0x613920: a ship (and its convoy's others) docked: a slot, state 0, its progress its counter · 32.
 void PortScene::docked(const SaveGame& save, uint16_t ship) {
 	const World w{save};
 	if (!w.ship_ok(ship)) {
@@ -857,7 +872,7 @@ void PortScene::tick(const SaveGame& save, uint32_t now) {
 	scene_tick(save, now);
 }
 
-// 0x613DA0: each ship's base from its progress and counter, and its scene state by its ship's.
+// @fn 0x613DA0: each ship's base from its progress and counter, and its scene state by its ship's.
 void PortScene::scene_tick(const SaveGame& save, uint32_t now) {
 	const World w{save};
 	const uint32_t elapsed = now - tick_ms_;

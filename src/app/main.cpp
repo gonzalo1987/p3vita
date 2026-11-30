@@ -1105,7 +1105,9 @@ public:
 			simple_ripples_->step(camera_x, camera_y, width, kScreenHeight, now,
 				[this](int x, int y) { return water_at(x, y); });
 		} else {
-			ripples_.resize(kScreenWidth, kScreenHeight);  // (0x599F7F: the screen's size as they come on.)
+			// (0x599F7F: the screen's size as they come on; also as the view loads, 0x589CFD, and when the screen's size
+		// changes, the view's method *0x6779E4, 0x598725: the viewer's never does.)
+		ripples_.resize(kScreenWidth, kScreenHeight);
 			ripples_.scroll(camera_x - ripple_camera_.x, camera_y - ripple_camera_.y);
 		}
 		ripple_camera_ = {camera_x, camera_y};
@@ -1144,8 +1146,8 @@ public:
 			}
 		}
 	}
-	// 0x5986A0: a drop of 0xFF at the town's pixel (x, y) (its 16 bits) with the ripples on, if on the screen within 0..the
-	// view's width and its top..the screen's bottom (the simple ones take it at the town's pixel, 900).
+	// @fn 0x5986A0: a drop of 0xFF at the town's pixel (x, y) (its 16 bits) with the ripples on, if on the screen within
+	// 0..the view's width and its top..the screen's bottom (the simple ones take it at the town's pixel, 900).
 	void ripple_drop_at(uint16_t tx, uint16_t ty, int camera_x, int camera_y, int width) {
 		const int x = int(tx) - camera_x;
 		const int y = int(ty) - camera_y;
@@ -1158,7 +1160,9 @@ public:
 			simple_ripples_->drop(int(tx), int(ty), p3::app::SimpleRipples::kBowDrop);
 		}
 	}
-	// 0x56D3CC..0x56DA87 (each frame of a port figure, its step 0x56D060): while its ship is in port (its [+0x134] 0, 1,
+	// @fn 0x56D060 (a port figure's step, each frame; its other parts: the hull's look 0x56E000 and the colour 0x56D20B in
+	// sync_port_figures, its icon 0x56CA30 in ship_icon, a battle's mark flash and order line in the battle view): its
+	// 0x56D3CC..0x56DA87: while its ship is in port (its [+0x134] 0, 1,
 	// 6, 7, 8, 9 or 0xC) and its time [+0x44] has come, its bob moved by rand() % 3 - 1 across, then up and down, and
 	// held to -2..2 and -1..1 (its pennant with it); then a ripple dropped by its side (0x56D903..0x56DA6F): r =
 	// rand() % its type's 52, 60, 40 or 46 (*0x6C4000), dx = sin(dir) · r · 0.8 / -65536 and dy = cos(dir) · r · 22/34
@@ -1203,7 +1207,7 @@ public:
 		port_rand_ = port_rand_ * 1103515245u + 12345u;
 		return int((port_rand_ >> 16) & 0x7FFF);
 	}
-	// 0x56B8C0 for each port figure along the list, before the bend (0x5889CB..0x5889D7, with the ripples on): its
+	// @fn 0x56B8C0 for each port figure along the list, before the bend (0x5889CB..0x5889D7, with the ripples on): its
 	// look's main frame at its place in white (the colour 0xFFFFFFFF), into the water the ripples bend.
 	void draw_port_pictures(const SDL_Rect& screen) {
 		for (const p3::data::PortShip* p : port_figures()) {
@@ -1439,7 +1443,7 @@ public:
 			}
 			// Its colour and its icon (0x56C7B0 as it starts; 0x56DB10, 0x56CA30 as they change: each frame here) and,
 			// as it starts, whether its ship is in the ship menu's selection (0x56C90D: its mark at full alpha).
-			p.colour = ship_colour(save, p.ship);
+			p.colour = p3::data::ship_figure_colour(save, p.ship);
 			p.icon = ship_icon(save, p.ship);
 			p.label = int(save.ships[p.ship].memory.u8(0)) == save.player ? clean_game_text(save.ships[p.ship].name())
 																		  : std::string();
@@ -2162,22 +2166,6 @@ public:
 				}
 			}
 		}
-	}
-	// A ship figure's colour ([+0x34]: 0x56C7B0 as it starts, 0x56DB10 each frame), ARGB: the player's blue, a
-	// pirate's ([+0x134] 0x12) dark grey, another human's red, any other white.
-	static uint32_t ship_colour(const SaveGame& save, uint16_t ship) {
-		const ShipMemory& m = save.ships[ship].memory;
-		const uint8_t owner = m.u8(0);
-		if (int(owner) == save.player) {
-			return 0xFF0000FF;
-		}
-		if (m.u16(0x134) == 0x12) {
-			return 0xFF282828;
-		}
-		if (owner < save.merchants.size() && save.merchants[owner].kind() == 0) {
-			return 0xFFFF0000;
-		}
-		return 0xFFFFFFFF;
 	}
 	// The pennants' look and each ship type's pennant points (0x56B052: its look of damage 0 and sails 0, each
 	// direction's point less its first frame's anchor), read once.
@@ -19826,7 +19814,7 @@ int ship_goods_rows(const SaveGame& save, int ship_index) {
 	return n + (ship.extra_loads() ? 1 : 0) + (ship.memory.u8(0x157) ? 1 : 0);
 }
 
-// 0x48E700 → 0x495210: the deck (frame 5 of schiffsdeck.tga) and its pieces (deck_pieces).
+// @fn 0x48E700 → 0x495210: the deck (frame 5 of schiffsdeck.tga) and its pieces (deck_pieces).
 void draw_deck(SDL_Renderer* renderer, const PanelArt& art, const SavedShip& ship, const SDL_Rect& deck) {
 	draw_picture(renderer, art.deck, deck, &kDeckFrames[5]);
 	deck_pieces(ship, deck.w, [&](int frame, int x, int y) {
@@ -23097,8 +23085,8 @@ constexpr int kScreenButtonW = 149;
 constexpr int kScreenButtonH = 36;
 // The pad's stops on the screen: the live rows, then «Quit» and the bottom line's buttons.
 constexpr OptionRow kOptionLiveRows[] = {OptionRow::Language, OptionRow::Fixes, OptionRow::Details, OptionRow::Weather,
-	OptionRow::Ripples, OptionRow::MusicVolume, OptionRow::SoundVolume, OptionRow::VideoVolume, OptionRow::InvertStereo, OptionRow::GameSpeed,
-	OptionRow::EventVideos, OptionRow::Tooltips, OptionRow::ConvoyShips};
+	OptionRow::Ripples, OptionRow::MusicVolume, OptionRow::SoundVolume, OptionRow::VideoVolume, OptionRow::InvertStereo,
+	OptionRow::GameSpeed, OptionRow::EventVideos, OptionRow::Tooltips, OptionRow::ConvoyShips};
 constexpr int kOptionLiveCount = int(sizeof(kOptionLiveRows) / sizeof(kOptionLiveRows[0]));
 constexpr OptionButton kOptionStopButtons[] = {OptionButton::Quit, OptionButton::Load, OptionButton::Save,
 	OptionButton::Cancel, OptionButton::Ok};
@@ -31990,6 +31978,7 @@ int main(int argc, char** argv) {
 							sailing->set_battle_selection(b, battle_selection);
 						} else if (place >= 0 && !battle_selection.empty()) {
 							sailing->fn_608360(b, uint16_t(place));
+							battle_view->flash_mark(save, b, uint16_t(place), app_ticks());  // (0x59592A: 0x56DE80.)
 							SDL_Point at;
 							if (p3::app::BattleView::ship_point(save, b, uint16_t(place), at)) {
 								battle_view->mark_order(at.x, at.y, app_ticks());

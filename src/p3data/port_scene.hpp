@@ -15,6 +15,13 @@
 
 namespace p3::data {
 
+struct SaveGame;
+
+// A ship figure's colour ([+0x34]: 0x56C7B0 as it starts, 0x56D20B each frame), ARGB: the player's blue, a pirate's
+// ([+0x134] 0x12) dark grey, another human's red, any other white (its mark's and its pennant's).
+uint32_t ship_figure_colour(const SaveGame& save, uint16_t ship);
+
+
 // A slot's path as 0x6132C0 (coming in) or 0x6135C0 (going out) copy it: its points from the harbour's end (1) to the
 // sea's (count − 1), an extra one at 0 (coming in: beyond the harbour's end, 2 · p1 − p2; going out: p2 again), the
 // y · 34 / 22; their flags (2 at the harbour's end, 1 at the sea's); the path's length (0x6141D0: its segments'

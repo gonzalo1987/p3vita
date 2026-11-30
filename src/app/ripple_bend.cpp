@@ -49,25 +49,22 @@ void RippleBend::end(const p3::data::RippleMap& map, uint32_t water, int left, i
 	SDL_RenderCopy(renderer_, layer_, nullptr, nullptr);
 	const int average[3] = {int(water & 0xFF), int((water >> 8) & 0xFF), int((water >> 16) & 0xFF)};
 	copy_.clear();
-	copy_index_.clear();
 	dark_.clear();
-	dark_index_.clear();
 	add_.clear();
-	add_index_.clear();
-	auto quad = [](std::vector<SDL_Vertex>& v, std::vector<int>& index, int x, int y, int len, SDL_Color colour,
-					float u0, float v0, float u1, float v1) {
-		const int base = int(v.size());
+	// Each run a quad of four vertices written at once (the indices the same for every quad: quad_index_).
+	auto quad = [](std::vector<SDL_Vertex>& v, int x, int y, int len, SDL_Color colour, float u0, float v0, float u1,
+					float v1) {
+		const size_t base = v.size();
+		v.resize(base + 4);
+		SDL_Vertex* p = &v[base];
 		const float x0 = float(x);
 		const float x1 = float(x + len);
 		const float y0 = float(y);
 		const float y1 = float(y + 1);
-		v.push_back({{x0, y0}, colour, {u0, v0}});
-		v.push_back({{x1, y0}, colour, {u1, v0}});
-		v.push_back({{x1, y1}, colour, {u1, v1}});
-		v.push_back({{x0, y1}, colour, {u0, v1}});
-		for (int k : {0, 1, 2, 0, 2, 3}) {
-			index.push_back(base + k);
-		}
+		p[0] = {{x0, y0}, colour, {u0, v0}};
+		p[1] = {{x1, y0}, colour, {u1, v0}};
+		p[2] = {{x1, y1}, colour, {u1, v1}};
+		p[3] = {{x0, y1}, colour, {u0, v1}};
 	};
 	p3::data::RippleMap::Bent run{};
 	int len = 0;
@@ -78,7 +75,7 @@ void RippleBend::end(const p3::data::RippleMap& map, uint32_t water, int left, i
 			return;
 		}
 		if (run.sx != run.x || run.sy != run.y) {
-			quad(copy_, copy_index_, run.x, run.y, len, {255, 255, 255, 255}, float(run.sx) / w, float(run.sy) / h,
+			quad(copy_, run.x, run.y, len, {255, 255, 255, 255}, float(run.sx) / w, float(run.sy) / h,
 				float(run.sx + len) / w, float(run.sy + 1) / h);
 		}
 		if (run.shade > 0) {
@@ -87,10 +84,10 @@ void RippleBend::end(const p3::data::RippleMap& map, uint32_t water, int left, i
 			for (int k = 0; k < 3; ++k) {
 				*c[k] = average[k] > 0 ? uint8_t(std::clamp((average[k] - run.shade) * 255 / average[k], 0, 255)) : 0;
 			}
-			quad(dark_, dark_index_, run.x, run.y, len, colour, 0.5f, 0.5f, 0.5f, 0.5f);
+			quad(dark_, run.x, run.y, len, colour, 0.5f, 0.5f, 0.5f, 0.5f);
 		} else if (run.shade < 0) {
 			const uint8_t a = uint8_t(std::min(-run.shade, 255));
-			quad(add_, add_index_, run.x, run.y, len, {a, a, a, 255}, 0.5f, 0.5f, 0.5f, 0.5f);
+			quad(add_, run.x, run.y, len, {a, a, a, 255}, 0.5f, 0.5f, 0.5f, 0.5f);
 		}
 	};
 	map.for_each_bent(0, 0, left, top, right, bottom, [&](const p3::data::RippleMap::Bent& b) {
@@ -104,16 +101,23 @@ void RippleBend::end(const p3::data::RippleMap& map, uint32_t water, int left, i
 		len = 1;
 	});
 	flush();
+	const size_t quads = std::max(copy_.size(), std::max(dark_.size(), add_.size())) / 4;
+	for (size_t q = quad_index_.size() / 6; q < quads; ++q) {
+		for (int k : {0, 1, 2, 0, 2, 3}) {
+			quad_index_.push_back(int(4 * q) + k);
+		}
+	}
 	if (!copy_.empty()) {
-		SDL_RenderGeometry(renderer_, layer_, copy_.data(), int(copy_.size()), copy_index_.data(), int(copy_index_.size()));
+		SDL_RenderGeometry(renderer_, layer_, copy_.data(), int(copy_.size()), quad_index_.data(),
+			int(copy_.size() / 4 * 6));
 	}
 	if (white()) {
-		shade(dark_, dark_index_, SDL_BLENDMODE_MOD);
-		shade(add_, add_index_, SDL_BLENDMODE_ADD);
+		shade(dark_, SDL_BLENDMODE_MOD);
+		shade(add_, SDL_BLENDMODE_ADD);
 	}
 }
 
-void RippleBend::shade(std::vector<SDL_Vertex>& v, std::vector<int>& index, SDL_BlendMode mode) {
+void RippleBend::shade(const std::vector<SDL_Vertex>& v, SDL_BlendMode mode) {
 	if (v.empty()) {
 		return;
 	}
@@ -126,7 +130,7 @@ void RippleBend::shade(std::vector<SDL_Vertex>& v, std::vector<int>& index, SDL_
 		}
 		SDL_SetTextureColorMod(white_, 255, 255, 255);
 	} else {
-		SDL_RenderGeometry(renderer_, white_, v.data(), int(v.size()), index.data(), int(index.size()));
+		SDL_RenderGeometry(renderer_, white_, v.data(), int(v.size()), quad_index_.data(), int(v.size() / 4 * 6));
 	}
 }
 

@@ -117,6 +117,9 @@ public:
 	// A town battle's standing tower whose picture is under the area's screen pixel (x, y) (the nearest one's
 	// place if several): its k (its cell [+0x1EAE + k], [+0x1EB2 + k]), or -1.
 	static int tower_at(const p3::data::SaveGame& save, size_t battle, int x, int y);
+	// 0x56DE80 (0x59592A, the player's ships sent against an enemy, 0x608360): the enemy's figure's mark flashes, its
+	// [+0x3A] 2 and alpha [+0x48] 0x32, its next step 20 ms on.
+	void flash_mark(const p3::data::SaveGame& save, size_t battle, uint16_t place, uint32_t now);
 	// A marker where an order went (the area's screen pixels), fading for a moment: the touch's answer.
 	void mark_order(int x, int y, uint32_t now);
 	// The marker arrow over a chosen ship (markerpfeil01.aim, the manual's blue arrow), for the labels.
@@ -168,6 +171,7 @@ private:
 		float vy = 0;
 		uint32_t start = 0;
 		Uint8 alpha = 255;
+		bool water = false;  // Its number has 0x40 (0x57A354): in the water's list, drawn before the ships.
 	};
 	// A sinking ship (its [+0x12A] bit 4): once its course is near one of 8 (0x6201A7), its upper and lower
 	// parts instead of it (0x62028B), and the burning smoke while the upper one's first 10 frames play.
@@ -273,6 +277,27 @@ private:
 	bool ripple_simple_ = false;
 	uint32_t water_colour_ = 0xFF926122u;
 	uint32_t ms_per_tick_ = 0;  // The game's speed (*0x6DFBC4: set_ms_per_tick).
+	// The figures' marks flashing (flash_mark), by the ship's place: [+0x3A] 2 brightening or 3 fading, its alpha
+	// [+0x48], its next step [+0x44] and its colour [+0x34].
+	struct MarkFlash {
+		uint8_t state = 0;
+		uint8_t alpha = 0;
+		uint32_t due = 0;
+		uint32_t colour = 0xFFFFFFFF;
+	};
+	std::map<uint16_t, MarkFlash> flashes_;
+	// The order lines as the game's figures keep them (0x56DD20: [+0x54] its points, [+0x90] its alpha, 60 while the
+	// order is held; let go, a last call with [+0x98] 1 and it fades by 10 each 40 ms, [+0x94]: 0x56DA91..0x56DB06).
+	struct OrderLine {
+		int x0;
+		int y0;
+		int x1;
+		int y1;
+	};
+	std::vector<OrderLine> order_lines_;
+	int line_alpha_ = 0;
+	uint32_t line_due_ = 0;
+	bool line_fading_ = false;  // The last call's [+0x98]: the order let go.
 	struct RippleView {
 		int camera_x;
 		int camera_y;

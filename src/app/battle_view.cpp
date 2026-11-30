@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "p3data/port_scene.hpp"
 #include "p3data/game_options.hpp"
 #include "p3data/aim.hpp"
 #include "p3data/battle/battles.hpp"
@@ -29,6 +30,9 @@ constexpr size_t kMaxEffects = 400;
 
 // The effects' animations (the creatures of class 0x12 the battle code asks for).
 constexpr char kSplash[] = "iso/lcr/fontain_a.lcr";  // 0x12/0, a ball landing in the water (0x603347).
+// 0x12/0xC0, a sunk ship's wreck's pieces (0x620883), one of four at random (0x57A150), flat in the water's list.
+constexpr const char* kFlotsam[4] = {"iso/lcr/treib_a.lcr", "iso/lcr/treib_b.lcr", "iso/lcr/treib_c.lcr",
+	"iso/lcr/treib_d.lcr"};
 constexpr char kPuff[] = "iso/lcr/rauch_a.lcr";  // 0x12/0x20, a ball hitting a ship (0x6036F4).
 constexpr char kExplosion[] = "iso/lcr/waffenex.lcr";  // 0x12/0x11, a hit of result 2 (0x603656).
 constexpr char kBurning[] = "iso/lcr/brandrauch.lcr";  // 0x12/0x24, a burning or sinking ship's smoke.
@@ -74,7 +78,7 @@ void for_each_ship(const BattleGraph& g, size_t b, F f) {
 	}
 }
 
-// 0x56E000: the hull state shown: with the damage looks (*0x6C4010: P2.cfg's DETAILS from 2, 0x59A075), the hull in
+// @fn 0x56E000: the hull state shown: with the damage looks (*0x6C4010: P2.cfg's DETAILS from 2, 0x59A075), the hull in
 // percent, one less unless 0, at most 99, 3 − that / 25; without them 0.
 int hull_state(const p3::data::SavedShip& ship) {
 	if (p3::data::game_options().details < 2) {
@@ -150,6 +154,10 @@ void BattleView::clear() {
 	game_ripples_.clear();
 	ripple_points_.clear();
 	ripple_drops_.clear();
+	flashes_.clear();
+	order_lines_.clear();
+	line_alpha_ = 0;
+	line_fading_ = false;
 	last_place_.clear();
 	sink_frame_.clear();
 }
@@ -684,7 +692,7 @@ bool BattleView::minimap_point(const SaveGame& save, size_t battle, const SDL_Re
 	return true;
 }
 
-// 0x610D69: a town battle's method +0x28 is 1 (0x602980), and then «Leave», «Flee» and «Plunder» are left out
+// @fn 0x610D69: a town battle's method +0x28 is 1 (0x602980), and then «Leave», «Flee» and «Plunder» are left out
 // (no fleeing a town nor leaving its battle).
 uint16_t BattleView::panel_buttons(const SaveGame& save, size_t battle, int player) {
 	const BattleGraph& g = save.battles;
@@ -1013,6 +1021,9 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 					s.start = now;
 					s.upper = sinking_path(ship.type() & 3, true, dir8);
 					s.lower = sinking_path(ship.type() & 3, false, dir8);
+					for (const char* flotsam : kFlotsam) {
+						want(flotsam);  // (Its wreck's pieces, at the upper part's frame 12.)
+					}
 					want(s.upper);
 					want(s.lower);
 				}
@@ -1148,6 +1159,40 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 			bend_->end(game_ripples_, water_colour_, 0, top, view_width, top + view_height);
 		}
 	}
+	// The effects, each once: those of the water's list (a wreck's pieces) here, after the bend and before the ships
+	// (0x588A36: 0x59A320); the others (the guns' smoke and fire, the splashes, the hits, the smoke) after them.
+	auto draw_effects = [&](bool water) {
+		for (auto it = effects_.begin(); it != effects_.end();) {
+			if (it->water != water) {
+				++it;
+				continue;
+			}
+			const Anim* a = anim(it->anim);
+			const auto known = anims_.find(it->anim);
+			const uint32_t age = now - it->start;
+			if (known != anims_.end() && !a) {
+				it = effects_.erase(it);  // Its animation didn't load.
+				continue;
+			}
+			if (a) {
+				const uint32_t fps = std::max<uint32_t>(a->lcr.fps, 1);
+				const size_t frame = size_t(uint64_t(age) * fps / 1000);
+				const std::vector<LcrFrame>& frames = a->lcr.directions[size_t(it->dir) % a->lcr.directions.size()];
+				if (frame >= frames.size()) {
+					it = effects_.erase(it);
+					continue;
+				}
+				const int x = int(it->x + it->vx * float(age) / 1000.0f) - camera_x;
+				const int y = top + int(it->y + it->vy * float(age) / 1000.0f) - camera_y;
+				draw_frame(*a, it->dir, int(frame), x, y, it->alpha, false);
+			} else if (age > 5000) {
+				it = effects_.erase(it);  // Never loaded in time.
+				continue;
+			}
+			++it;
+		}
+	};
+	draw_effects(true);
 	for (const Drawn& d : ships) {
 		const uint32_t index = g.get<uint32_t>(d.entry, 0x4);
 		const p3::data::SavedShip& ship = save.ships[index];
@@ -1172,6 +1217,19 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 				if (part == &s.upper && frame <= 0xC &&
 					(drop_frame == sink_frame_.end() || drop_frame->second != int(frame))) {
 					sink_frame_[d.entry] = int(frame);
+					if (frame == 0xC) {
+						// 0x620883: 2 · its type + 4 pieces of its wreck (0x12/0xC0), each at rand() % 128 - 64 from
+						// it (its y first, then · 11 / 17; then its x), the look one of the four at random.
+						const int16_t sx = g.get<int16_t>(d.entry, 0xA);
+						const int32_t sy = g.get<int16_t>(d.entry, 0xE);
+						const int count = 2 * int(save.ships[index].memory.u8(0xE)) + 4;
+						for (int k = 0; k < count && effects_.size() < kMaxEffects; ++k) {
+							const int y = (int(next_random() & 0x7F) + sy - 0x40) * 11 / 17;
+							const int x = int(next_random() & 0x7F) + sx - 0x40;
+							spawn(kFlotsam[next_random() % 4], 0, float(x), float(y), now);
+							effects_.back().water = true;
+						}
+					}
 					if (game_ripples) {
 						game_sink_drops(g, d.entry, int(frame), rv);
 					} else if (ripples && simple && frame == 0) {
@@ -1260,24 +1318,43 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 	// The order lines (@fn 0x56DD20, from method +0x20 while [+0xAE0] isn't −1): from where each chosen ship of
 	// the player was when the order to go went ([+0xAE0 + 8 · i], [+0xAE4 + 8 · i], y · 22 / 34) to its point
 	// ([+0x12D8], [+0x12DC]); the game clears them after a frame once the order is let go ([+0x12E0] 0: the
-	// viewer, clear_order_lines). And the marker of the last order (mark_order).
+	// viewer, clear_order_lines). Each figure keeps its line at its alpha 60 ([+0x90]) while the order is held; the
+	// call of the frame it's let go (its last argument, [+0x98], 1) has it fade from 60 by 10 · (the 40 ms periods
+	// passed + 1) each 40 ms (@fn 0x56D060's 0x56DA91..0x56DB06; drawn white at that alpha by @fn 0x56DD70: here in
+	// the viewer's colour, its alpha 160 at 60). And the marker of the last order (mark_order).
 	const int sel = g.ptr(battle, 0x66C);
 	if (g.get<int32_t>(battle, 0xAE0) != -1 && sel >= 0) {
-		const int tx = int(g.get<uint32_t>(battle, 0x12D8)) - camera_x;
-		const int ty = top + g.get<int32_t>(battle, 0x12DC) - camera_y;
-		SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+		order_lines_.clear();
+		const int tx = int(g.get<uint32_t>(battle, 0x12D8));
+		const int ty = g.get<int32_t>(battle, 0x12DC);
 		for (uint16_t i = 0; i < g.get<uint16_t>(battle, 0xAD0) && i < 0xF0; ++i) {
 			const int32_t fx = g.get<int32_t>(battle, 0xAE0 + 8 * size_t(i));
-			if (fx == -1) {
-				continue;
+			if (fx != -1) {
+				order_lines_.push_back({fx, g.get<int32_t>(battle, 0xAE4 + 8 * size_t(i)), tx, ty});
 			}
-			const int x0 = fx - camera_x;
-			const int y0 = top + g.get<int32_t>(battle, 0xAE4 + 8 * size_t(i)) - camera_y;
-			SDL_SetRenderDrawColor(renderer_, 255, 245, 200, 160);
-			const int steps = std::max(1, int(std::hypot(double(tx - x0), double(ty - y0)) / 12));
+		}
+		line_alpha_ = 60;
+		line_due_ = now + 40;
+		line_fading_ = g.get<uint8_t>(battle, 0x12E0) == 0;
+	} else if (line_fading_ && line_alpha_ > 0 && now > line_due_) {
+		line_alpha_ = std::max(0, line_alpha_ - 10 * (int((now - line_due_) / 40) + 1));
+		line_due_ += 40;
+		if (line_due_ <= now) {
+			line_due_ = now + 40;
+		}
+	}
+	if (line_alpha_ > 0) {
+		SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+		SDL_SetRenderDrawColor(renderer_, 255, 245, 200, Uint8(160 * line_alpha_ / 60));
+		for (const OrderLine& l : order_lines_) {
+			const int x0 = l.x0 - camera_x;
+			const int y0 = top + l.y0 - camera_y;
+			const int x1 = l.x1 - camera_x;
+			const int y1 = top + l.y1 - camera_y;
+			const int steps = std::max(1, int(std::hypot(double(x1 - x0), double(y1 - y0)) / 12));
 			for (int k = 0; k < steps; k += 2) {  // Dashes of 12 pixels.
-				SDL_RenderDrawLine(renderer_, x0 + (tx - x0) * k / steps, y0 + (ty - y0) * k / steps,
-					x0 + (tx - x0) * (k + 1) / steps, y0 + (ty - y0) * (k + 1) / steps);
+				SDL_RenderDrawLine(renderer_, x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps,
+					x0 + (x1 - x0) * (k + 1) / steps, y0 + (y1 - y0) * (k + 1) / steps);
 			}
 		}
 	}
@@ -1297,32 +1374,7 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 		order_marked_ = false;
 	}
 
-	// The effects: the guns' smoke and fire, the splashes, the hits, the smoke; each once.
-	for (auto it = effects_.begin(); it != effects_.end();) {
-		const Anim* a = anim(it->anim);
-		const auto known = anims_.find(it->anim);
-		const uint32_t age = now - it->start;
-		if (known != anims_.end() && !a) {
-			it = effects_.erase(it);  // Its animation didn't load.
-			continue;
-		}
-		if (a) {
-			const uint32_t fps = std::max<uint32_t>(a->lcr.fps, 1);
-			const size_t frame = size_t(uint64_t(age) * fps / 1000);
-			const std::vector<LcrFrame>& frames = a->lcr.directions[size_t(it->dir) % a->lcr.directions.size()];
-			if (frame >= frames.size()) {
-				it = effects_.erase(it);
-				continue;
-			}
-			const int x = int(it->x + it->vx * float(age) / 1000.0f) - camera_x;
-			const int y = top + int(it->y + it->vy * float(age) / 1000.0f) - camera_y;
-			draw_frame(*a, it->dir, int(frame), x, y, it->alpha, false);
-		} else if (age > 5000) {
-			it = effects_.erase(it);  // Never loaded in time.
-			continue;
-		}
-		++it;
-	}
+	draw_effects(false);
 
 	draw_splinters(camera_x, camera_y, top, now);
 
@@ -1366,6 +1418,48 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 	}
 
 	draw_clouds(save, battle, camera_x, camera_y, top, view_width, view_height, now);
+
+	// The marks flashing over the enemies sent against (flash_mark): @fn 0x56D060's first part (0x56D069..0x56D168,
+	// each 20 ms while its [+0x3A] is past 1: 2 its alpha up by 30 till 0xA0 or more, then 3, down by 30 till 0x1E or
+	// less, then 0, gone), drawn as the chosen ships' mark (the look's page 0, markerpfeil01: the arrow) in its colour at
+	// that alpha, its height (the look's parameter 2) over its place (here without the town's bob, as this view's
+	// chosen arrow).
+	for (auto it = flashes_.begin(); it != flashes_.end();) {
+		MarkFlash& f = it->second;
+		if (f.state > 1 && f.due < now) {
+			if (f.state == 2) {
+				f.alpha = uint8_t(f.alpha + 0x1E);
+				if (f.alpha >= 0xA0) {
+					f.state = 3;
+				}
+			} else {
+				f.alpha = uint8_t(f.alpha + 0xE2);
+				if (f.alpha <= 0x1E) {
+					f.state = 0;
+				}
+			}
+			f.due = now + 20;
+		}
+		it = f.state == 0 ? flashes_.erase(it) : std::next(it);
+	}
+	int arrow_w = 0;
+	int arrow_h = 0;
+	if (arrow_ && !flashes_.empty() && SDL_QueryTexture(arrow_, nullptr, nullptr, &arrow_w, &arrow_h) == 0) {
+		for (const Drawn& d : ships) {
+			const auto f = flashes_.find(g.get<uint16_t>(d.entry, 0x138));
+			if (f == flashes_.end() || d.sinking || !d.look || d.look->lcr.params.size() < 3) {
+				continue;
+			}
+			const int height = int(d.look->lcr.params[2]);
+			const SDL_Rect at = {d.x - arrow_w / 2, d.y - height - arrow_h, arrow_w, arrow_h};
+			const uint32_t c = f->second.colour;
+			SDL_SetTextureColorMod(arrow_, uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c));
+			SDL_SetTextureAlphaMod(arrow_, f->second.alpha);
+			SDL_RenderCopy(renderer_, arrow_, nullptr, &at);
+		}
+		SDL_SetTextureColorMod(arrow_, 90, 150, 255);  // (Back to the chosen ships' blue.)
+		SDL_SetTextureAlphaMod(arrow_, 255);
+	}
 	SDL_RenderSetClipRect(renderer_, nullptr);
 }
 
@@ -1451,6 +1545,19 @@ void BattleView::draw_splinters(int camera_x, int camera_y, int top, uint32_t no
 		}
 		++it;
 	}
+}
+
+// @fn 0x56DE80 (on the target's figure; its dirty rectangle left out).
+void BattleView::flash_mark(const SaveGame& save, size_t battle, uint16_t place, uint32_t now) {
+	const int e = scene_entry(save, battle, place);
+	if (e < 0) {
+		return;
+	}
+	const uint32_t index = save.battles.get<uint32_t>(size_t(e), 0x4);
+	if (index >= save.ships.size()) {
+		return;
+	}
+	flashes_[place] = {2, 0x32, now + 20, p3::data::ship_figure_colour(save, uint16_t(index))};
 }
 
 void BattleView::game_drop(uint16_t x, uint16_t y, const RippleView& v) {
