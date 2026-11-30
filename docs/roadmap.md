@@ -43,8 +43,10 @@ Cómo leerla:
   vista propia, con todas sus páginas como las del juego; las batallas que dirige el jugador. La ciudad viva, sus 11
   partes con las opciones de detalle y las ondas del agua (apartado 4), y el sonido, partes 1 a 4 (apartado 5).
 - **En curso, en paralelo** (cada uno con su encargo en la carpeta del proyecto, fuera del repositorio):
-  - La ciudad viva (apartado 4): hecho el dibujo de la ciudad (sobre el suelo y en el minimapa, 30-11-2026); siguen
-    los restos de las opciones y los flecos, en `ENCARGO_CIUDAD_VIVA.md` (al día el 30-11-2026).
+  - La ciudad viva (apartado 4): hechos el dibujo de la ciudad (sobre el suelo y en el minimapa), los restos de las
+    opciones y parte de los flecos (30-11-2026); siguen los demás flecos (el recuadro para elegir barcos, el oleaje,
+    el humo, las calles empedradas, la cabaña del pescador, los sonidos en las batallas), en `ENCARGO_CIUDAD_VIVA.md`
+    (reescrito el 30-11-2026).
   - El sonido (apartado 5): el mar y las batallas, los vídeos y la voz del tutorial, en `ENCARGO_SONIDO.md`.
 - **Lo último en `main`** (19..22-11-2026, hasta ec0d456): las misiones con las campañas y el tutorial, la
   carta final de la caza de piratas de la dieta (270ecbe), el sonido, partes 1 a 4 (39aae4e), y la ciudad viva, partes
