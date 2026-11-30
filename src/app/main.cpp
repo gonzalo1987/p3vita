@@ -468,6 +468,9 @@ public:
 		if (ground_picture_) {
 			SDL_DestroyTexture(ground_picture_);
 		}
+		if (site_mark_texture_) {
+			SDL_DestroyTexture(site_mark_texture_);
+		}
 	}
 
 	// The town's picture (`iso/towns/N.aim`, 272 · 155: a soft picture of the whole map), as the game's view
@@ -475,6 +478,66 @@ public:
 	// at a town's | 0x80, a pirate nest's 0xFE − ([nest+0xF] & 3)), −1 none. Loaded at the next draw for the snow
 	// shown (load_ground_picture).
 	void set_ground_picture(int map) { ground_picture_map_ = map; }
+
+	// The minimap's colours of a building's owner (0x59CB02..0x59CB6C: [view+0xC310]'s byte 3, the cell's owner, below
+	// the merchants' count [0x6DE4AA]: the player's [0x6DFC14] 0xFF0A0099, another human's ([merchant+0x8] 0, 0x5303C0)
+	// 0xFF93000A, an AI merchant's 0xFFFFFFFF; else 0xFF39342D, the town's or none) and whether the view's place is a
+	// town (the reefs' and sand banks' colours): told before the view shows a map (the game reads them as it makes the
+	// minimap). Without a save (a template) every building the town's.
+	void set_minimap_owners(const SaveGame* save, bool town) {
+		minimap_town_ = town;
+		owner_colours_.fill(0xFF39342Du);
+		if (!save) {
+			return;
+		}
+		for (size_t m = 0; m < save->merchants.size() && m < size_t(save->merchant_count) && m < 256; ++m) {
+			owner_colours_[m] = int(m) == save->player ? 0xFF0A0099u
+				: save->merchants[m].kind() == 0 ? 0xFF93000Au : 0xFFFFFFFFu;
+		}
+	}
+
+	// The town's picture loaded again when its map, the detail or the snow changed (0x58F1B0 from the town's show and
+	// from the snow's change 0x591EC0, DETAILS's 0x599E40); true when it was.
+	// iso.ini's SampleTile (its magenta keyed out) and SiteColor, once.
+	void load_site_marks() {
+		if (site_marks_loaded_) {
+			return;
+		}
+		site_marks_loaded_ = true;
+		std::vector<uint8_t> iso;
+		const CprEntry* entry = archive_.find("scripts/iso.ini");
+		if (!entry || !archive_.read(*entry, iso)) {
+			return;
+		}
+		const std::string_view text(reinterpret_cast<const char*>(iso.data()), iso.size());
+		const std::string colour = p3::data::ini_text(text, "LIGHTNINGVIEW0", "SiteColor");
+		if (!colour.empty()) {
+			site_colour_ = uint32_t(std::strtoul(colour.c_str(), nullptr, 0));
+		}
+		std::string file = p3::data::ini_text(text, "LIGHTNINGVIEW0", "SampleTile");
+		std::replace(file.begin(), file.end(), '\\', '/');
+		Image image;
+		if (!file.empty() && p3::app::read_cpr_image(archive_, file.c_str(), image)) {
+			apply_magenta_key(image);
+			site_mark_texture_ = p3::app::make_texture(renderer_, image);
+		}
+	}
+
+	bool load_ground_picture_if_due() {
+		const int map = p3::data::game_options().details >= 1 ? ground_picture_map_ : -1;
+		if (map == ground_picture_loaded_map_ && (map < 0 || snow_mode_ == ground_picture_loaded_mode_)) {
+			return false;
+		}
+		const std::string before = ground_picture_path_;
+		load_ground_picture();
+		return ground_picture_path_ != before;
+	}
+	// Each frame: the picture loaded again when due, and then the minimap made again ([view+0x508], 0x58BB36).
+	void update_ground_picture() {
+		if (load_ground_picture_if_due() && shown_.width > 0) {
+			make_minimap(shown_);
+		}
+	}
 
 	// @fn 0x58F1B0: the town's picture loaded, only with the view's [+0xC328] (the detail table 0x66DE94's third byte,
 	// 0x599E10: DETAILS 1..3; DETAILS 0 frees it, 0x599E76). Its name «%s\%u.%s» or «%s\%u_Winter_%u.%s» (iso.ini's
@@ -486,7 +549,7 @@ public:
 	// each pixel made a source for SDL's MUL blend (d · s + d · (1 − a)): a = 255 − 2 · its least channel (0 from mid
 	// grey up), s = 2 · c − 255 + a, so that s + 255 − a = 2 · c (a channel 128 or more above the least can't: s 255,
 	// none in the game's pictures but by a few levels). The minimap takes the pixels themselves.
-	void load_ground_picture() const {
+	void load_ground_picture() {
 		const int map = p3::data::game_options().details >= 1 ? ground_picture_map_ : -1;
 		std::string path;
 		std::vector<uint8_t> data;
@@ -551,10 +614,6 @@ public:
 	// @skip 0x586B70; 0x58FDF0, the same drawing alone, has no caller: @skip 0x58FDF0). Only the source pixels that
 	// meet the screen (and one more each side for the filter) are drawn.
 	void draw_ground_picture(int camera_x, int camera_y, int width, int height) const {
-		const int map = p3::data::game_options().details >= 1 ? ground_picture_map_ : -1;
-		if (map != ground_picture_loaded_map_ || (map >= 0 && snow_mode_ != ground_picture_loaded_mode_)) {
-			load_ground_picture();  // (Another map, detail or snow: 0x58F1B0 from the town's show and 0x591EC0.)
-		}
 		const p3::data::Image& image = ground_picture_image_;
 		if (!ground_picture_ || image.width <= 0 || image.height <= 0 || map_columns_ <= 0 || map_rows_ <= 0) {
 			return;
@@ -660,36 +719,49 @@ public:
 		SDL_SetTextureColorMod(texture, 255, 255, 255);
 	}
 
-	// The cells marked 1 in `marks` (y · width + x, build_marks) as green
-	// diamonds over the town, those on the screen's part [0, right).
-	void draw_marks(const std::vector<uint8_t>& marks, int width, int camera_x, int camera_y, int right) const {
-		if (width <= 0) {
+	// The cells where the building being placed fits (`marks`, y · width + x, build_marks: the game's 0x47B830 into
+	// [view+0x51C]), drawn by the next draw instead of the shadows; nullptr none.
+	void set_build_marks(const std::vector<uint8_t>* marks, int width) {
+		build_marks_ = marks && width > 0 ? marks : nullptr;
+		build_marks_width_ = width;
+		if (build_marks_) {
+			load_site_marks();
+		}
+	}
+	// iso.ini's SiteColor (0xFF00C800: the marks' colour, [view+0x558], 0x58831E), ARGB.
+	uint32_t site_colour() const { return site_colour_; }
+
+	// @fn 0x590E20: each marked cell in view, iso.ini's SampleTile (images/module_stadtkarte/basemodul0002.aim, a 34 ·
+	// 21 diamond in 0, 200, 0 on the magenta key, [view+0x4B4], loaded at 0x5881C2 with the key 0xFFFF00FF and the flags
+	// 7) at the cell as a flat ground tile, under the constant colour SiteColor (ddraw_Dll.dll's blitter 2, 0x508DB85:
+	// the alpha ⌊255 · 255 / 256⌋ = 254, each channel ⌊⌊254 · s / 256⌋ · c / 256⌋: about 0, 154, 0, all but opaque).
+	void draw_site_marks(int camera_x, int camera_y) {
+		load_site_marks();
+		if (!build_marks_ || !site_mark_texture_) {
 			return;
 		}
-		std::vector<SDL_Vertex> vertices;
-		const SDL_Color colour = {60, 230, 60, 95};
+		const std::vector<uint8_t>& marks = *build_marks_;
+		const int width = build_marks_width_;
+		const uint8_t r = uint8_t(((site_colour_ >> 16) & 0xFF) * 254 / 256);
+		const uint8_t g = uint8_t(((site_colour_ >> 8) & 0xFF) * 254 / 256);
+		const uint8_t b = uint8_t((site_colour_ & 0xFF) * 254 / 256);
+		SDL_SetTextureColorMod(site_mark_texture_, r, g, b);
+		SDL_SetTextureAlphaMod(site_mark_texture_, 254);
 		for (size_t i = 0; i < marks.size(); ++i) {
 			if (!marks[i]) {
 				continue;
 			}
 			const int x = int(i % size_t(width));
 			const int y = int(i / size_t(width));
-			const float left = float(cell_screen_x(x, y) - camera_x);
-			const float top = float(cell_screen_y(y) - camera_y);
-			if (left > right || left + kTileWidth < 0 || top > kScreenHeight || top + kTileHeight < 0) {
+			const SDL_Rect dst = {cell_screen_x(x, y) - camera_x, cell_screen_y(y) - camera_y, kTileWidth, kTileHeight};
+			if (dst.x >= kScreenWidth || dst.x + dst.w <= 0 || dst.y >= kScreenHeight || dst.y + dst.h <= 0) {
 				continue;
 			}
-			const SDL_FPoint n = {left + kTileWidth / 2.0f, top};
-			const SDL_FPoint e = {left + kTileWidth, top + kTileHeight / 2.0f};
-			const SDL_FPoint s = {left + kTileWidth / 2.0f, top + kTileHeight};
-			const SDL_FPoint w = {left, top + kTileHeight / 2.0f};
-			for (const SDL_FPoint& p : {n, e, s, n, s, w}) {
-				vertices.push_back({p, colour, {0, 0}});
-			}
+			const SDL_Rect src = {0, 0, kTileWidth, kTileHeight};
+			SDL_RenderCopy(renderer_, site_mark_texture_, &src, &dst);
 		}
-		if (!vertices.empty()) {
-			SDL_RenderGeometry(renderer_, nullptr, vertices.data(), int(vertices.size()), nullptr, 0);
-		}
+		SDL_SetTextureColorMod(site_mark_texture_, 255, 255, 255);
+		SDL_SetTextureAlphaMod(site_mark_texture_, 255);
 	}
 
 	const TileSet& tiles() const { return tiles_; }
@@ -2741,8 +2813,11 @@ public:
 		if (first_object_ < items_.size()) {
 			draw_sparkles(screen);  // The water's sparkles, after the ground (0x588988).
 			// After the ground, before the objects (0x588900: 0x590F30, then 0x591C50 with [view+0x4EC], 0x58899E:
-			// 0x599E40's second switch, P2.cfg's DETAILS from 1).
-			if (p3::data::game_options().details >= 1) {
+			// 0x599E40's second switch, P2.cfg's DETAILS from 1); while a building is placed, the cells where it fits
+			// instead (0x58898D: [view+0x51C] set, 0x590E20).
+			if (build_marks_) {
+				draw_site_marks(camera_x, camera_y);
+			} else if (p3::data::game_options().details >= 1) {
 				draw_shadows(screen);
 				draw_people_shadows(screen);
 			}
@@ -3612,9 +3687,64 @@ private:
 		return texture;
 	}
 
-	// The minimap's pixels (RGBA32, little-endian ABGR words) from the town's
-	// cells: the object's colour where there is one, the ground's otherwise.
-	// With `changed` (show: a redraw of a map of the same size), only those rows' pixels made again.
+	// The colour of a cell's tile on the minimap (@fn 0x59D780, inline twice in 0x59CA00: by the tile type's +0x50, the
+	// .let type, through the tables 0x59CDA0 / 0x59CD70; ARGB): the water 0xE, and in a town (the view's place
+	// [view+0xC324] below the towns' count) the reefs 0x12 and the sand banks 0x13 too, 0xFF226192 (outside a town 0x12
+	// grey 0xFF828282, 0x13 yellow 0xFFFFFF00); 0xF the pixel left as it is (false); 0x10, 0x17, 0x18 0xFFAB9F8C; the
+	// trees 0x14 0xFF1C5D19; 0x0..0xB, 0x15, 0x16, 0x1B, 0x29, 0x2E..0x31, 0x37, 0x52 0xFF004841; 0x2C 0xFF0A0099; 0x2D
+	// 0xFF930012; 0x2A, 0x33, 0x50..0x69 by the cell's owner (owner_colours_); every other 0xFF5A832D.
+	bool minimap_colour(uint32_t type, size_t owner_cell, uint32_t& argb) const {
+		switch (type) {
+		case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7: case 0x8: case 0x9: case 0xA:
+		case 0xB: case 0x15: case 0x16: case 0x1B: case 0x29: case 0x2E: case 0x2F: case 0x30: case 0x31: case 0x37:
+		case 0x52:
+			argb = 0xFF004841u;
+			return true;
+		case 0xE:
+			argb = 0xFF226192u;
+			return true;
+		case 0xF:
+			return false;
+		case 0x10: case 0x17: case 0x18:
+			argb = 0xFFAB9F8Cu;
+			return true;
+		case 0x12:
+			argb = minimap_town_ ? 0xFF226192u : 0xFF828282u;
+			return true;
+		case 0x13:
+			argb = minimap_town_ ? 0xFF226192u : 0xFFFFFF00u;
+			return true;
+		case 0x14:
+			argb = 0xFF1C5D19u;
+			return true;
+		case 0x2C:
+			argb = 0xFF0A0099u;
+			return true;
+		case 0x2D:
+			argb = 0xFF930012u;
+			return true;
+		default:
+			if (type == 0x2A || type == 0x33 || (type >= 0x50 && type <= 0x69 && type != 0x52)) {
+				const uint8_t owner = owner_cell < owners_.size() ? owners_[owner_cell] : kNoBuildingOwner;
+				argb = owner_colours_[owner];
+				return true;
+			}
+			argb = 0xFF5A832Du;
+			return true;
+		}
+	}
+
+	// @fn 0x59CEB0 (the minimap window's picture, made again at the frame after the view's picture is loaded,
+	// [view+0x508]: 0x58BB36) with @fn 0x59CA00 (a layer's cells into it): the pixels (RGBA32, little-endian ABGR words)
+	// of a (2 · cols + 1) · rows picture, each row a cell two pixels (an odd row's first pixel its first cell's, an even
+	// row's last its last cell's); first the ground layer's colours (minimap_colour; a cell with no tile left as it is,
+	// black here); then, with the view's town picture (DETAILS 1..3), that picture stretched to the minimap's size plain
+	// (its flags taken off, sgl_ChangeTextureFlags: the nearest pixel, (k · ⌊(272 << 16) / width⌋) >> 16 across and the
+	// same down, ddraw_Dll.dll 0x5092E18 / 0x5093355), each byte through the window's table (its ctor 0x59C200: below 93
+	// 93 − i / 13, 93..152 as they are, from 153 164 + (i − 153) / 13) and multiplied by two onto the cells' colours
+	// (blend mode 5: min(255, 2 · ⌊s · d / 256⌋)); then the objects' layer's colours over it. The game's window shrinks
+	// it when it is bigger than the window (260 · 227: never for a town's 257 · 226); the panel fits it. With `changed`
+	// (show: a redraw of a map of the same size), only those rows' pixels made again (the game makes it all: the same).
 	void make_minimap(const TownMap& town, const std::vector<uint8_t>* changed = nullptr) {
 		const int width = 2 * town.width + 1;
 		const size_t size = size_t(std::max(0, width)) * size_t(std::max(0, town.height));
@@ -3632,36 +3762,80 @@ private:
 			minimap_pixels_.clear();
 			return;
 		}
+		load_ground_picture_if_due();
 		if (!changed) {
-			minimap_pixels_.assign(size, kMinimapBackground);
+			minimap_pixels_.assign(size, kMinimapBlank);
+		}
+		// (Without the fix below, an even row's last pixel reads the next row's first cell: that row made again with it.)
+		std::vector<uint8_t> rows_due;
+		if (changed && !p3::data::fix_game_bugs()) {
+			rows_due = *changed;
+			for (size_t y = 1; y < rows_due.size(); ++y) {
+				rows_due[y - 1] |= (*changed)[y] && !((y - 1) & 1);
+			}
+			changed = &rows_due;
 		}
 		std::vector<uint32_t>& pixels = minimap_pixels_;
-		auto colour_of = [&](const TownCell& cell, uint32_t& out) {
-			const auto it = tiles_.find(cell.tile);
-			if (cell.tile == 0 || it == tiles_.end() || it->second.is_editor_marker()) {
-				return false;
+		const int cols = town.width;
+		const p3::data::Image& picture = ground_picture_image_;
+		const bool modulate = ground_picture_ && picture.width > 0 && picture.height > 0 &&
+			picture.rgba.size() >= size_t(picture.width) * size_t(picture.height) * 4;
+		const uint32_t step_x = modulate ? (uint32_t(picture.width) << 16) / uint32_t(width) : 0;
+		const uint32_t step_y = modulate ? (uint32_t(picture.height) << 16) / uint32_t(town.height) : 0;
+		// A layer's cell (row y, col c) into the pixels of its row (`row`), the owner read from `owner_cell`.
+		auto paint = [&](const std::vector<TownCell>& layer, uint32_t* row, int x, size_t i, size_t owner_cell) {
+			if (i >= layer.size() || layer[i].tile == 0) {
+				return;
 			}
-			const auto c = tile_colors_.find(&it->second);
-			if (c == tile_colors_.end()) {
-				return false;
+			const auto it = tiles_.find(layer[i].tile);
+			if (it == tiles_.end() || it->second.is_editor_marker()) {
+				return;
 			}
-			out = c->second;
-			return true;
+			uint32_t argb = 0;
+			if (minimap_colour(it->second.type, owner_cell, argb)) {
+				// ARGB to the RGBA32 bytes' word (ABGR).
+				row[x] = (argb & 0xFF00FF00u) | ((argb >> 16) & 0xFFu) | ((argb & 0xFFu) << 16);
+			}
+		};
+		auto paint_row = [&](const std::vector<TownCell>& layer, uint32_t* row, int y) {
+			const size_t base = size_t(y) * size_t(cols);
+			int x = 0;
+			if (y & 1) {
+				paint(layer, row, x++, base, base);  // (0x59CA4E: an odd row's first pixel.)
+			}
+			for (int c = 0; c < cols; ++c) {
+				paint(layer, row, x++, base + size_t(c), base + size_t(c));
+				paint(layer, row, x++, base + size_t(c), base + size_t(c));
+			}
+			if (!(y & 1)) {
+				// An even row's last pixel (0x59CCE9 → 0x59D780), its last cell's: the game reads a building's owner from
+				// the next row's first cell (the column counter past the row); with fix_game_bugs() the cell's own.
+				const size_t last = base + size_t(cols - 1);
+				paint(layer, row, x, last, p3::data::fix_game_bugs() ? last : base + size_t(cols));
+			}
 		};
 		for (int y = 0; y < town.height; ++y) {
 			if (changed && !(*changed)[size_t(y)]) {
 				continue;
 			}
-			for (int x = 0; x < town.width; ++x) {
-				const size_t i = size_t(y) * size_t(town.width) + size_t(x);
-				uint32_t colour = kMinimapBackground;  // (Each cell's two pixels are its own.)
-				if (!(i < town.objects.size() && colour_of(town.objects[i], colour)) && i < town.ground.size()) {
-					colour_of(town.ground[i], colour);
+			uint32_t* row = &pixels[size_t(y) * size_t(width)];
+			std::fill(row, row + width, kMinimapBlank);
+			paint_row(town.ground, row, y);
+			if (modulate) {
+				const uint8_t* src_row = &picture.rgba[size_t((uint32_t(y) * step_y) >> 16) * size_t(picture.width) * 4];
+				for (int x = 0; x < width; ++x) {
+					const uint8_t* s = src_row + size_t((uint32_t(x) * step_x) >> 16) * 4;
+					uint32_t d = row[x];
+					uint32_t out = 0xFF000000u;
+					for (int c = 0; c < 3; ++c) {
+						const uint32_t dc = (d >> (8 * c)) & 0xFFu;
+						const uint32_t t = kMinimapTable[s[c]];
+						out |= std::min(255u, 2 * ((t * dc) >> 8)) << (8 * c);
+					}
+					row[x] = out;
 				}
-				const size_t at = size_t(y) * size_t(width) + size_t(2 * x + (y & 1));
-				pixels[at] = colour;
-				pixels[at + 1] = colour;
 			}
+			paint_row(town.objects, row, y);
 		}
 		if (!minimap_) {
 			minimap_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, width, town.height);
@@ -3670,7 +3844,17 @@ private:
 			SDL_UpdateTexture(minimap_, nullptr, pixels.data(), width * 4);
 		}
 	}
-	static constexpr uint32_t kMinimapBackground = 0xFF203040u;
+	// The minimap window's table (0x59C200: [+0xC4]).
+	static constexpr std::array<uint8_t, 256> kMinimapTable = [] {
+		std::array<uint8_t, 256> t{};
+		for (int i = 0; i < 256; ++i) {
+			t[size_t(i)] = uint8_t(i < 0x5D ? 0x5D - i / 13 : i < 0x99 ? i : (i / 13 - 0x67) & 0xFF);
+		}
+		return t;
+	}();
+	static constexpr uint32_t kMinimapBlank = 0xFF000000u;  // (A cell with no tile: not in the game's maps.)
+	std::array<uint32_t, 256> owner_colours_{};  // set_minimap_owners (ARGB).
+	bool minimap_town_ = true;
 	std::vector<uint32_t> minimap_pixels_;  // make_minimap's, kept for a redraw's changed cells.
 
 	SDL_Renderer* renderer_;
@@ -3744,11 +3928,18 @@ private:
 	// The town's picture (set_ground_picture, load_ground_picture): the map wanted, the file and detail it was loaded
 	// for, its pixels (RGBA, for the minimap) and its texture for the multiplication by two (SDL_BLENDMODE_MUL).
 	int ground_picture_map_ = -1;
-	mutable int ground_picture_loaded_map_ = -2;
-	mutable int ground_picture_loaded_mode_ = -1;
-	mutable std::string ground_picture_path_;
-	mutable p3::data::Image ground_picture_image_;
-	mutable SDL_Texture* ground_picture_ = nullptr;
+	int ground_picture_loaded_map_ = -2;
+	int ground_picture_loaded_mode_ = -1;
+	std::string ground_picture_path_;
+	p3::data::Image ground_picture_image_;
+	SDL_Texture* ground_picture_ = nullptr;
+	// The build marks (set_build_marks, draw_site_marks): the cells, their row's width, iso.ini's SampleTile's texture
+	// and SiteColor (load_site_marks).
+	const std::vector<uint8_t>* build_marks_ = nullptr;
+	int build_marks_width_ = 0;
+	bool site_marks_loaded_ = false;
+	SDL_Texture* site_mark_texture_ = nullptr;
+	uint32_t site_colour_ = 0xFF00C800u;
 	size_t first_object_ = 0;  // items_: the ground's, then the objects' row by row (build_town_sprites).
 	std::vector<uint32_t> cell_types_;  // cell_type_at.
 	int width_ = 0;
@@ -17299,13 +17490,17 @@ void draw_side_panel(SDL_Renderer* renderer, TextRenderer& text, const PanelArt&
 						std::max(1, int(sy + 0.5))});
 				}
 			}
-			SDL_SetRenderDrawColor(renderer, 80, 255, 80, 255);
+			// In iso.ini's SiteColor, opaque (0x59D5E0: a texture of the minimap's size, the colour on each marked
+			// cell's two pixels, the rest clear, drawn over the minimap by the window's paint, 0x59C68F).
+			const uint32_t c = view->site_colour();
+			SDL_SetRenderDrawColor(renderer, uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(c), 255);
 			SDL_RenderFillRects(renderer, dots.data(), int(dots.size()));
 		}
 		const SDL_Rect frame = {dst.x + int(camera.x * px), dst.y + int(camera.y * px), std::max(2, int(camera.w * px)),
 			std::max(2, int(camera.h * px))};
-		SDL_SetRenderDrawColor(renderer, 255, 255, 255, 230);
-		SDL_RenderDrawRect(renderer, &frame);
+		p3::app::BattleView::draw_minimap_frame(renderer, frame.x, frame.y, frame.x + frame.w - 1,
+			frame.y + frame.h - 1);
+		SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 		view->draw_port_dots(dst);  // The port's ships (0x59C757..).
 	}
 	// The plank, its icons and its ship buttons.
@@ -27539,8 +27734,10 @@ int main(int argc, char** argv) {
 			CellBuildings cells;
 			(void)b;
 			battle_town.draw(save, view->tiles(), map, &cells);
+			// Its battle map's picture (0x58F1B0) and its minimap's owners (the view's place not a town's: | 0x80).
+			view->set_ground_picture(battle_town.map());
+			view->set_minimap_owners(&save, false);
 			view->show(std::move(map), std::move(cells));
-			view->set_ground_picture(battle_town.map());  // (Its battle map's picture, 0x58F1B0.)
 			live.forget_drawn();
 		};
 		{
@@ -28742,13 +28939,15 @@ int main(int argc, char** argv) {
 				show_error(window, error);
 				break;
 			}
+			// Its picture (0x58F1B0): the town's map (0x6DE4E0[town], its [+0x2C2]), a template's own number; its
+			// minimap's owners.
+			view->set_ground_picture(selection.mode == Mode::Saved ? save.towns[selection.saved_index].template_map()
+				: template_ids[selection.template_index]);
+			view->set_minimap_owners(selection.mode == Mode::Saved && has_save ? &save : nullptr, true);
 			if (!drawn) {
 				view->show(std::move(town), std::move(cells));
 				view->release_unused_atlases();  // (Another town: the atlases only the one before drew.)
 			}
-			// Its picture (0x58F1B0): the town's map (0x6DE4E0[town], its [+0x2C2]), a template's own number.
-			view->set_ground_picture(selection.mode == Mode::Saved ? save.towns[selection.saved_index].template_map()
-				: template_ids[selection.template_index]);
 			if (!keep_camera) {
 				// In the middle of the town's part of the screen (left of the side panel).
 				const int width = selection.mode == Mode::Saved && has_save && save.player >= 0
@@ -30103,6 +30302,7 @@ int main(int argc, char** argv) {
 				size_t(town_index) < save.towns.size();
 			view->set_snow(saved ? int(save.towns[size_t(town_index)].memory.u8(0x9BC)) : 0,
 				has_save ? int(save.globals.u8(0x6DE4A1)) : 0);
+			view->update_ground_picture();  // (The snow's or the detail's picture, and the minimap again.)
 		}
 
 		int town_step = 0;
@@ -33285,7 +33485,11 @@ int main(int argc, char** argv) {
 				view->stop_life();
 				view->step_template_anims(app_ticks(), camera_x, camera_y, town_width);
 			}
+			// Where the chosen building fits, drawn by the view in the shadows' place (0x590E20).
+			view->set_build_marks(placing ? &side.marks : nullptr,
+				placing ? save.towns[size_t(town_index)].memory.s32(0x7A8) : 0);
 			view->draw(camera_x, camera_y, pointed, side.shade_rivals && save.player >= 0 ? save.player : -1);
+			view->set_build_marks(nullptr, 0);
 			if (placing && side.cell_x >= 0) {
 				// After this frame's touches: whether it fits where it is now.
 				int type = side.build_type;
@@ -33294,10 +33498,7 @@ int main(int argc, char** argv) {
 					build_ghost_now);
 			}
 			if (placing) {
-				// Where the chosen building fits, marked green as the game's town view
-				// marks it, and the building where it is placed, green or red.
-				view->draw_marks(side.marks, save.towns[size_t(town_index)].memory.s32(0x7A8), camera_x, camera_y,
-					town_width);
+				// The building where it is placed, green or red.
 				if (side.cell_x >= 0) {
 					const TileDef* tile =
 						view->building_tile(build_ghost_now.catalog, build_param(build_ghost_now), live.region());

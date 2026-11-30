@@ -656,8 +656,8 @@ void BattleView::draw_minimap(const SaveGame& save, size_t battle, const SDL_Rec
 	}
 	const SDL_Rect frame = {rect.x + int(camera.x * sx), rect.y + int(camera.y * sy), std::max(3, int(camera.w * sx)),
 		std::max(3, int(camera.h * sy))};
-	SDL_SetRenderDrawColor(renderer_, 0x64, 0x64, 0x64, 255);
-	SDL_RenderDrawRect(renderer_, &frame);
+	draw_minimap_frame(renderer_, frame.x, frame.y, frame.x + frame.w - 1, frame.y + frame.h - 1);
+	SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
 	const int player = save.player;
 	for_each_ship(g, battle, [&](size_t e) {
 		if (g.get<uint8_t>(e, 0x12A) & 0x6) {
@@ -682,6 +682,18 @@ void BattleView::draw_minimap(const SaveGame& save, size_t battle, const SDL_Rec
 		SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, 255);
 		SDL_RenderFillRect(renderer_, &dot);
 	});
+}
+
+void BattleView::draw_minimap_frame(SDL_Renderer* renderer, int x0, int y0, int x1, int y1) {
+	SDL_BlendMode before = SDL_BLENDMODE_BLEND;
+	SDL_GetRenderDrawBlendMode(renderer, &before);
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_ADD);
+	SDL_SetRenderDrawColor(renderer, 99, 99, 99, 255);
+	SDL_RenderDrawLine(renderer, x0, y0, x1, y0);
+	SDL_RenderDrawLine(renderer, x1, y0, x1, y1);
+	SDL_RenderDrawLine(renderer, x1, y1, x0, y1);
+	SDL_RenderDrawLine(renderer, x0, y1, x0, y0);
+	SDL_SetRenderDrawBlendMode(renderer, before);
 }
 
 bool BattleView::minimap_point(const SaveGame& save, size_t battle, const SDL_Rect& rect, int x, int y, SDL_Point& at) {

@@ -131,6 +131,10 @@ public:
 	// owner (0x56C7B0: the local player's blue, a pirate's dark grey, another human's red, the others' white).
 	void draw_minimap(const p3::data::SaveGame& save, size_t battle, const SDL_Rect& rect, const SDL_Rect& camera,
 		SDL_Texture* town = nullptr) const;
+	// The view's frame on the town minimap as the minimap window's paint draws it (0x59C6CA..0x59C752: sgl_SetBlendMode
+	// 3, the colour 0xFF646464, four whole lines by 0x4BD680, sgl_FillSolidRect from end to end: each channel added 99,
+	// the colour's times its alpha >> 8, the corners twice), the corners (x0, y0) and (x1, y1).
+	static void draw_minimap_frame(SDL_Renderer* renderer, int x0, int y0, int x1, int y1);
 	// The area's screen pixels under the minimap's (x, y); false outside it.
 	static bool minimap_point(const p3::data::SaveGame& save, size_t battle, const SDL_Rect& rect, int x, int y,
 		SDL_Point& at);

@@ -444,7 +444,14 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     - `FWasserTP.bmp` (30028) no lo usa el juego (solo se carga con la lista de texturas).
   - [ ] **El minimapa de la ciudad con el dibujo del juego** (encontrado el 29-11-2026 con las opciones de detalle):
     el juego pinta el minimapa con `iso/towns/N.aim` (272 × 155) y sus versiones de invierno `N_winter_K.aim` (0x58F1B0,
-    con P2.cfg's DETAILS desde 1); el visor lo hace con las casillas. Sin leer aún entero.
+    con P2.cfg's DETAILS desde 1); el visor lo hace con las casillas. Leído el 30-11-2026 (README de la sesión 50, «The
+    town's picture, read»): es un dibujo suave de todo el mapa que el juego estira sobre el suelo y multiplica por dos
+    (el modo 5 de la biblioteca gráfica), y que también multiplica los colores de las casillas en el minimapa. Hecho el
+    30-11-2026: el dibujo sobre el suelo de la ciudad y de las batallas en una ciudad o en un nido (07ce747); el
+    minimapa como el del juego (0x59CEB0, 0x59CA00: colores por tipo de casilla y dueño, el dibujo por la tabla de la
+    ventana y multiplicado, la capa de objetos encima), la marca de la vista sumada en gris (0x59C6CA) y las marcas de
+    construir como el juego (0x590E20 en la vista, en lugar de las sombras; 0x59D5E0 en el minimapa; iso.ini's
+    SampleTile y SiteColor). Falta: las batallas en el mar (201..205 y su minimapa de las casillas de la batalla).
   - [x] **Las ondas del agua de la ciudad** (encontradas el 29-11-2026 con las opciones de detalle): con P2.cfg's
     DETAILS desde 2 el juego deforma el agua de la vista con un mapa de ondas del tamaño de la pantalla ([view+0x5A0],
     0x59DA40, 0x59EDF0, 0x59E8E0), que levantan los barcos del puerto al moverse. Hecho el 29-11-2026 (README de la
@@ -1111,6 +1118,12 @@ de cada ciudad ([0x9B4]) da la vuelta en cada guardado y carga (sin confirmar; s
   texto: el visor acaba la frase con su punto.
 
 ### Corregidos con el ajuste
+
+**El último píxel de las filas pares del minimapa de la ciudad** (0x59CCE9 → 0x59D780; 30-11-2026, seguro, leído en
+el código): el minimapa pinta dos píxeles por casilla y uno más al final de cada fila par, con el color de la última
+casilla; si es un negocio, el color va por su dueño, pero lo lee con el contador de columnas ya pasado de la fila: el
+dueño de la primera casilla de la fila siguiente. Solo es la vista, y en el borde del mapa no suele haber negocios.
+Reproducido; corregido detrás de `fix_game_bugs()` (el dueño de la propia casilla; `TownView::make_minimap`).
 
 **Los témpanos del mapa del mar** (0x459380; 28-11-2026, seguro, leído en el código): cada fotograma el mapa busca
 las ciudades heladas para poner un témpano ([ANIM19]) en la desembocadura de su río (tres zonas: Colonia, Torum y
