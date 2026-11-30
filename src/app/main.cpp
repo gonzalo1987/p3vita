@@ -465,6 +465,115 @@ public:
 		if (minimap_) {
 			SDL_DestroyTexture(minimap_);
 		}
+		if (ground_picture_) {
+			SDL_DestroyTexture(ground_picture_);
+		}
+	}
+
+	// The town's picture (`iso/towns/N.aim`, 272 · 155: a soft picture of the whole map), as the game's view
+	// [view+0xC32C]: `map` the map whose picture is wanted (0x58F1B0's number: a town's map 0x6DE4E0[town], a battle
+	// at a town's | 0x80, a pirate nest's 0xFE − ([nest+0xF] & 3)), −1 none. Loaded at the next draw for the snow
+	// shown (load_ground_picture).
+	void set_ground_picture(int map) { ground_picture_map_ = map; }
+
+	// @fn 0x58F1B0: the town's picture loaded, only with the view's [+0xC328] (the detail table 0x66DE94's third byte,
+	// 0x599E10: DETAILS 1..3; DETAILS 0 frees it, 0x599E76). Its name «%s\%u.%s» or «%s\%u_Winter_%u.%s» (iso.ini's
+	// TownPath iso\towns, ShaderFormat aim): with the snow mode [view+0x504] 1 or 6 (autumn, spring) or 0 the plain
+	// one, else the winter one of level mode − 1 (1..4), down to 1 when it is missing, then the plain one (map 137's
+	// are named `137-winter_N`: its plain one in winter, as in the game). sgl_LoadMemoryTexture(name, 0x5000010): its
+	// flags' bit 0x10 the filtered (bilinear) stretch, their top byte 5 the texture's blend mode 5, the multiplication
+	// by two (ddraw_Dll.dll 0x5014050: blitters 9 and 10, 0x508FDD1, min(255, 2 · ⌊s · d / 256⌋) per channel). Here
+	// each pixel made a source for SDL's MUL blend (d · s + d · (1 − a)): a = 255 − 2 · its least channel (0 from mid
+	// grey up), s = 2 · c − 255 + a, so that s + 255 − a = 2 · c (a channel 128 or more above the least can't: s 255,
+	// none in the game's pictures but by a few levels). The minimap takes the pixels themselves.
+	void load_ground_picture() const {
+		const int map = p3::data::game_options().details >= 1 ? ground_picture_map_ : -1;
+		std::string path;
+		std::vector<uint8_t> data;
+		if (map >= 0) {
+			const int mode = snow_mode_;
+			for (int k = mode == 1 || mode == 6 || mode <= 0 ? 0 : mode - 1; k >= 0 && path.empty(); --k) {
+				const std::string name = k > 0 ? "iso/towns/" + std::to_string(map) + "_Winter_" + std::to_string(k) + ".aim"
+					: "iso/towns/" + std::to_string(map) + ".aim";
+				const CprEntry* entry = archive_.find(name);
+				if (entry && archive_.read(*entry, data)) {
+					path = name;
+				}
+			}
+		}
+		ground_picture_loaded_map_ = map;
+		ground_picture_loaded_mode_ = snow_mode_;
+		if (path == ground_picture_path_) {
+			return;
+		}
+		ground_picture_path_ = path;
+		ground_picture_image_ = p3::data::Image();
+		if (ground_picture_) {
+			SDL_DestroyTexture(ground_picture_);
+			ground_picture_ = nullptr;
+		}
+		if (path.empty() || !decode_aim(data.data(), data.size(), ground_picture_image_)) {
+			ground_picture_image_ = p3::data::Image();
+			return;
+		}
+		const p3::data::Image& image = ground_picture_image_;
+		std::vector<uint8_t> mul(image.rgba.size());
+		for (size_t i = 0; i + 3 < image.rgba.size(); i += 4) {
+			const uint8_t* p = &image.rgba[i];
+			const int least = std::min({int(p[0]), int(p[1]), int(p[2])});
+			const int a = std::max(0, 255 - 2 * least);
+			for (int c = 0; c < 3; ++c) {
+				mul[i + size_t(c)] = uint8_t(std::clamp(2 * int(p[c]) - 255 + a, 0, 255));
+			}
+			mul[i + 3] = uint8_t(a);
+		}
+		ground_picture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, image.width,
+			image.height);
+		if (ground_picture_) {
+			SDL_UpdateTexture(ground_picture_, nullptr, mul.data(), image.width * 4);
+			SDL_SetTextureBlendMode(ground_picture_, SDL_BLENDMODE_MUL);
+			SDL_SetTextureScaleMode(ground_picture_, SDL_ScaleModeLinear);
+		}
+	}
+
+	// 0x591335 (the end of the ground's pass 0x590F30, after the ground's cells and those with objects lying on them):
+	// the town's picture stretched over the whole map, sgl_StretchBitmapRect(0, 0, x, y, 272, 155, [view+0xC31C] + 17,
+	// [view+0xC320] + 11) at the map's origin (x = [view+0x14] − [view+0xC650], y = [view+0x18] − [view+0xC654]): the box
+	// 34 · cols + 17 by 11 · rows + 11, the cell (row r, col c) at (34c + 17 (r & 1), 11r) in it, as the viewer's
+	// cells. Under the sparkles, the shadows and the objects (the game's ground cache, [view+0x530]: 0x586030, drawn to
+	// the screen at 0x58896E; the viewer draws its ground each frame, the cache has nothing to rewrite: @skip 0x586030
+	// and its methods @skip 0x586060 @skip 0x586BA0 @skip 0x586280 @skip 0x586A90 @skip 0x5860D0 @skip 0x5864A0
+	// @skip 0x5866A0 @skip 0x586550 @skip 0x586510 @skip 0x586820 @skip 0x5868A0 @skip 0x586870 @skip 0x5861C0
+	// @skip 0x586470 @skip 0x586230 @skip 0x586150 @skip 0x586900 @skip 0x5869A0 @skip 0x586A30 @skip 0x586B90 (its
+	// size and origin, scroll with the strips that come in, passes into it, a bitmap's piece and a stretched one into it
+	// in up to four pieces round its edges, its drawing to the screen, clear, clipper); DETAILS 0's direct one
+	// @skip 0x585F90 @skip 0x585FB0 @skip 0x585FF0 @skip 0x586B20 @skip 0x586B30 @skip 0x586B50 @skip 0x586B60
+	// @skip 0x586B70; 0x58FDF0, the same drawing alone, has no caller: @skip 0x58FDF0). Only the source pixels that
+	// meet the screen (and one more each side for the filter) are drawn.
+	void draw_ground_picture(int camera_x, int camera_y, int width, int height) const {
+		const int map = p3::data::game_options().details >= 1 ? ground_picture_map_ : -1;
+		if (map != ground_picture_loaded_map_ || (map >= 0 && snow_mode_ != ground_picture_loaded_mode_)) {
+			load_ground_picture();  // (Another map, detail or snow: 0x58F1B0 from the town's show and 0x591EC0.)
+		}
+		const p3::data::Image& image = ground_picture_image_;
+		if (!ground_picture_ || image.width <= 0 || image.height <= 0 || map_columns_ <= 0 || map_rows_ <= 0) {
+			return;
+		}
+		const double box_w = double(kTileWidth * map_columns_ + kTileWidth / 2);
+		const double box_h = double(kRowStep * map_rows_ + kRowStep);
+		const double sx = box_w / image.width;
+		const double sy = box_h / image.height;
+		const int x0 = std::clamp(int(std::floor(camera_x / sx)) - 1, 0, image.width);
+		const int x1 = std::clamp(int(std::ceil((camera_x + width) / sx)) + 1, 0, image.width);
+		const int y0 = std::clamp(int(std::floor(camera_y / sy)) - 1, 0, image.height);
+		const int y1 = std::clamp(int(std::ceil((camera_y + height) / sy)) + 1, 0, image.height);
+		if (x1 <= x0 || y1 <= y0) {
+			return;
+		}
+		const SDL_Rect src = {x0, y0, x1 - x0, y1 - y0};
+		const SDL_FRect dst = {float(x0 * sx - camera_x), float(y0 * sy - camera_y), float((x1 - x0) * sx),
+			float((y1 - y0) * sy)};
+		SDL_RenderCopyF(renderer_, ground_picture_, &src, &dst);
 	}
 
 	// The town's minimap (the side panel's, as the game's town map): one row
@@ -2511,6 +2620,7 @@ public:
 			const SDL_Rect dst = {item.dst.x - camera_x, item.dst.y - camera_y, item.dst.w, item.dst.h};
 			SDL_RenderCopy(renderer_, item.texture, &item.src, &dst);
 		}
+		draw_ground_picture(camera_x, camera_y, kScreenWidth, kScreenHeight);  // (The battle map's, 0x591335.)
 		draw_shadows(screen);  // Over the ground, under the objects.
 	}
 	size_t first_object() const { return first_object_; }
@@ -2624,7 +2734,10 @@ public:
 			ripple_bend_ = std::make_unique<p3::app::RippleBend>(renderer_);
 		}
 		const bool bend = ripples && ripples_.active() && ripple_bend_->begin(kScreenWidth, kScreenHeight);
+		// The ground's pass (@fn 0x590F30: the ground layer's cells, those with objects lying on them, then the town's
+		// picture over them, 0x591335).
 		for_cells(false, r0, r1, c0, c1, draw_item);
+		draw_ground_picture(camera_x, camera_y, kScreenWidth, kScreenHeight);
 		if (first_object_ < items_.size()) {
 			draw_sparkles(screen);  // The water's sparkles, after the ground (0x588988).
 			// After the ground, before the objects (0x588900: 0x590F30, then 0x591C50 with [view+0x4EC], 0x58899E:
@@ -3628,6 +3741,14 @@ private:
 	std::array<std::vector<RowReach>, 2> row_reach_;
 	int snow_mode_ = 0;  // The season shown (set_snow): the town's [0x9BC].
 	int snow_month_ = 0;  // The world's month when it was set (the trees' pictures read it).
+	// The town's picture (set_ground_picture, load_ground_picture): the map wanted, the file and detail it was loaded
+	// for, its pixels (RGBA, for the minimap) and its texture for the multiplication by two (SDL_BLENDMODE_MUL).
+	int ground_picture_map_ = -1;
+	mutable int ground_picture_loaded_map_ = -2;
+	mutable int ground_picture_loaded_mode_ = -1;
+	mutable std::string ground_picture_path_;
+	mutable p3::data::Image ground_picture_image_;
+	mutable SDL_Texture* ground_picture_ = nullptr;
 	size_t first_object_ = 0;  // items_: the ground's, then the objects' row by row (build_town_sprites).
 	std::vector<uint32_t> cell_types_;  // cell_type_at.
 	int width_ = 0;
@@ -5307,6 +5428,8 @@ public:
 	// The view's origin [+0x528], [+0x52C]: what its buildings' cells are moved by.
 	SDL_Point origin() const { return origin_; }
 	bool nest() const { return nest_; }
+	// Its map (iso/towns/N): a town's battle map 128.. (its map | 0x80), a nest's 251..254.
+	int map() const { return map_; }
 
 private:
 	uint64_t key(const SaveGame& save) const {
@@ -27417,6 +27540,7 @@ int main(int argc, char** argv) {
 			(void)b;
 			battle_town.draw(save, view->tiles(), map, &cells);
 			view->show(std::move(map), std::move(cells));
+			view->set_ground_picture(battle_town.map());  // (Its battle map's picture, 0x58F1B0.)
 			live.forget_drawn();
 		};
 		{
@@ -28622,6 +28746,9 @@ int main(int argc, char** argv) {
 				view->show(std::move(town), std::move(cells));
 				view->release_unused_atlases();  // (Another town: the atlases only the one before drew.)
 			}
+			// Its picture (0x58F1B0): the town's map (0x6DE4E0[town], its [+0x2C2]), a template's own number.
+			view->set_ground_picture(selection.mode == Mode::Saved ? save.towns[selection.saved_index].template_map()
+				: template_ids[selection.template_index]);
 			if (!keep_camera) {
 				// In the middle of the town's part of the screen (left of the side panel).
 				const int width = selection.mode == Mode::Saved && has_save && save.player >= 0
