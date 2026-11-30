@@ -227,7 +227,9 @@ void Sailing::update_convoys() {
 			}
 			const uint16_t t = c.u16(0x16);
 			if (t == 0) {
-				fn_501eb0(index);  // Si devuelve true, la escena del puerto (0x6135C0).
+				if (fn_501eb0(index)) {
+					save_.port_notice(2, c.u16(0x10), false);  // The port's scene (0x507510: 0x6135C0, the guide).
+				}
 				fn_503cf0(index);
 				convoy(index).u32(0x18) = 0x20;
 				previous = index;
@@ -302,7 +304,7 @@ void Sailing::update_convoys() {
 			} else {
 				c.u16(0x16) = uint16_t(t + 1);
 				if (t == 0) {
-					// Antes, la escena del puerto (0x6132C0).
+					save_.port_notice(0, c.u16(0x10));  // The port's scene (0x5077E6: 0x6132C0, the guide).
 					for (uint16_t i = c.u16(0xA); i < ships;) {
 						SavedShip& ship = save_.ships[i];
 						last_ship_ = i;

@@ -800,9 +800,10 @@ bool fn_506a19(SaveGame& save, int ship, uint16_t* link) {
 }
 
 // Estado 5 de 0x506720 (0x506B6A): vuelve a estar atracado (la escena del
-// puerto, 0x613920, no se traduce).
+// puerto, 0x613920: SaveGame::port_notice).
 bool fn_506b6a(SaveGame& save, int ship, uint16_t* link) {
 	(void)link;
+	save.port_notice(1, uint32_t(ship));  // (0x506B70.)
 	ShipMemory& m = save.ships[size_t(ship)].memory;
 	m.u8(0x3C) |= 0x20;
 	m.u16(0x138) = 0;

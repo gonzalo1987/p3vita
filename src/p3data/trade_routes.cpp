@@ -554,7 +554,7 @@ void fn_53df00(SaveGame& save, Sailing* sailing, uint8_t* op) {
 			m.u16(0x3C) |= 0x100;
 			m.u16(0x134) = kShipDocked;
 		}
-		// 0x613920 on the port's scene 0x6E6220 (the guide): the interface.
+		save.port_notice(1, c.u16(0x10));  // The port's scene (0x53E388: 0x613920, the guide).
 		return;
 	}
 	const uint32_t me = op_u32(op, 4);
@@ -576,7 +576,7 @@ void fn_53df00(SaveGame& save, Sailing* sailing, uint8_t* op) {
 	}
 	s->u16(0x134) = kShipFromShipyard;
 	s->u16(0x138) = 0;
-	// 0x613920 on the port's scene 0x6E6220: the interface.
+	save.port_notice(1, me);  // The port's scene (0x53E457: 0x613920).
 }
 
 void fn_53e480(SaveGame& save, const uint8_t* op) {

@@ -527,6 +527,28 @@ struct SaveGame {
 		}
 		fallen_buildings.push_back({uint8_t(place), uint8_t(x), uint8_t(y)});
 	}
+	// Not saved: what the game's simulation tells its town view's port scene (*0x6E6220) as it runs, in its order:
+	// a ship (or a convoy's guide) coming in (0x6132C0: 0x506AE5, 0x5077E6, 0x50CAF9), docked (0x613920: 0x506B70,
+	// 0x508617, 0x508C0A, 0x508E0C, 0x53E388, 0x53E457) or going out (0x6135C0 with its «create»: 0x5039B2, 0x5069CD,
+	// 0x506BB5, 0x507510); the scene takes those of its town's ships (take_port_notices: PortScene::tick). At most 256
+	// kept (the oldest dropped): nothing reads them without a viewer.
+	struct PortNotice {
+		uint8_t kind = 0;  // 0 coming in, 1 docked, 2 going out.
+		uint16_t ship = 0;
+		bool create = false;
+	};
+	std::vector<PortNotice> port_notices;
+	void port_notice(uint8_t kind, uint32_t ship, bool create = false) {
+		if (port_notices.size() >= 256) {
+			port_notices.erase(port_notices.begin());
+		}
+		port_notices.push_back({kind, uint16_t(ship), create});
+	}
+	std::vector<PortNotice> take_port_notices() {
+		std::vector<PortNotice> taken;
+		taken.swap(port_notices);
+		return taken;
+	}
 	std::vector<FallenBuilding> take_fallen_buildings() {
 		std::vector<FallenBuilding> taken;
 		taken.swap(fallen_buildings);

@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "savegame.hpp"
+
 namespace p3::data {
 
 struct SaveGame;
@@ -121,15 +123,16 @@ struct PortSound {
 
 // The port's scene (*0x6E6220) for the town shown: a slot for each tag 0 path of its `.nodes`, the ships of its port
 // on them. The game's simulation tells it when a ship starts coming in (0x6132C0), docks (0x613920) or starts going out
-// (0x6135C0, «create» 0): the viewer doesn't hook the engine, it compares each ship's state with the last tick's
-// (`tick`), so ships changing in the same tick take their slots in the ships' order rather than the engine's calls'.
+// (0x6135C0, «create» 0): p3vita's engine keeps those calls in their order (SaveGame::port_notice), which `tick` takes;
+// without them (the tests) it compares each ship's state with the last tick's.
 class PortScene {
 public:
 	// 0x6141D0: the town shown (`paths` its tag 0 paths), its ships put back on the slots the town's table keeps for
 	// them while they are still there, then every ship of its port by its state; then a tick and a frame.
 	void show(const SaveGame& save, int town, const std::vector<std::vector<std::array<int, 2>>>& paths, uint32_t now);
-	// A world tick passed: the ships that started coming in, docked or started going out told, then 0x613DA0.
-	void tick(const SaveGame& save, uint32_t now);
+	// A world tick passed: what the engine told the scene since the last (`notices`, in their order; null: guessed by the
+	// ships' states), then 0x613DA0.
+	void tick(const SaveGame& save, uint32_t now, const std::vector<SaveGame::PortNotice>* notices = nullptr);
 	// 0x614080 (each frame of the view): each ship's progress from the time since the tick, its place (0x613B20).
 	void frame(const SaveGame& save, uint32_t now);
 	// No town shown (0x6141D0 with 0x80): its ships taken away.

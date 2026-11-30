@@ -844,8 +844,22 @@ void port_wind(PortWind& wind, uint32_t tick, int town, uint8_t sea) {
 	wind.tick = tick & ~3u;
 }
 
-void PortScene::tick(const SaveGame& save, uint32_t now) {
+void PortScene::tick(const SaveGame& save, uint32_t now, const std::vector<SaveGame::PortNotice>* notices) {
 	if (town_ >= 0x80) {
+		return;
+	}
+	if (notices) {
+		// The engine's calls in their order (the functions take only the town's ships, each with its convoy's).
+		for (const SaveGame::PortNotice& n : *notices) {
+			if (n.kind == 0) {
+				coming_in(save, n.ship);
+			} else if (n.kind == 1) {
+				docked(save, n.ship);
+			} else {
+				going_out(save, n.ship, n.create);
+			}
+		}
+		scene_tick(save, now);
 		return;
 	}
 	const World w{save};

@@ -352,6 +352,7 @@ void Sailing::fn_503930(int convoy) {
 				// mitad de la velocidad y la escena del puerto (0x6135C0).
 				m.u16(0x3C) |= 0x80;
 				m.u32(0x30) = speed(s) >> 1;
+				save_.port_notice(2, i, false);  // (0x5039B2.)
 			} else if (next == 0x20) {
 				m.u16(0x3C) |= 0x80;
 				m.u32(0x30) = 0;

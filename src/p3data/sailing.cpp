@@ -637,6 +637,7 @@ void Sailing::slow_down(SavedShip& ship) {
 	}
 	ship.timer() = uint16_t(timer + 1);
 	if (timer == 0) {
+		save_.port_notice(2, uint32_t(&ship - save_.ships.data()), false);  // The port's scene (0x506BB5: 0x6135C0).
 		ship.notices() |= kNoticeSpeed;
 		ship.speed() = int32_t(speed(ship) >> 1);
 	} else if (ship.timer() >= 0x20) {
@@ -680,7 +681,7 @@ bool Sailing::leaving(SavedShip& ship, uint16_t index, uint16_t& link) {
 			ship.timer() = kBlockadeWait;
 			clear_route(ship);
 		} else {
-			// Antes, la escena del puerto (0x6135C0).
+			save_.port_notice(2, index, false);  // The port's scene (0x5069CD: 0x6135C0).
 			ship.notices() |= kNoticeSpeed;
 			ship.speed() = int32_t(speed(ship) >> 1);
 		}
@@ -699,7 +700,7 @@ void Sailing::arriving(SavedShip& ship, uint16_t index) {
 		ship.notices() |= kNoticeEntering;
 		ship.raid() = false;
 		ship.speed() = int32_t(speed(ship) >> 1);
-		// Después, la escena del puerto (0x6132C0).
+		save_.port_notice(0, index);  // The port's scene (0x506AE5: 0x6132C0).
 	}
 }
 

@@ -553,7 +553,7 @@ void fn_5083b0(SaveGame& save, int town, int32_t work) {
 			}
 		}
 	}
-	// 0x613920: escena del puerto (no se traduce).
+	save.port_notice(1, index);  // The port's scene (0x508617: 0x613920).
 }
 
 // 0x508AA0: the shipyard's work on the ships it repairs ([0x81E]): each gets `work` of hull and leaves the list once
@@ -606,7 +606,7 @@ void fn_508aa0(SaveGame& save, int town, int32_t work) {
 			continue;
 		}
 		save.globals.u16(kDockedHead) = index;
-		// 0x613920: escena del puerto (no se traduce).
+		save.port_notice(1, index);  // The port's scene (0x508C0A: 0x613920).
 	}
 	// 0x508C86: the convoys in repair (the town's list [0x820], by the convoy's [+0x8]; empty in the 12 saves). The
 	// convoy gets the state 6 and each of its ships (from [+0xA], by [+0x6]) `work` of hull and the state 6, the work
@@ -663,7 +663,7 @@ void fn_508aa0(SaveGame& save, int town, int32_t work) {
 			}
 			ship.status() = 0;
 		}
-		// 0x613920 on the port's scene 0x6E6220 (the guide): the interface.
+		save.port_notice(1, c.u16(0x10));  // The port's scene (0x508E0C: 0x613920, the guide).
 		// A human owner whose guide's orders aren't 1 (now: 2 became 1): the ticker line «Repairs completed in X»
 		// (0x508E69, kind 7, the guide).
 		const uint8_t owner = c.u8(0x0);

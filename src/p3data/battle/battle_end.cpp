@@ -698,8 +698,8 @@ void Sailing::fn_50cb80(uint16_t convoy, uint16_t other, uint32_t value, uint8_t
 // for [+0xE8] (state 3) without an event. The convoy, empty, is freed (0xFF,
 // to [+0xE4]), else waits in state 9 ([+0xEC]).
 //
-// Not rewritten (not run in the saves): the ships of a Hanse convoy whose
-// event stays (0x6132C0 on 0x6E6220, then state 9 and [+0x138] 0x20).
+// The ships of a Hanse convoy whose event stays (not run in the saves): the port's scene told (0x6132C0 on 0x6E6220:
+// SaveGame::port_notice), then state 9 and [+0x138] 0x20.
 void Sailing::fn_50c9e0(uint16_t convoy, bool flag) {
 	GlobalMemory& gl = save_.globals;
 	GameMemory<0x3C>& c = save_.convoys[convoy];
@@ -737,7 +737,7 @@ void Sailing::fn_50c9e0(uint16_t convoy, bool flag) {
 			gl.u16(global::kShips + 0xE8) = index;
 			s.u16(0x138) = 0;
 		} else {
-			// Not rewritten: 0x6132C0.
+			save_.port_notice(0, index);  // The port's scene (0x50CAF9: 0x6132C0).
 			s.u16(0x134) = 9;
 			s.u16(0x138) = 0x20;
 			link = &s.u16(0x6);

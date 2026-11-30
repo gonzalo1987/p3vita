@@ -479,6 +479,13 @@ public:
 	// at a town's | 0x80, a pirate nest's 0xFE − ([nest+0xF] & 3)), −1 none. Loaded at the next draw for the snow
 	// shown (load_ground_picture).
 	void set_ground_picture(int map) { ground_picture_map_ = map; }
+	// The engine's calls to the port's scene in their order (SaveGame::take_port_notices), for its next tick.
+	void port_notices(std::vector<SaveGame::PortNotice> notices) {
+		port_notices_.insert(port_notices_.end(), notices.begin(), notices.end());
+		if (port_notices_.size() > 1024) {
+			port_notices_.erase(port_notices_.begin(), port_notices_.end() - 1024);
+		}
+	}
 
 	// The minimap's colours of a building's owner (0x59CB02..0x59CB6C: [view+0xC310]'s byte 3, the cell's owner, below
 	// the merchants' count [0x6DE4AA]: the player's [0x6DFC14] 0xFF0A0099, another human's ([merchant+0x8] 0, 0x5303C0)
@@ -1156,6 +1163,7 @@ public:
 				port_.show(save, int(index), town.nodes.empty() ? std::vector<p3::data::TownPath>() : town.nodes[0],
 					now);
 				port_tick_ = save.tick();
+				port_notices_.clear();  // (The show puts every ship of its port where it is.)
 				sync_port_figures(save);
 				ripples_.clear();  // (0x58A39B: a town shown.)
 				if (simple_ripples_) {
@@ -1222,7 +1230,8 @@ public:
 		port_.set_ms_per_tick(ms_per_tick);
 		if (save.tick() != port_tick_) {
 			port_tick_ = save.tick();
-			port_.tick(save, now);
+			port_.tick(save, now, &port_notices_);
+			port_notices_.clear();
 		}
 		port_.frame(save, now);
 		sync_port_figures(save);
@@ -2772,8 +2781,14 @@ public:
 			// 0, the coast alone at 255).
 			const uint8_t fade = item.tile && item.tile->type == kCliffTileType ? surf_fade(i) : 0xFF;
 			SDL_Texture* surf = fade != 0xFF ? surf_texture() : nullptr;
+			if (object_alpha_ != 255 && !rival) {
+				SDL_SetTextureAlphaMod(item.texture, object_alpha_);
+			}
 			if (!surf || fade != 0) {
 				SDL_RenderCopy(renderer_, item.texture, i >= first_object_ ? &sway_src(item) : &item.src, &dst);
+			}
+			if (object_alpha_ != 255 && !rival) {
+				SDL_SetTextureAlphaMod(item.texture, 255);
 			}
 			if (surf) {
 				SDL_SetTextureAlphaMod(surf, uint8_t(0xFF - fade));
@@ -2828,13 +2843,20 @@ public:
 			draw_waves(screen);
 			draw_floes(screen);
 		}
+		// While a building is placed ([view+0x4F4], set by @fn 0x58CC90 with the building chosen and cleared with it) the
+		// objects and their animations at the constant colour 0x69FFFFFF (0x591440, @fn 0x590D70): seen through, the
+		// cells where it fits under them; the walkers whole (their draw at 0xFFFFFFFF).
+		object_alpha_ = build_marks_ ? kSeeThroughAlpha : 255;
 		for_cells(true, r0, r1, c0, c1, [&](size_t i) {
 			// The walkers' strips of the rows above this object's, after those rows' objects.
 			for (; next_strip < strips_.size() && strips_[next_strip].row < items_[i].row; ++next_strip) {
+				const uint8_t a = std::exchange(object_alpha_, uint8_t(255));
 				draw_strip(strips_[next_strip], camera_x, camera_y);
+				object_alpha_ = a;
 			}
 			draw_item(i);
 		});
+		object_alpha_ = 255;
 		for (; next_strip < strips_.size(); ++next_strip) {
 			draw_strip(strips_[next_strip], camera_x, camera_y);
 		}
@@ -3303,7 +3325,7 @@ private:
 		}
 		rows = std::min(rows, s.height);
 		const uint8_t grey = rival ? kRivalGrey : 255;
-		const uint8_t alpha = rival ? kRivalAlpha : 255;
+		const uint8_t alpha = uint8_t((rival ? kRivalAlpha : 255) * object_alpha_ / 255);
 		SDL_SetTextureColorMod(item.texture, grey, grey, grey);
 		if (rows > 0) {
 			SDL_SetTextureAlphaMod(item.texture, alpha);
@@ -3817,6 +3839,7 @@ private:
 	std::vector<std::unique_ptr<p3::data::LcrAnim>> people_;
 	// The port's scene (port_scene.hpp), the tick it was last told, the ships' looks by type and sails.
 	p3::data::PortScene port_;
+	std::vector<SaveGame::PortNotice> port_notices_;  // The engine's calls to the port's scene since its last tick.
 	uint32_t port_tick_ = 0xFFFFFFFF;
 	// The water's ripples (step_ripples, ripple_bend_): the maps, their last step's time ([view+0xC170]), the camera at the
 	// last frame (their scroll), the bend's drawing (ripple_bend.hpp) and the water's average colour.
@@ -4221,7 +4244,7 @@ private:
 			SDL_SetTextureAlphaMod(texture, blend == SDL_BLENDMODE_ADD ? 255 : kRivalAlpha);
 		} else {
 			SDL_SetTextureColorMod(texture, uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb));
-			SDL_SetTextureAlphaMod(texture, alpha);
+			SDL_SetTextureAlphaMod(texture, uint8_t(alpha * object_alpha_ / 255));
 		}
 		if (blend != SDL_BLENDMODE_BLEND) {
 			SDL_SetTextureBlendMode(texture, blend);
@@ -4243,6 +4266,8 @@ private:
 	// the foundry, the fisherman's hut, the shipyard and the repair yard by their own drawing, the mine, the rival's office
 	// and the town's buildings, whose +0x84 is false, and the plain tiles, 0x551C80).
 	static constexpr uint8_t kRivalGrey = 0xA5;
+	static constexpr uint8_t kSeeThroughAlpha = 0x69;  // (0x590D76: [view+0x4F4] ? 0x69FFFFFF : −1.)
+	uint8_t object_alpha_ = 255;  // The objects' pass's alpha (kSeeThroughAlpha while a building is placed).
 	static constexpr uint8_t kRivalAlpha = 0xA0;
 	static bool rival_shading_type(uint32_t type) {
 		switch (type) {
@@ -4373,7 +4398,15 @@ private:
 	// classes). A picture's fog map made the first time it is drawn (8 a frame at most).
 	void draw_fog_pass(const SDL_Rect& screen, int player) {
 		const p3::data::WeatherTint& t = life_.tint();
-		const uint8_t a = uint8_t(t.over >> 24);
+		// While a building is placed ([view+0x4F4], 0x588AE0) the colour's alpha 3 · ((A << 24) / 7) on the whole word,
+		// its low 24 bits put into the colour too (a game slip fixed behind fix_game_bugs(), roadmap «La niebla de los
+		// edificios translúcidos»: the colour as it is).
+		uint32_t over = t.over;
+		if (build_marks_) {
+			const uint32_t q = 3u * ((over & 0xFF000000u) / 7u);
+			over = (p3::data::fix_game_bugs() ? (q & 0xFF000000u) : q) | (over & 0xFFFFFFu);
+		}
+		const uint8_t a = uint8_t(over >> 24);
 		if (a == 0) {
 			return;
 		}
@@ -4390,7 +4423,7 @@ private:
 			if (const p3::data::BuildingSite* site = site_shown(item)) {
 				// (0x552D90: nothing without the building's own fog map; else 0x550CE0 instead of the slice.)
 				if (masked) {
-					draw_site_fog(item, *site, masked, screen, rival, t.over, a, budget);
+					draw_site_fog(item, *site, masked, screen, rival, over, a, budget);
 				}
 				continue;
 			}
@@ -4422,7 +4455,7 @@ private:
 						0xFFFFFF, lit > 0 ? 255 : uint8_t(2 * a));
 				}
 			} else {
-				picture(t.over, a);
+				picture(over, a);
 				if (type == 0x01 && anims != anims_.end()) {
 					draw_anim_frames(item, p3::data::tile_anim_fog_frames(anims->second), screen.x, screen.y, rival,
 						t.colour, 255);
@@ -4432,7 +4465,9 @@ private:
 	}
 	// The fog banks (0x590543..0x5905BA, while there are any): in their colour [view+0xC1AC], the rows the view shows
 	// (its top / (H / 20) to its bottom / (H / 20) + 1, no further than 19), each row's first three of its five
-	// (+0x8 → 0x559470: the picture at the bank's place, its top left).
+	// (+0x8 → 0x559470: the picture at the bank's place, its top left). A game slip fixed behind fix_game_bugs() (roadmap
+	// «Los bancos de niebla sin dibujar»): of the 20 rows of 5 banks it makes, the last row and each row's last two are
+	// never drawn (an inner count of 3 and a cap at 19); with the fix all of them.
 	void draw_fog_banks(const SDL_Rect& screen) {
 		const p3::data::WeatherTint& t = life_.tint();
 		const std::array<uint16_t, 100>& banks = life_.fog_banks();
@@ -4441,12 +4476,13 @@ private:
 			return;
 		}
 		const int first = std::max(0, screen.y) / h20;
+		const bool fixed = p3::data::fix_game_bugs();
 		int last = (std::max(0, screen.y) + screen.h) / h20 + 1;
 		if (last >= 20) {
-			last = 19;
+			last = fixed ? 20 : 19;
 		}
 		for (int row = first; row < last; ++row) {
-			for (int col = 0; col < 3; ++col) {
+			for (int col = 0; col < (fixed ? 5 : 3); ++col) {
 				const p3::data::Creature* c = life_.find(banks[size_t(row * 5 + col)]);
 				const p3::data::LcrFrame* f = c ? c->current() : nullptr;
 				SDL_Texture* texture = f ? page_texture(c->look->image) : nullptr;  // (A TGA with its alpha.)
@@ -16728,6 +16764,7 @@ struct SidePanel {
 	// The top bar's house (BUTTON14, «Own buildings»; 0x59A1E0 toggles the town view's [+0x564]): the competition's
 	// buildings shaded in the town (the manual's figure 4-4).
 	bool shade_rivals = false;
+	int placed_type = -1;  // The building being placed at the last frame (0x58CC90's), −1 none.
 	// The top bar's man (BUTTON13, «Population»): the citizens' window (*0x6CBA90) open.
 	bool citizens = false;
 };
@@ -28861,6 +28898,12 @@ int main(int argc, char** argv) {
 			}
 		}
 		const bool placing = build_choice_now && build_choice_now->action == BuildAction::Place && town_free;
+		// 0x58CC90 (a building chosen to be placed): the house's shading of the competition switched off ([view+0x564]
+		// ^ 1 when on), and the buildings seen through while it is placed (the view's draw: set_build_marks).
+		if (placing && side.build_type != side.placed_type) {
+			side.shade_rivals = false;
+		}
+		side.placed_type = placing ? side.build_type : -1;
 		// The ship menu (SIDEMENU_SHIP): its ship, while it is still the player's; what its crew and convoy
 		// pages offer (the ship's window's rows: 0 and 1 the crew's, from 2 the convoy's).
 		PlaceView ship_now;
@@ -30143,6 +30186,12 @@ int main(int argc, char** argv) {
 			std::deque<SaveGame::SiegeViewPoint> siege_points = save.take_siege_view_points();
 			if (view && selection.mode == Mode::Saved && battle_town_index < 0) {
 				view->siege_points(std::move(siege_points), int(selection.saved_index));
+			}
+			// The engine's calls to the port's scene (SaveGame::port_notice), for its next tick.
+			if (view) {
+				view->port_notices(save.take_port_notices());
+			} else {
+				save.port_notices.clear();
 			}
 			const std::vector<SaveGame::FallenBuilding> fallen = save.take_fallen_buildings();
 			if (view && !fallen.empty()) {

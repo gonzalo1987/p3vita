@@ -961,10 +961,6 @@ ser a propósito. El detalle, en el comentario del código y en [oracle.md](orac
   ciudad, una variable que nunca pone), así que la «y» es lo que quedara en la pila. p3vita y el oráculo la toman como
   0 (`ZEROED_FRAMES`). Se podría corregir buscando desde la estatua (como el juego al empezar la partida, 0x533510).
 
-- **Los bancos de niebla sin dibujar** (la ciudad viva, 0x590543..0x5905BA; 22-11-2026, parece, leído en el código):
-  el juego hace 20 filas de 5 bancos, pero dibuja de cada fila solo los 3 primeros, y deja sin dibujar la última fila
-  (la cuenta se corta en 19 en vez de 20). Solo es la vista; puede ser a propósito (menos niebla): sin corregir.
-
 - **El ganador del final, con un byte sin poner** (la clasificación 0x4220D0, que llama el evento 0x0E por 0x4220B0;
   28-11-2026, seguro, leído en el código): los puntos de cada comerciante suman otra vez su reputación si el byte
   [+0x34C] de la pantalla del final (*0x6CBB30) no es 0, y ese byte solo lo pone la propia pantalla al enseñarse
@@ -1123,6 +1119,17 @@ de cada ciudad ([0x9B4]) da la vuelta en cada guardado y carga (sin confirmar; s
   texto: el visor acaba la frase con su punto.
 
 ### Corregidos con el ajuste
+
+**La niebla de los edificios translúcidos** (la ciudad viva, 0x588AE0; 30-11-2026, seguro, leído en el código):
+mientras se coloca un edificio, el juego dibuja los edificios translúcidos y baja a 3/7 la opacidad de la pasada de la
+niebla y la peste, pero hace la cuenta sobre la palabra entera (3 · ((color & 0xFF000000) / 7)) y mete sus 24 bits
+bajos en el color con un OR. Solo es la vista. Reproducido; corregido detrás de `fix_game_bugs()` (el color sin tocar;
+`TownView::draw_fog_pass`).
+
+**Los bancos de niebla sin dibujar** (la ciudad viva, 0x590543..0x5905BA; 22-11-2026, parece, leído en el código):
+el juego hace 20 filas de 5 bancos, pero dibuja de cada fila solo los 3 primeros, y deja sin dibujar la última fila
+(la cuenta se corta en 19 en vez de 20). Solo es la vista; puede ser a propósito (menos niebla). Reproducido;
+corregido detrás de `fix_game_bugs()` el 30-11-2026 (todos los bancos; `TownView::draw_fog_banks`).
 
 **El último píxel de las filas pares del minimapa de la ciudad** (0x59CCE9 → 0x59D780; 30-11-2026, seguro, leído en
 el código): el minimapa pinta dos píxeles por casilla y uno más al final de cada fila par, con el color de la última
