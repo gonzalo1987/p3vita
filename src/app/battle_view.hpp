@@ -31,6 +31,8 @@
 #include "p3data/sailing.hpp"
 #include "p3data/savegame.hpp"
 #include "p3data/town.hpp"
+#include "p3data/ripples.hpp"
+#include "ripple_bend.hpp"
 #include "simple_ripples.hpp"
 
 namespace p3::app {
@@ -96,6 +98,8 @@ public:
 
 	// The engine's effects of this frame (Sailing::take_battle_effects): those of the battle shown (`town`: the
 	// town under a battle at a town, for where a ball splashes).
+	// The game's speed, its ms a tick (*0x6DFBC4: under 200 its ripples' ships drop one more each step).
+	void set_ms_per_tick(uint32_t ms) { ms_per_tick_ = ms; }
 	void add_effects(const p3::data::SaveGame& save, size_t battle, const std::vector<p3::data::Sailing::BattleEffect>& effects,
 		uint32_t now, const BattleTownLayer* town = nullptr);
 
@@ -253,9 +257,34 @@ private:
 	std::array<std::vector<SDL_Point>, 4> pennant_offsets_{};  // By type: each direction's pennant from the anchor.
 	std::array<SDL_Texture*, 2> splinter_images_{};
 	std::vector<Splinter> splinters_;
-	// The ripples (the town view's [+0x5A0]: the game's drops a point of 0xFF that spreads and bends the water; here
-	// the simple way, by eye: simple_ripples.hpp), at a town only on its water.
+	// The ripples the simple way (by eye: simple_ripples.hpp; the options' «Water ripples: simple»), at a town only on
+	// its water.
 	SimpleRipples ripples_;
+	// The game's (the town view's [+0x5A0] in a battle too, p3data/ripples.hpp; with P2.CFG's DETAILS from 2): the map
+	// of the screen's size, its bend's drawing, its last step's time ([view+0xC170]), the camera at the last frame (its
+	// scroll), each ship's figure's ripple point (by the scene's ship: the figure's [+0x24], [+0x28]), the effects'
+	// drops waiting for the next frame (a splash's), which ones were stepped last and the water's average colour.
+	p3::data::RippleMap game_ripples_;
+	std::unique_ptr<RippleBend> bend_;
+	uint32_t ripple_last_ = 0;
+	SDL_Point ripple_camera_{};
+	std::map<size_t, std::array<int32_t, 2>> ripple_points_;
+	std::vector<std::array<int, 2>> ripple_drops_;
+	bool ripple_simple_ = false;
+	uint32_t water_colour_ = 0xFF926122u;
+	uint32_t ms_per_tick_ = 0;  // The game's speed (*0x6DFBC4: set_ms_per_tick).
+	struct RippleView {
+		int camera_x;
+		int camera_y;
+		int top;
+		int width;  // The view's.
+		int screen_height;
+	};
+	// 0x5986A0: a drop of 0xFF at the area's pixel (x, y) (its 16 bits), if on the screen within 0..the view's width and
+	// its top..the screen's bottom.
+	void game_drop(uint16_t x, uint16_t y, const RippleView& v);
+	// 0x6203D1..0x62087E: a sinking ship's ripples for its upper part's new frame (scene ship `e`).
+	void game_sink_drops(const p3::data::BattleGraph& g, size_t e, int frame, const RippleView& v);
 	std::map<size_t, SDL_FPoint> last_place_;  // By the scene's ship: where it was at the last draw (its bow's drops).
 	std::map<size_t, int> sink_frame_;  // By the scene's ship: the upper part's frame that dropped last.
 	bool bow_side_ = false;  // The bow's drop goes to one side, then the other (0x56DA48: the clock's parity).

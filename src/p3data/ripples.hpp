@@ -17,6 +17,11 @@
 
 namespace p3::data {
 
+// The game's sine in 16.16 of a direction in 256ths (a quarter of 65 values, round(65536 · sin), mirrored: *0x675788,
+// the same as *0x67AF88), as its ripples' drops take it (a docked ship's bob 0x56D93B..0x56D987, a sinking ship's
+// circles 0x620465..).
+int32_t game_sine16(uint8_t d);
+
 class RippleMap {
 public:
 	// A block in the lists: its column and row of blocks and its bit in the bitmap ([+0x34 + 8k]: two words and a

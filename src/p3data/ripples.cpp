@@ -14,6 +14,18 @@ namespace p3::data {
 // @skip 0x59E510 the step without its bitmap and swap, @skip 0x59E600 the bitmap made again, @skip 0x59EEF0 and
 // @skip 0x59EF20 a brush (5 × 5 of 0xFF at *0x6C4FD8) added >> a shift into the newest map.
 
+int32_t game_sine16(uint8_t d) {
+	static constexpr int32_t kQuarter[65] = {0, 1608, 3216, 4821, 6424, 8022, 9616, 11204, 12785, 14359, 15924, 17479,
+		19024, 20557, 22078, 23586, 25080, 26558, 28020, 29466, 30893, 32303, 33692, 35062, 36410, 37736, 39040, 40320,
+		41576, 42806, 44011, 45190, 46341, 47464, 48559, 49624, 50660, 51665, 52639, 53581, 54491, 55368, 56212, 57022,
+		57798, 58538, 59244, 59914, 60547, 61145, 61705, 62228, 62714, 63162, 63572, 63944, 64277, 64571, 64827, 65043,
+		65220, 65358, 65457, 65516, 65536};
+	if (d < 0x80) {
+		return d <= 0x40 ? kQuarter[d] : kQuarter[0x80 - d];
+	}
+	return -(d - 0x80 <= 0x40 ? kQuarter[d - 0x80] : kQuarter[0x100 - d]);
+}
+
 // @fn 0x59DA40 the maps and lists for the screen's size (both maps zeroed, both lists emptied; the remainders kept).
 void RippleMap::resize(int width, int height) {
 	if (width == width_ && height == height_) {

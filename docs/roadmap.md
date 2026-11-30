@@ -444,7 +444,7 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
   - [ ] **El minimapa de la ciudad con el dibujo del juego** (encontrado el 29-11-2026 con las opciones de detalle):
     el juego pinta el minimapa con `iso/towns/N.aim` (272 × 155) y sus versiones de invierno `N_winter_K.aim` (0x58F1B0,
     con P2.cfg's DETAILS desde 1); el visor lo hace con las casillas. Sin leer aún entero.
-  - [ ] **Las ondas del agua de la ciudad** (encontradas el 29-11-2026 con las opciones de detalle): con P2.cfg's
+  - [x] **Las ondas del agua de la ciudad** (encontradas el 29-11-2026 con las opciones de detalle): con P2.cfg's
     DETAILS desde 2 el juego deforma el agua de la vista con un mapa de ondas del tamaño de la pantalla ([view+0x5A0],
     0x59DA40, 0x59EDF0, 0x59E8E0), que levantan los barcos del puerto al moverse. Hecho el 29-11-2026 (README de la
     sesión 50, «The ripples, batch 1..3»): la clase leída entera y reescrita (`p3data/ripples`, 0 diferencias con el
@@ -453,7 +453,10 @@ ventanas emergentes), abajo en «Decisiones del usuario». Las ventanas del jueg
     de la pantalla de opciones para cambiarlas por las sencillas (las de la batalla, hechas a ojo; `simple_ripples` en el
     fichero de ajustes). El 30-11-2026, el balanceo de los barcos atracados, que faltaba en el puerto (0x56D3CC..0x56DA87:
     se mecen uno o dos píxeles a ratos al azar, con su banderín, marca, icono y nombre, y dejan caer una onda junto al
-    casco). Queda: las de la vista de batalla como las del juego (con la misma opción) y probarlas en la Vita.
+    casco). Y las de la vista de batalla como las del juego (con la misma opción): sus barcos las siembran al moverse
+    (cada 40 ms), las salpicaduras de las balas dejan cuatro gotas (también las piedras del asedio que caen al agua en
+    la ciudad) y los barcos que se hunden, sus círculos de 2 a 8 píxeles; las sencillas de la batalla, como estaban.
+    Queda probarlas en la Vita (apartado 6) y, si no aguantan, medirlas.
   - Los flecos menores de cada parte (las opciones de las animaciones y del tiempo de P2.cfg, la tecla de ver a través,
     los bancos de niebla, el orden de los barcos del puerto, las figuras del puerto en la vista de batalla, el recuadro
     arrastrado para elegir barcos...), en el README («Part 8, what was left» y el final de cada parte) y en el encargo.
@@ -581,7 +584,9 @@ abajo, en «Hecho»). Falta:
   parte se compila para la Vita): el buzón y las líneas de aviso, el barco, la oficina, el astillero y los convoyes,
   el prestamista, construir y el panel lateral, las estadísticas, las batallas en pantalla, la partida nueva, guardar y
   cargar, las rutas comerciales, las ventanas de los edificios como las del juego, las misiones, las campañas y el
-  tutorial, la ciudad viva (con su coste: apartado 4, parte 10) y el sonido. En especial el teclado de la Vita (el IME
+  tutorial, la ciudad viva (con su coste: apartado 4, parte 10; y las ondas del agua del juego en la ciudad y en las
+  batallas, que dibujan el agua en una textura aparte: si van lentas, la opción «Ondas del agua: Sencillas») y el
+  sonido. En especial el teclado de la Vita (el IME
   de SDL: nombres de barco, de jugador, de partidas, de ficheros de ruta), que no se puede probar sin ella. Cada VPK
   nuevo: `bash scripts/build-vita.sh` → `dist/p3vita.vpk`; lo que va en `ux0:data/p3vita/`, en
   `Patrician III\ux0\data\p3vita\` (la caché de textos hay que rehacerla una vez con el exe en esa carpeta cuando cambia

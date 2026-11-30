@@ -147,6 +147,9 @@ void BattleView::clear() {
 	splinter_images_.fill(nullptr);
 	splinters_.clear();
 	ripples_.reset();
+	game_ripples_.clear();
+	ripple_points_.clear();
+	ripple_drops_.clear();
 	last_place_.clear();
 	sink_frame_.clear();
 }
@@ -245,6 +248,17 @@ void BattleView::make_water() {
 					}
 				}
 			}
+		}
+		if (g == 0) {
+			// The water's average colour (the game's ripples' darkening's reference, ripple_bend.hpp).
+			uint64_t sum[3] = {0, 0, 0};
+			for (size_t i = 0; i + 3 < block.size(); i += 4) {
+				for (size_t k = 0; k < 3; ++k) {
+					sum[k] += block[i + k];
+				}
+			}
+			const uint64_t n = std::max<uint64_t>(block.size() / 4, 1);
+			water_colour_ = 0xFF000000u | uint32_t(sum[0] / n) | uint32_t(sum[1] / n) << 8 | uint32_t(sum[2] / n) << 16;
 		}
 		water_[size_t(g)] =
 			SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, kWaterWidth, kWaterHeight);
@@ -466,7 +480,18 @@ void BattleView::add_effects(const SaveGame& save, size_t battle, const std::vec
 			break;
 		case BattleEffect::Splash:
 			// 0x60329B: on a cell of the water or a sand bank a splash, on anything else a puff (0x12/0x20).
-			spawn(!town || !town->splash || town->splash(int(x), int(y)) ? kSplash : kPuff, 0, x, y, now);
+			if (!town || !town->splash || town->splash(int(x), int(y))) {
+				spawn(kSplash, 0, x, y, now);
+				// (0x57A363: the splash, 0x12/0, drops four ripples, at its pixel and left, up and up-left of it.)
+				const int px = int(x);
+				const int py = int(y);
+				for (const std::array<int, 2>& at :
+					{std::array<int, 2>{px, py}, {px - 1, py}, {px, py - 1}, {px - 1, py - 1}}) {
+					ripple_drops_.push_back(at);
+				}
+			} else {
+				spawn(kPuff, 0, x, y, now);
+			}
 			break;
 		case BattleEffect::Hit:
 			spawn(e.result == 2 ? kExplosion : kPuff, 0, x, y, now);
@@ -888,6 +913,36 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 	const SDL_Rect clip = {0, top, view_width, view_height};
 	SDL_RenderSetClipRect(renderer_, &clip);
 
+	// The ripples, with P2.CFG's DETAILS from 2: the game's (the map the screen's size, the view's move its scroll;
+	// some under way, the water drawn into a texture to be bent), or with the options' «Water ripples: simple» the
+	// viewer's by eye (further down).
+	const bool ripples = p3::data::game_options().details >= 2;
+	const bool simple = p3::data::game_options().simple_ripples;
+	const bool game_ripples = ripples && !simple;
+	if (simple != ripple_simple_) {
+		ripple_simple_ = simple;
+		game_ripples_.clear();
+		ripples_.reset();
+	}
+	int screen_w = 0;
+	int screen_h = 0;
+	SDL_GetRendererOutputSize(renderer_, &screen_w, &screen_h);
+	screen_w &= ~7;
+	screen_h &= ~7;
+	const RippleView rv = {camera_x, camera_y, top, view_width, screen_h};
+	bool bend = false;
+	if (game_ripples && screen_w > 0 && screen_h > 0) {
+		game_ripples_.resize(screen_w, screen_h);
+		game_ripples_.scroll(camera_x - ripple_camera_.x, camera_y - ripple_camera_.y);
+		if (game_ripples_.active()) {
+			if (!bend_) {
+				bend_ = std::make_unique<RippleBend>(renderer_);
+			}
+			bend = bend_->begin(screen_w, screen_h);
+		}
+	}
+	ripple_camera_ = {camera_x, camera_y};
+
 	// The water.
 	if (SDL_Texture* water = water_[(now / kWaterFrameMs) % 9]) {
 		const int x0 = -(((camera_x % kWaterWidth) + kWaterWidth) % kWaterWidth);
@@ -973,7 +1028,7 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 				next = now + uint32_t(1200 * int64_t(std::max(ship.health(), 0)) / ship.max_health()) + 200;
 			}
 		}
-		if (!sinking && !(flags & 0x4)) {
+		if (!sinking && !(flags & 0x4) && ripples && simple) {
 			// (By eye: a ship that moves drops a ripple by its bow each frame, to one side and then the other, farther
 			// out the faster it goes. The game's 0x56DA6F is a docked ship's bob's, TownView::bob_port_figures; its
 			// ships' ripples come from their figures' moves, 0x58C1B0.)
@@ -1009,9 +1064,65 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 	for (auto it = last_place_.begin(); it != last_place_.end();) {
 		it = present.count(it->first) ? std::next(it) : last_place_.erase(it);
 	}
-	ripples_.step(camera_x, camera_y, view_width, view_height, now,
-		town ? town->water : std::function<bool(int, int)>());
-	ripples_.draw(camera_x, camera_y, top);
+	if (game_ripples) {
+		// 0x58C108..0x58C337 in a battle ([view+0xC324] past the towns): a step each 40 ms, at most 5 a frame; before
+		// each, each ship's figure's ripple point moved toward its place (x, y · 22 / 34) by the distance over the
+		// steps left (16.16) and, if it moved, a drop there (and with the game faster than 200 ms a tick one more a
+		// pixel to its right).
+		std::map<size_t, std::array<int32_t, 2>> points;
+		for (const Drawn& d : ships) {
+			if (d.sinking || (g.get<uint8_t>(d.entry, 0x12A) & 0x4)) {
+				continue;
+			}
+			const std::array<int32_t, 2> at = {int32_t(g.get<int16_t>(d.entry, 0xA)),
+				int32_t(g.get<int16_t>(d.entry, 0xE)) * 22 / 34};
+			const auto known = ripple_points_.find(d.entry);
+			points[d.entry] = known != ripple_points_.end() ? known->second : at;  // (0x56C8A5: its place as it starts.)
+		}
+		ripple_points_.swap(points);
+		constexpr uint32_t kInterval = 40;
+		if (ripple_last_ == 0) {
+			ripple_last_ = now;  // (The game's [view+0xC170] from its start; here the battle's first frame.)
+		}
+		if (now > ripple_last_ + kInterval) {
+			uint32_t due = ((now - ripple_last_) << 16) / kInterval;
+			const int whole = int32_t(due) >> 16;
+			ripple_last_ += kInterval * uint32_t(whole);
+			for (int steps = std::min(whole, 5); steps > 0; --steps, due -= 0x10000) {
+				for (auto& [e, p] : ripple_points_) {
+					const int32_t dx = int32_t(g.get<int16_t>(e, 0xA)) - p[0];
+					const int32_t dy = int32_t(g.get<int16_t>(e, 0xE)) * 22 / 34 - p[1];
+					if (dx == 0 && dy == 0) {
+						continue;
+					}
+					const int32_t ix = int32_t(uint32_t(dx) << 16) / int32_t(due);
+					const int32_t iy = int32_t(uint32_t(dy) << 16) / int32_t(due);
+					if (ix == 0 && iy == 0) {
+						continue;
+					}
+					p[0] += ix;
+					p[1] += iy;
+					game_drop(uint16_t(p[0]), uint16_t(p[1]), rv);
+					if (ms_per_tick_ < 200) {
+						game_drop(uint16_t(p[0] + 1), uint16_t(p[1]), rv);
+					}
+				}
+				game_ripples_.step();
+			}
+		}
+		// Then the effects' drops since the last frame (the creatures' step after the tick).
+		for (const std::array<int, 2>& at : ripple_drops_) {
+			game_drop(uint16_t(at[0]), uint16_t(at[1]), rv);
+		}
+	} else {
+		ripple_points_.clear();
+	}
+	ripple_drops_.clear();
+	if (ripples && simple) {
+		ripples_.step(camera_x, camera_y, view_width, view_height, now,
+			town ? town->water : std::function<bool(int, int)>());
+		ripples_.draw(camera_x, camera_y, top);
+	}
 	for (const Drawn& d : ships) {
 		if (d.sinking) {
 			if (const Anim* upper = anim(d.sinking->upper)) {
@@ -1024,6 +1135,17 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 			}
 		} else if (d.look) {
 			draw_frame(*d.look, d.frame, 0, d.x, d.y, 255, true);
+		}
+	}
+	if (game_ripples) {
+		// Each ship's figure's picture into the water (0x56B8C0, 0x5889CB..), then the bend (0x5889D9..0x588A31).
+		for (const Drawn& d : ships) {
+			if (!d.sinking && d.look && !(g.get<uint8_t>(d.entry, 0x12A) & 0x4)) {
+				draw_frame(*d.look, d.frame, 0, d.x, d.y, 255, false);
+			}
+		}
+		if (bend) {
+			bend_->end(game_ripples_, water_colour_, 0, top, view_width, top + view_height);
 		}
 	}
 	for (const Drawn& d : ships) {
@@ -1043,15 +1165,18 @@ void BattleView::draw(const SaveGame& save, size_t battle, int camera_x, int cam
 				}
 				const uint32_t fps = std::max<uint32_t>(a->lcr.fps, 1);
 				const size_t frame = size_t((now - s.start) * fps / 1000);
-				// 0x6203D1: each new frame of the upper part up to 0xC drops ripples: its middle first, then
-				// circles of 0x40 points (the sine tables 0x67AF88, 0x67B388), wider each frame.
+				// 0x6203D1: each new frame of the upper part (its last kept, [+0x154]) drops the game's ripples
+				// (game_sink_drops); the simple ones by eye up to 0xC: its middle first, then circles of 32 points,
+				// wider each frame.
 				auto drop_frame = sink_frame_.find(d.entry);
 				if (part == &s.upper && frame <= 0xC &&
 					(drop_frame == sink_frame_.end() || drop_frame->second != int(frame))) {
 					sink_frame_[d.entry] = int(frame);
-					if (frame == 0) {
-						ripples_.drop(int(d.ax), int(d.ay), SimpleRipples::kSinkDrop);
-					} else {
+					if (game_ripples) {
+						game_sink_drops(g, d.entry, int(frame), rv);
+					} else if (ripples && simple && frame == 0) {
+						ripples_.drop(int(d.ax), int(d.ay), SimpleRipples::kSinkDrop);  // (By eye, the simple ones.)
+					} else if (ripples && simple) {
 						const float r = 4.0f + 4.0f * float(frame);
 						for (int k = 0; k < 0x40; k += 2) {
 							ripples_.drop(int(d.ax + r * sine256(k * 4)), int(d.ay - r * sine256(k * 4 + 0x40) * 11.0f / 17.0f),
@@ -1325,6 +1450,39 @@ void BattleView::draw_splinters(int camera_x, int camera_y, int top, uint32_t no
 			SDL_SetTextureAlphaMod(t, 255);
 		}
 		++it;
+	}
+}
+
+void BattleView::game_drop(uint16_t x, uint16_t y, const RippleView& v) {
+	const int sx = int(x) - v.camera_x;
+	const int sy = int(y) - v.camera_y + v.top;
+	if (sx >= 0 && sx <= v.width && sy >= v.top && sy < v.screen_height) {
+		game_ripples_.drop(sx, sy, 0xFF);
+	}
+}
+
+// The upper part's frame 0 a drop at its middle; 1..4 circles of 16, 32, 64 and 64 points, each 16, 8, 4 and 4 256ths of
+// a turn on from a quarter turn, of radii 2, 4, 6 and 8 (the sine / 32768, / 16384, / 10922, / 8192, truncated: its y
+// less the up and down part before the · 11 / 17, its x plus the across one in 16 bits); 12 the wreck's pieces (0x12/
+// 0xC0, 0x620883: no ripples).
+void BattleView::game_sink_drops(const BattleGraph& g, size_t e, int frame, const RippleView& v) {
+	const int16_t x = g.get<int16_t>(e, 0xA);
+	const int32_t y = g.get<int16_t>(e, 0xE);
+	if (frame == 0) {
+		game_drop(uint16_t(x), uint16_t(y * 11 / 17), v);
+		return;
+	}
+	if (frame > 4) {
+		return;
+	}
+	static constexpr int kPoints[5] = {0, 16, 32, 64, 64};
+	static constexpr int kStep[5] = {0, 16, 8, 4, 4};
+	static constexpr int32_t kDivisor[5] = {1, 32768, 16384, 10922, 8192};
+	for (int k = 0; k < kPoints[frame]; ++k) {
+		const int a = 0x40 + kStep[frame] * k;
+		const int32_t up = p3::data::game_sine16(uint8_t(a)) / kDivisor[frame];
+		const int32_t across = p3::data::game_sine16(uint8_t(a - 0x40)) / kDivisor[frame];
+		game_drop(uint16_t(int16_t(across) + x), uint16_t((y - up) * 11 / 17), v);
 	}
 }
 

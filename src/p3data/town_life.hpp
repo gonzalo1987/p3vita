@@ -547,6 +547,10 @@ public:
 	};
 	std::function<int(int list)> sound_variants;
 	std::vector<SoundRequest> take_sounds() { return std::exchange(sounds_, {}); }
+	// The water ripples' drops the effects asked for since the last take (0x57A363..0x57A3C3: an effect numbered 0 or 2,
+	// a splash, drops at its pixel and the ones left of it, above it and above to the left: the view's 0x5986A0), at
+	// the town's pixels (their 16 bits).
+	std::vector<std::array<int, 2>> take_ripple_drops() { return std::exchange(ripple_drops_, {}); }
 	// A fisherman's hut at work asks for its fisherman (0x59A420, from its step 0x555B00 with its cell's point, the
 	// town's pixels): if a path of the tag 4 still free starts within 304 pixels of it, one made on the nearest free
 	// path (0x569C20) and its number given; else 0.
@@ -641,6 +645,7 @@ private:
 	WeatherTint tint_;
 	std::array<uint16_t, 100> fog_banks_{};
 	std::vector<SoundRequest> sounds_;
+	std::vector<std::array<int, 2>> ripple_drops_;  // take_ripple_drops'.
 	// A sound of the list at the town's pixel (x, y) when it has variants (0x443690), its variant by rand() (sounds_).
 	void sound(int list, int x, int y);
 	int precip_count_ = 0;

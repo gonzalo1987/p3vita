@@ -802,6 +802,14 @@ uint32_t effect_ms(const LcrAnim& a) {
 // drawn as much higher); [+0x2E] the number's third byte when its number has the bit 0x20 (drawn that much higher).
 uint16_t TownLife::siege_effect(uint32_t number, int32_t x16, int32_t y16, uint8_t dir) {
 	const uint8_t id = uint8_t(number);
+	if (id == 0 || id == 2) {
+		// (0x57A363: a splash's four ripples, at its point and the pixels left, up and up-left of it.)
+		const int x = int16_t(x16 >> 16);
+		const int y = int16_t(y16 >> 16);
+		for (const std::array<int, 2>& at : {std::array<int, 2>{x, y}, {x - 1, y}, {x, y - 1}, {x - 1, y - 1}}) {
+			ripple_drops_.push_back(at);
+		}
+	}
 	const bool by_size = (id >= 4 && id <= 7) || (id >= 0x40 && id <= 0x43) || id == 0x50 || id == 0x80 ||
 		id == 0xB0 || id == 0xC7;
 	const uint8_t size = uint8_t(number >> 8);
